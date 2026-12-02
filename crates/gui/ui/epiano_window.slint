@@ -64,6 +64,8 @@ export struct EpianoDrawing {
     // Tremolo: the left and right gain over time.
     lfo-left: string,
     lfo-right: string,
+    // Sweep: two seconds of the pickup's voicing (how far off-centre).
+    sweep: string,
 }
 
 // What changes as it plays; updated every poll.
@@ -93,8 +95,15 @@ export struct EpianoLive {
     level-y: float,
     // The tremolo's phase across its display, and each side's gain now (0..1).
     trem-x: float,
+    // The voicing now, on the sweep's display.
+    sweep-y: float,
     trem-left: float,
     trem-right: float,
+    // The tremolo's depth now (the knob plus the mod wheel, 0..1), and a
+    // second of its gains at that depth (empty: the drawing's, at the knob's).
+    trem-depth: float,
+    lfo-left: string,
+    lfo-right: string,
 }
 
 // The design's colours for the window beyond the theme's.
@@ -113,26 +122,26 @@ global Controls {
     out property <int> dynamics: 0;
     out property <int> bell: 1;
     out property <int> hardness: 2;
-    out property <int> bell-decay: 3;
-    out property <int> decay: 4;
+    out property <int> decay: 3;
+    out property <int> sustain: 4;
     out property <int> release: 5;
-    out property <int> register: 6;
-    out property <int> age: 7;
-    out property <int> bark: 8;
-    out property <int> voicing: 9;
-    out property <int> voicing-mod: 10;
-    out property <int> voicing-rate: 11;
-    out property <int> amp: 12;
-    out property <int> cabinet: 13;
-    out property <int> drive: 14;
-    out property <int> width: 15;
-    out property <int> bright: 16;
-    out property <int> bass: 17;
-    out property <int> mid: 18;
-    out property <int> treble: 19;
-    out property <int> trem-depth: 20;
-    out property <int> trem-rate: 21;
-    out property <int> trem-mode: 22;
+    out property <int> age: 6;
+    out property <int> bark: 7;
+    out property <int> voicing: 8;
+    out property <int> register: 9;
+    out property <int> amp: 10;
+    out property <int> cabinet: 11;
+    out property <int> drive: 12;
+    out property <int> width: 13;
+    out property <int> bright: 14;
+    out property <int> bass: 15;
+    out property <int> mid: 16;
+    out property <int> treble: 17;
+    out property <int> trem-depth: 18;
+    out property <int> trem-rate: 19;
+    out property <int> trem-mode: 20;
+    out property <int> sweep-depth: 21;
+    out property <int> sweep-rate: 22;
 }
 
 // An (i) whose tooltip explains a section.
@@ -345,7 +354,7 @@ export component EpianoWindow inherits Window {
         width: 240px;
         height: 444px;
         title: "HAMMER";
-        info: "A rubber-tipped hammer pushes the tine for a few milliseconds, longest on low keys, so notes start round. Its first sharp touch rings the bell, mostly in the upper register; play harder and it chimes more. Hammer sets how hard the tip is, Ring how long the bell rings.";
+        info: "A rubber-tipped hammer pushes the tine for a few milliseconds, longest on low keys, so notes start round. Its first sharp touch rings the tonebar's chime (Bell), mostly in the upper register; play harder and it chimes more. Hammer sets how hard the tip is. The hollow bell tone of a centred pickup is Voicing.";
         Display {
             x: 14px;
             y: 34px;
@@ -381,7 +390,6 @@ export component EpianoWindow inherits Window {
         ParamKnob { x: 20px; y: 264px; name: "Touch"; param: root.params[Controls.dynamics]; default-value: root.defaults[Controls.dynamics]; set(v) => { root.set(Controls.dynamics, v); } }
         ParamKnob { x: 92px; y: 264px; name: "Bell"; param: root.params[Controls.bell]; default-value: root.defaults[Controls.bell]; set(v) => { root.set(Controls.bell, v); } }
         ParamKnob { x: 164px; y: 264px; name: "Hammer"; param: root.params[Controls.hardness]; default-value: root.defaults[Controls.hardness]; set(v) => { root.set(Controls.hardness, v); } }
-        ParamKnob { x: 92px; y: 348px; name: "Ring"; param: root.params[Controls.bell-decay]; default-value: root.defaults[Controls.bell-decay]; set(v) => { root.set(Controls.bell-decay, v); } }
     }
 
     // Tine.
@@ -391,7 +399,7 @@ export component EpianoWindow inherits Window {
         width: 240px;
         height: 444px;
         title: "TINE";
-        info: "The tine rings like a tuning fork: a bright bell that fades fast, then a long, pure tone. Low keys ring longer. Release is the damper on key-up; Age makes every key a little different. Register voices the keys like a tech: up, the bass barks and the treble chimes more; down, every key alike.";
+        info: "The tine rings like a tuning fork: a chime that fades fast, then a long, pure tone; low keys ring longer. Sustain is how much the tonebar carries the note on after its first drop. Release is the damper on key-up; Age makes every key a little different.";
         Display {
             x: 14px;
             y: 34px;
@@ -459,7 +467,7 @@ export component EpianoWindow inherits Window {
         }
         ParamKnob { x: 20px; y: 264px; name: "Decay"; param: root.params[Controls.decay]; default-value: root.defaults[Controls.decay]; set(v) => { root.set(Controls.decay, v); } }
         ParamKnob { x: 92px; y: 264px; name: "Release"; param: root.params[Controls.release]; default-value: root.defaults[Controls.release]; set(v) => { root.set(Controls.release, v); } }
-        ParamKnob { x: 164px; y: 264px; name: "Register"; param: root.params[Controls.register]; default-value: root.defaults[Controls.register]; set(v) => { root.set(Controls.register, v); } }
+        ParamKnob { x: 164px; y: 264px; name: "Sustain"; param: root.params[Controls.sustain]; default-value: root.defaults[Controls.sustain]; set(v) => { root.set(Controls.sustain, v); } }
         ParamKnob { x: 92px; y: 348px; name: "Age"; param: root.params[Controls.age]; default-value: root.defaults[Controls.age]; set(v) => { root.set(Controls.age, v); } }
     }
 
@@ -470,7 +478,7 @@ export component EpianoWindow inherits Window {
         width: 240px;
         height: 444px;
         title: "PICKUP";
-        info: "A magnetic pickup hears the tine swing past it. Off-centre gives the round fundamental, centred the hollow octave (Voicing). Low tines swing furthest: played hard they reach past the pickup and growl (Bark). Mod sweeps the voicing slowly, for a moving tone.";
+        info: "A magnetic pickup hears the tine swing past it. Off-centre gives the round fundamental, centred the hollow, bell-like octave (Voicing). Low tines swing furthest: played hard they reach past the pickup and growl (Bark). Register voices the keys like a tech: up, the bass barks and the treble chimes more; down, the keys alike.";
         Display {
             x: 14px;
             y: 34px;
@@ -504,10 +512,9 @@ export component EpianoWindow inherits Window {
             Curve { commands: root.drawing.output; stroke: Theme.accent; stroke-width: 2px; }
             Note { x: 168px; y: 2px; text: "output"; }
         }
-        ParamKnob { x: 42px; y: 264px; name: "Bark"; param: root.params[Controls.bark]; default-value: root.defaults[Controls.bark]; set(v) => { root.set(Controls.bark, v); } }
-        ParamKnob { x: 142px; y: 264px; name: "Voicing"; param: root.params[Controls.voicing]; default-value: root.defaults[Controls.voicing]; set(v) => { root.set(Controls.voicing, v); } }
-        ParamKnob { x: 42px; y: 348px; name: "Mod"; param: root.params[Controls.voicing-mod]; default-value: root.defaults[Controls.voicing-mod]; set(v) => { root.set(Controls.voicing-mod, v); } }
-        ParamKnob { x: 142px; y: 348px; name: "Rate"; param: root.params[Controls.voicing-rate]; default-value: root.defaults[Controls.voicing-rate]; set(v) => { root.set(Controls.voicing-rate, v); } }
+        ParamKnob { x: 20px; y: 264px; name: "Bark"; param: root.params[Controls.bark]; default-value: root.defaults[Controls.bark]; set(v) => { root.set(Controls.bark, v); } }
+        ParamKnob { x: 92px; y: 264px; name: "Voicing"; param: root.params[Controls.voicing]; default-value: root.defaults[Controls.voicing]; set(v) => { root.set(Controls.voicing, v); } }
+        ParamKnob { x: 164px; y: 264px; name: "Register"; param: root.params[Controls.register]; default-value: root.defaults[Controls.register]; set(v) => { root.set(Controls.register, v); } }
     }
 
     // Amp.
@@ -642,17 +649,17 @@ export component EpianoWindow inherits Window {
     Section {
         x: 16px;
         y: 536px;
-        width: 1008px;
+        width: 680px;
         height: 140px;
         title: "TREMOLO";
-        info: "The Suitcase's vibrato: Pan swings the sound between the left and right speakers, Trem pulses both at once. The modwheel adds depth.";
+        info: "The Suitcase's vibrato: Pan swings the sound between the left and right speakers, Trem pulses both at once. The mod wheel adds depth, up to full: the ring round Depth shows where it has it.";
         Display {
             x: 14px;
             y: 34px;
             width: 380px;
             height: 92px;
-            Curve { commands: root.drawing.lfo-left; stroke: Theme.accent; stroke-width: 2px; }
-            Curve { commands: root.drawing.lfo-right; stroke: EpianoColours.bell; stroke-width: 2px; }
+            Curve { commands: root.live.lfo-left != "" ? root.live.lfo-left : root.drawing.lfo-left; stroke: Theme.accent; stroke-width: 2px; }
+            Curve { commands: root.live.lfo-right != "" ? root.live.lfo-right : root.drawing.lfo-right; stroke: EpianoColours.bell; stroke-width: 2px; }
             Rectangle { x: root.live.trem-x * 1px; y: 0; width: 1px; height: 100%; background: Theme.text-faint; }
             Dot { cx: 14; cy: 80; size: 4px + 6px * root.live.trem-left; background: Theme.accent; }
             Dot { cx: 30; cy: 80; size: 4px + 6px * root.live.trem-right; background: EpianoColours.bell; }
@@ -665,7 +672,41 @@ export component EpianoWindow inherits Window {
             index: Math.round(root.value(Controls.trem-mode));
             picked(index) => { root.set(Controls.trem-mode, index); }
         }
-        ParamKnob { x: 502px; y: 40px; name: "Depth"; param: root.params[Controls.trem-depth]; default-value: root.defaults[Controls.trem-depth]; set(v) => { root.set(Controls.trem-depth, v); } }
+        // The mod wheel adds depth: how far it can take it, and where it is now.
+        ParamKnob {
+            x: 502px;
+            y: 40px;
+            name: "Depth";
+            param: root.params[Controls.trem-depth];
+            default-value: root.defaults[Controls.trem-depth];
+            modulated: true;
+            mod-low: root.value(Controls.trem-depth) / 100;
+            mod-high: 1;
+            mod-value: root.live.trem-depth;
+            set(v) => { root.set(Controls.trem-depth, v); }
+        }
         ParamKnob { x: 582px; y: 40px; name: "Rate"; param: root.params[Controls.trem-rate]; default-value: root.defaults[Controls.trem-rate]; set(v) => { root.set(Controls.trem-rate, v); } }
+    }
+
+    // Sweep.
+    Section {
+        x: 712px;
+        y: 536px;
+        width: 312px;
+        height: 140px;
+        title: "SWEEP";
+        info: "Not on a real Rhodes: slowly moves the pickup's voicing, so the tone sweeps between round and hollow.";
+        Display {
+            x: 14px;
+            y: 34px;
+            width: 140px;
+            height: 92px;
+            Curve { commands: root.drawing.sweep; stroke: Theme.accent; stroke-width: 2px; }
+            Dot { cx: 132; cy: root.live.sweep-y; size: 8px; background: white; }
+            Note { x: 4px; y: 2px; text: "hollow"; }
+            Note { x: 4px; y: 78px; text: "round"; }
+        }
+        ParamKnob { x: 170px; y: 40px; name: "Depth"; param: root.params[Controls.sweep-depth]; default-value: root.defaults[Controls.sweep-depth]; set(v) => { root.set(Controls.sweep-depth, v); } }
+        ParamKnob { x: 240px; y: 40px; name: "Rate"; param: root.params[Controls.sweep-rate]; default-value: root.defaults[Controls.sweep-rate]; set(v) => { root.set(Controls.sweep-rate, v); } }
     }
 }

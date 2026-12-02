@@ -5,7 +5,7 @@
 //! [`CONTROLS`]); none allocate except where they return a curve.
 
 use crate::voice::{self, MODES};
-use crate::{AGE, BELL, BELL_DECAY, CONTROLS, DECAY, HARDNESS, REGISTER, RELEASE, Settings, WIDTH, amp, bell_time, decay_time, key_bell, key_character, key_swing};
+use crate::{AGE, BELL, CONTROLS, DECAY, HARDNESS, REGISTER, RELEASE, SUSTAIN, Settings, WIDTH, amp, bell_time, decay_time, key_bell, key_character, key_swing};
 use live_keys_dsp::convert::note_to_hz;
 use std::f32::consts::TAU;
 
@@ -86,10 +86,11 @@ pub fn envelope(values: &Values, key: u8, velocity: f32, key_up: f32, t: f32) ->
         let after = (t - key_up).max(0.0);
         weight * (-6.907_755 * (held / free + after / damped)).exp()
     };
-    let fundamental = MODES[0].1 + MODES[1].1;
-    let tine = (mode(MODES[0].1, MODES[0].0, MODES[0].2) + mode(MODES[1].1, MODES[1].0, MODES[1].2)) / fundamental;
+    // The tine and the tonebar's long second stage, shared out by Sustain.
+    let sustain = 0.5 * values[SUSTAIN] / 100.0;
+    let tine = mode(1.0 - sustain, MODES[0].0, MODES[0].2) + mode(sustain, MODES[1].0, MODES[1].2);
     let [_, bell, _] = partial_levels(values, key, velocity);
-    let bell_t60 = bell_time(note_to_hz(key as f32)) * values[BELL_DECAY] / 100.0;
+    let bell_t60 = bell_time(note_to_hz(key as f32));
     // `mode`'s factor that frees the first bell mode for that T60.
     let ratio = MODES[voice::BELL].0;
     let bell = bell * mode(1.0, ratio, bell_t60 * ratio.powf(0.9) / decay);
@@ -108,6 +109,13 @@ pub fn flux(y: f32) -> f32 {
 pub fn pickup(values: &Values, key: u8) -> (f32, f32) {
     let settings = Settings::new(values);
     (settings.voicing, settings.swing * key_swing(note_to_hz(key as f32), settings.register))
+}
+
+/// The pickup's voicing (its offset from the tines, pickup widths) `t`
+/// seconds into the sweep.
+pub fn sweep(values: &Values, t: f32) -> f32 {
+    let s = Settings::new(values);
+    s.voicing + s.voicing_mod * (std::f32::consts::TAU * s.voicing_rate * t).sin()
 }
 
 /// One period of the pickup's output (`points` samples, peak 1) for a tine

@@ -237,6 +237,13 @@ exists.
    already is), a Hunt–Crossley hammer coupled to the tine (the two pulses match the
    measurements; worth it only if touch still feels wrong), the tonebar's own eigenfrequency
    (measured as present only in the transient, which the bell already is).
+   Then the controls reviewed against the research: Ring removed (the transient is short;
+   rung long it sounded metallic), Mod/Rate out of the Pickup card into their own Sweep card
+   beside the tremolo (an effect, not the instrument), Register moved to Pickup (it voices
+   the pickups across the keyboard), **Sustain** added to Tine (the tonebar's share of the
+   fundamental: its long second stage, the tine's own made faster so the balance is
+   audible), the Bell tooltip saying Voicing gives the "bell" tone, Width's default 20 %.
+   Later: an era choice (Mark I / II / V) in the Model dropdown.
 6. Later: chorus and phaser as built-in effects, the CP, the standalone build (with the piano's).
 
 References to study (check each one's licence before reading code): OpenWurli (a physically

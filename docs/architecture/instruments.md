@@ -99,11 +99,13 @@ cents, note ↔ Hz. Unit-tested (filter responses measured on sines, LFO timing,
 
 The modelled electric piano (design: `docs/design/own-plugins.md` §2): Rhodes so far, nothing
 sampled. `EPiano::new(rate)` is an `Engine`; `CONTROLS` (23, in groups Hammer, Tine, Pickup, Amp,
-Tremolo) and `PRESETS` as the piano's. **One voice per key** (128, pre-allocated; `voice.rs`): a
+Tremolo, Sweep) and `PRESETS` as the piano's. **One voice per key** (128, pre-allocated; `voice.rs`): a
 key struck again re-strikes its moving tine, as on the instrument, so there is no stealing.
 A voice is four **modes** — complex one-pole resonators `z ← p·z + g·force` (displacement = the
 imaginary parts' sum; changing `|p|` when the damper falls changes the decay without a click):
-the fundamental as a tine/tonebar pair a fraction of a cent apart (beat, two-stage decay) and a
+the fundamental as a tine/tonebar pair a fraction of a cent apart (beat, two-stage decay: the
+tine's own stage at 0.55× the fundamental's T60, the tonebar's at 1.9× — it lengthens the
+sustain, ISMA 2014 — its share 0–0.5 set by **Sustain**, 0.25 by default: plucky to blooming) and a
 clamped bar's inharmonic bell modes (6.267, 17.547 × f0), modes above 0.45 × the rate left out.
 A struck mode's displacement goes as 1/ω; tine modes decay as T60 ∝ ratio^−0.9, the
 fundamental's T60 running from 14 s (E1) to 2 s (E7) × Decay. The **hammer** is two Gaussian
@@ -115,7 +117,7 @@ normalised so the swing doesn't depend on it, only the onset does; and the impac
 ÷ Hammer hardness) driving the bell modes, so the bell grows smoothly with velocity. The bell —
 the tonebar's glockenspiel transient — is weighted by register (`key_bell`: ×(f0/262)^(1+r), 0.15–1.25 widening to 0.1–1.6 at r = +1,
 most prominent up high per Pfeifle & Münster, DAGA 2017; in the bass it knocked like a
-xylophone) and is a short ping (`bell_time`: ~0.34 s at middle C, shorter in the bass, × Ring;
+xylophone) and is a short ping (`bell_time`: ~0.34 s at middle C, shorter in the bass, fixed: the literature has the transient over in 10–14 ms, and
 rung longer or louder its inharmonic partials and their pickup sidebands sounded metallic and
 out of tune). The **pickup** is `Φ(y) = 1/(1 + y²)` of the tip's offset from
 its axis (Voicing + the key's own) plus the displacement, output `dΦ/dt`; in full
@@ -131,13 +133,14 @@ octave below middle C and ~1/64″ two above, and the service manual sets bass p
 off, so in pickup widths low tines swing furthest — the bass growls when played hard, the
 treble stays clean. `r` is **Register** (−1..=1): 0 as described, +1 doubles the contrast
 between bass and treble, −1 makes every key swing like middle C and halves the bell's tilt (its full weight on
-the bass keys is the knock). Centred gives the octave, off-centre the fundamental, large swings the bark. Voicing mod
-depth/rate: a sine LFO (once per block, the voices ramping to it) moves the pickup's offset
+the bass keys is the knock). Centred gives the octave, off-centre the fundamental, large swings the bark.
+The **sweep** (Sweep depth/rate, its own group — no real Rhodes does it): a sine LFO (once per block, the voices ramping to it) moves the pickup's offset
 by up to ±0.4 widths, so the tone sweeps between octave and fundamental. Velocity scales
 the swing over Dynamics' range in dB. **Age** gives each key a fixed detune, decay, voicing and
 sideways swing (`key_character`, a hash of the key). Sustain pedal (keys up while it's down ring on),
 CC 120/121/123, pitch bend ±2 (the only pitch control: no Tune), the mod wheel (CC 1) adding to the tremolo's depth (up to
-full; CC 121 resets it). The **signal path** (`lib.rs`): voices panned by key (Stereo width)
+full; CC 121 resets it). The **signal path** (`lib.rs`): voices panned by key (Stereo width, 20 % by default: a Rhodes is mono up to the Suitcase's
+vibrato)
 at **2×** the rate → the preamp → `oversample.rs`'s halfband decimator (63-tap Kaiser FIR,
 80 dB from 0.29 × the oversampled rate, unit-tested) → 20 Hz high-pass (AC coupling) → the
 tone stack and cabinet → the Suitcase's auto-pan or tremolo. **The amp** (`amp.rs`; controls

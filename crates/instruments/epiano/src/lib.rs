@@ -62,49 +62,48 @@ const TINE: &str = "Tine";
 const PICKUP: &str = "Pickup";
 const AMP: &str = "Amp";
 const TREMOLO: &str = "Tremolo";
+const SWEEP: &str = "Sweep";
 
 /// Indices into [`CONTROLS`].
 pub const DYNAMICS: usize = 0;
 pub const BELL: usize = 1;
 pub const HARDNESS: usize = 2;
-pub const BELL_DECAY: usize = 3;
-pub const DECAY: usize = 4;
+pub const DECAY: usize = 3;
+pub const SUSTAIN: usize = 4;
 pub const RELEASE: usize = 5;
-pub const REGISTER: usize = 6;
-pub const AGE: usize = 7;
-pub const BARK: usize = 8;
-pub const VOICING: usize = 9;
-pub const VOICING_MOD: usize = 10;
-pub const VOICING_RATE: usize = 11;
-pub const AMP_TYPE: usize = 12;
-pub const CABINET: usize = 13;
-pub const DRIVE: usize = 14;
-pub const WIDTH: usize = 15;
-pub const BRIGHT: usize = 16;
-pub const BASS: usize = 17;
-pub const MID: usize = 18;
-pub const TREBLE: usize = 19;
-pub const TREM_DEPTH: usize = 20;
-pub const TREM_RATE: usize = 21;
-pub const TREM_MODE: usize = 22;
+pub const AGE: usize = 6;
+pub const BARK: usize = 7;
+pub const VOICING: usize = 8;
+pub const REGISTER: usize = 9;
+pub const AMP_TYPE: usize = 10;
+pub const CABINET: usize = 11;
+pub const DRIVE: usize = 12;
+pub const WIDTH: usize = 13;
+pub const BRIGHT: usize = 14;
+pub const BASS: usize = 15;
+pub const MID: usize = 16;
+pub const TREBLE: usize = 17;
+pub const TREM_DEPTH: usize = 18;
+pub const TREM_RATE: usize = 19;
+pub const TREM_MODE: usize = 20;
+pub const SWEEP_DEPTH: usize = 21;
+pub const SWEEP_RATE: usize = 22;
 
 pub const CONTROLS: [Control; 23] = [
     Control::new("dynamics", "Dynamics", (0.0, 100.0, 50.0), "%").in_group(HAMMER),
     Control::new("bell", "Bell", (0.0, 200.0, 100.0), "%").in_group(HAMMER),
     Control::new("hardness", "Hammer hardness", (50.0, 200.0, 100.0), "%").in_group(HAMMER),
-    Control::new("bell_decay", "Bell decay", (25.0, 400.0, 100.0), "%").in_group(HAMMER),
     Control::new("decay", "Decay", (25.0, 400.0, 100.0), "%").in_group(TINE),
+    Control::new("sustain", "Sustain", (0.0, 100.0, 50.0), "%").in_group(TINE),
     Control::new("release", "Release", (0.02, 1.0, 0.12), "s").in_group(TINE),
-    Control::new("register", "Register", (-100.0, 100.0, 0.0), "%").in_group(TINE),
     Control::new("age", "Age", (0.0, 100.0, 25.0), "%").in_group(TINE),
     Control::new("bark", "Bark", (0.0, 200.0, 100.0), "%").in_group(PICKUP),
     Control::new("voicing", "Voicing", (0.0, 100.0, 40.0), "%").in_group(PICKUP),
-    Control::new("voicing_mod", "Voicing mod depth", (0.0, 100.0, 0.0), "%").in_group(PICKUP),
-    Control::new("voicing_rate", "Voicing mod rate", (0.1, 8.0, 0.6), "Hz").in_group(PICKUP),
+    Control::new("register", "Register", (-100.0, 100.0, 0.0), "%").in_group(PICKUP),
     Control::choice("amp", "Amp", &amp::AMP_TYPES, 0).in_group(AMP),
     Control::choice("cabinet", "Cabinet", &amp::CABINETS, 0).in_group(AMP),
     Control::new("drive", "Drive", (0.0, 100.0, 15.0), "%").in_group(AMP),
-    Control::new("width", "Stereo width", (0.0, 100.0, 40.0), "%").in_group(AMP),
+    Control::new("width", "Stereo width", (0.0, 100.0, 20.0), "%").in_group(AMP),
     Control::choice("bright", "Bright", &["Off", "On"], 0).in_group(AMP),
     Control::new("bass", "Bass", (-12.0, 12.0, 0.0), "dB").in_group(AMP),
     Control::new("mid", "Mid", (-12.0, 12.0, 0.0), "dB").in_group(AMP),
@@ -112,10 +111,13 @@ pub const CONTROLS: [Control; 23] = [
     Control::new("trem_depth", "Tremolo depth", (0.0, 100.0, 0.0), "%").in_group(TREMOLO),
     Control::new("trem_rate", "Tremolo rate", (1.0, 10.0, 4.5), "Hz").in_group(TREMOLO),
     Control::choice("trem_mode", "Tremolo mode", &["Auto-pan", "Tremolo"], 0).in_group(TREMOLO),
+    Control::new("sweep_depth", "Sweep depth", (0.0, 100.0, 0.0), "%").in_group(SWEEP),
+    Control::new("sweep_rate", "Sweep rate", (0.1, 8.0, 0.6), "Hz").in_group(SWEEP),
 ];
 
-/// The voicing LFO's swing at full depth, pickup widths either side.
-const VOICING_MOD_RANGE: f32 = 0.4;
+/// The sweep's (the voicing LFO's) swing at full depth, pickup widths either
+/// side.
+const SWEEP_RANGE: f32 = 0.4;
 
 /// Shipped presets: a name and the controls that differ from their defaults.
 pub const PRESETS: &[(&str, &[(&str, f32)])] = &[
@@ -123,7 +125,7 @@ pub const PRESETS: &[(&str, &[(&str, f32)])] = &[
     ("Stage Bright", &[("bell", 140.0), ("hardness", 130.0), ("treble", 4.0), ("voicing", 30.0), ("amp", 1.0), ("bright", 1.0)]),
     ("Ballad", &[("bell", 50.0), ("hardness", 75.0), ("bark", 60.0), ("treble", -4.0), ("dynamics", 65.0), ("decay", 130.0), ("amp", 3.0)]),
     ("Barky", &[("bark", 180.0), ("voicing", 55.0), ("drive", 45.0), ("dynamics", 60.0), ("amp", 1.0), ("mid", 3.0)]),
-    ("Suitcase", &[("trem_depth", 60.0), ("trem_rate", 5.0), ("width", 20.0), ("bass", 3.0), ("drive", 25.0)]),
+    ("Suitcase", &[("trem_depth", 60.0), ("trem_rate", 5.0), ("bass", 3.0), ("drive", 25.0)]),
 ];
 
 /// Settings derived from the controls.
@@ -133,7 +135,8 @@ struct Settings {
     range_db: f32,
     bell: f32,
     hardness: f32,
-    bell_decay: f32,
+    /// The tonebar's share of the fundamental (its long second stage).
+    sustain: f32,
     decay: f32,
     release: f32,
     /// Register's voicing across the keyboard, −1..=1 ([`key_swing`], [`key_bell`]).
@@ -159,15 +162,15 @@ impl Settings {
             range_db: 12.0 + 0.36 * v(DYNAMICS),
             bell: v(BELL) / 100.0,
             hardness: v(HARDNESS) / 100.0,
-            bell_decay: v(BELL_DECAY) / 100.0,
+            sustain: 0.5 * v(SUSTAIN) / 100.0,
             decay: v(DECAY) / 100.0,
             release: v(RELEASE),
             register: v(REGISTER) / 100.0,
             age: v(AGE) / 100.0,
             swing: 0.05 + 1.0 * v(BARK) / 100.0,
             voicing: 1.2 * v(VOICING) / 100.0,
-            voicing_mod: VOICING_MOD_RANGE * v(VOICING_MOD) / 100.0,
-            voicing_rate: v(VOICING_RATE),
+            voicing_mod: SWEEP_RANGE * v(SWEEP_DEPTH) / 100.0,
+            voicing_rate: v(SWEEP_RATE),
             amp: amp::Settings {
                 kind: CONTROLS[AMP_TYPE].choice_index(v(AMP_TYPE)),
                 cabinet: CONTROLS[CABINET].choice_index(v(CABINET)),
@@ -216,8 +219,8 @@ fn key_bell(f0: f32, register: f32) -> f32 {
     (f0 / 262.0).powf(1.0 + tilt).clamp(0.15 - 0.05 * up, 1.25 + 0.35 * up)
 }
 
-/// The first bell mode's T60 at `f0` (seconds, before Ring): a short ping,
-/// shortest in the bass.
+/// The first bell mode's T60 at `f0`, seconds: a short ping, shortest in the
+/// bass (rung longer, its inharmonic partials sound metallic and out of tune).
 fn bell_time(f0: f32) -> f32 {
     0.34 * (f0 / 262.0).powf(0.15).clamp(0.6, 1.4)
 }
@@ -345,7 +348,8 @@ impl EPiano {
             contact: voice::contact_time(f0, velocity, s.hardness),
             impact: voice::impact_time(f0, velocity, s.hardness),
             bell: s.bell * key_bell(f0, s.register),
-            bell_decay: bell_time(f0) * s.bell_decay,
+            bell_decay: bell_time(f0),
+            sustain: s.sustain,
             decay: decay_time(key as f32) * s.decay * (1.0 + 0.3 * s.age * decay),
             voicing_offset: 0.25 * s.age * voicing,
             beat: cents_to_ratio(0.4 + 0.4 * (1.0 + decay)),
@@ -526,8 +530,9 @@ mod tests {
         // The index constants name the controls they mean.
         assert_eq!(CONTROLS[TREM_MODE].symbol, "trem_mode");
         assert_eq!(CONTROLS[VOICING].symbol, "voicing");
-        assert_eq!(CONTROLS[BELL_DECAY].symbol, "bell_decay");
-        assert_eq!(CONTROLS[VOICING_RATE].symbol, "voicing_rate");
+        assert_eq!(CONTROLS[SUSTAIN].symbol, "sustain");
+        assert_eq!(CONTROLS[REGISTER].symbol, "register");
+        assert_eq!(CONTROLS[SWEEP_RATE].symbol, "sweep_rate");
     }
 
     #[test]

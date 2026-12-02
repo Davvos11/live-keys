@@ -39,6 +39,8 @@ pub struct EpianoView {
     /// live cursor last started at the left of its display.
     trem_phase: f32,
     trem_wraps: u32,
+    /// The tremolo depth (knob plus wheel) its live curves were drawn at.
+    trem_depth: f32,
 }
 
 /// The note the live drawing follows.
@@ -55,7 +57,7 @@ impl EpianoView {
         let defaults: Vec<f32> = live_keys_epiano::CONTROLS.iter().map(|c| c.default).collect();
         window.set_defaults(slint::ModelRc::new(slint::VecModel::from(defaults)));
         let strikes = monitor.as_ref().map_or(0.0, |m| m.get(live::STRIKES));
-        Self { window, monitor, drawn: Vec::new(), values: display::values(&[]), strikes, note: None, trem_phase: 0.0, trem_wraps: 0 }
+        Self { window, monitor, drawn: Vec::new(), values: display::values(&[]), strikes, note: None, trem_phase: 0.0, trem_wraps: 0, trem_depth: -1.0 }
     }
 
     /// Redraws the displays if a value changed, and the live parts.
@@ -146,11 +148,24 @@ impl EpianoView {
             self.trem_wraps = 0;
         }
         live.trem_x = LFO.x((self.trem_wraps as f32 + phase) / rate);
-        let [left, right] = tremolo_gains(v, get(live::TREMOLO_DEPTH), phase);
+        live.sweep_y = SWEEP.y(get(live::VOICING).abs());
+        let depth = get(live::TREMOLO_DEPTH);
+        live.trem_depth = depth;
+        if redraw || (depth - self.trem_depth).abs() > 0.004 {
+            self.trem_depth = depth;
+            live.lfo_left = lfo_curve(v, depth, 0);
+            live.lfo_right = lfo_curve(v, depth, 1);
+        }
+        let [left, right] = tremolo_gains(v, depth, phase);
         live.trem_left = left;
         live.trem_right = right;
         self.window.set_live(live);
     }
+}
+
+/// A second of the tremolo's gain on `side` (0 left, 1 right) at `depth`.
+fn lfo_curve(v: &Values, depth: f32, side: usize) -> SharedString {
+    curve(LFO.points(200).map(|(t, x)| (x, LFO.y(tremolo_gains(v, depth, (t * v[TREM_RATE]).fract())[side]))))
 }
 
 /// A display's plot: an axis from `min` to `max` (logarithmic or not) across
@@ -200,6 +215,9 @@ const DRIVE: Plot = Plot { min: -0.6, max: 0.6, log: false, left: 4.0, right: 10
 /// Frequency against dB (Amp, 104×104): 3 px per dB, as the handles drag.
 const TONE: Plot = Plot { min: 30.0, max: 16000.0, log: true, left: 4.0, right: 100.0, low: -16.0, high: 16.0, bottom: 100.0, top: 4.0 };
 /// A second of the tremolo's gains (Tremolo, 380×92).
+/// Two seconds of the voicing's distance off-centre (Sweep, 140×92): centred
+/// (hollow) at the top.
+const SWEEP: Plot = Plot { min: 0.0, max: 2.0, log: false, left: 4.0, right: 124.0, low: 0.0, high: 1.6, bottom: 14.0, top: 82.0 };
 const LFO: Plot = Plot { min: 0.0, max: 1.0, log: false, left: 6.0, right: 374.0, low: 0.0, high: 1.0, bottom: 82.0, top: 10.0 };
 
 /// Everything drawn from the controls' values.
@@ -283,9 +301,6 @@ fn drawing(v: &Values) -> EpianoDrawing {
         let _ = write!(fan, "M {bottom:.1} 66 L {top:.1} 14 ");
     }
 
-    // Tremolo.
-    let lfo = |side: usize| curve(LFO.points(200).map(|(t, x)| (x, LFO.y(tremolo_gains(v, v[TREM_DEPTH] / 100.0, (t * v[TREM_RATE]).fract())[side]))));
-
     EpianoDrawing {
         strike_soft: strike(SOFT),
         strike_hard: strike(HARD),
@@ -323,8 +338,9 @@ fn drawing(v: &Values) -> EpianoDrawing {
         treble_x: TONE.x(8000.0),
         treble_y: TONE.y(display::tone(v, 8000.0)),
         fan: fan.into(),
-        lfo_left: lfo(0),
-        lfo_right: lfo(1),
+        lfo_left: lfo_curve(v, v[TREM_DEPTH] / 100.0, 0),
+        sweep: curve(SWEEP.points(140).map(|(t, x)| (x, SWEEP.y(display::sweep(v, t).abs())))),
+        lfo_right: lfo_curve(v, v[TREM_DEPTH] / 100.0, 1),
     }
 }
 

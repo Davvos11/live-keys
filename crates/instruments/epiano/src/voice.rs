@@ -31,12 +31,14 @@ use std::f32::consts::TAU;
 
 /// The tine's modes, as (frequency ratio, displacement weight, decay-time
 /// factor). The fundamental is a pair: the tine and the tonebar coupled to it,
-/// a fraction of a cent apart (their slow beat, and a decay in two stages);
+/// a fraction of a cent apart (their slow beat, and a decay in two stages: the
+/// tonebar lengthens the sustain, Münster & Pfeifle, ISMA 2014; its share of
+/// the pair is [`Strike::sustain`], the weights here its default);
 /// above it a clamped bar's inharmonic modes, the bell.
 /// The bell is a short ping (T60 about a third of a second at middle C), soft
 /// unless the key is hit hard: rung long or loud, its inharmonic partials —
 /// and their sidebands from the pickup — sound metallic and out of tune.
-pub(crate) const MODES: [(f32, f32, f32); 4] = [(1.0, 0.85, 0.9), (1.0, 0.15, 2.0), (6.267, 0.4, 0.3), (17.547, 0.15, 0.25)];
+pub(crate) const MODES: [(f32, f32, f32); 4] = [(1.0, 0.75, 0.55), (1.0, 0.25, 1.9), (6.267, 0.4, 0.3), (17.547, 0.15, 0.25)];
 /// Index of the tonebar's mode in [`MODES`], whose ratio gets the beat.
 const TONEBAR: usize = 1;
 /// The first bell mode in [`MODES`].
@@ -73,6 +75,8 @@ pub struct Strike {
     /// The first bell mode's decay time (T60), seconds; the others in
     /// proportion.
     pub bell_decay: f32,
+    /// The tonebar's share of the fundamental (0..=0.5): the long second stage.
+    pub sustain: f32,
     /// Decay time (T60) of the fundamental, seconds.
     pub decay: f32,
     /// The pickup's offset for this key, pickup widths.
@@ -176,6 +180,11 @@ impl Voice {
         };
         for (i, (mode, &(ratio, weight, decay))) in self.modes.iter_mut().zip(&MODES).enumerate() {
             mode.ratio = if i == TONEBAR { ratio * s.beat } else { ratio };
+            let weight = match i {
+                0 => 1.0 - s.sustain,
+                TONEBAR => s.sustain,
+                _ => weight,
+            };
             let f = s.f0 * mode.ratio * live.pitch;
             let audible = f < nyquist;
             // A pulse of force × gain samples displaces a mode by `amplitude`
@@ -343,6 +352,7 @@ mod tests {
             impact: impact_time(f0, velocity, 1.0),
             bell: 0.0,
             bell_decay: 0.3,
+            sustain: 0.25,
             decay: 4.0,
             voicing_offset: 0.0,
             beat: 1.0,
