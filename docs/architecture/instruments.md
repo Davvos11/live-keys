@@ -93,6 +93,34 @@ given time, done at −80 dB; `tick` per sample, `advance(n)` for modulation). `
 cents, note ↔ Hz. Unit-tested (filter responses measured on sines, LFO timing, envelope).
 
 
+## crates/instruments/epiano (live-keys-epiano)
+
+The modelled electric piano (design: `docs/design/own-plugins.md` §2): Rhodes so far, nothing
+sampled. `EPiano::new(rate)` is an `Engine`; `CONTROLS` (16, in groups Hammer, Tine, Pickup, Amp,
+Tremolo) and `PRESETS` as the piano's. **One voice per key** (128, pre-allocated; `voice.rs`): a
+key struck again re-strikes its moving tine, as on the instrument, so there is no stealing.
+A voice is four **modes** — complex one-pole resonators `z ← p·z + g·force` (displacement = the
+imaginary parts' sum; changing `|p|` when the damper falls changes the decay without a click):
+the fundamental as a tine/tonebar pair a fraction of a cent apart (beat, two-stage decay) and a
+clamped bar's inharmonic bell modes (6.267, 17.547 × f0), modes above 0.45 × the rate left out.
+A struck mode's displacement goes as 1/ω, higher modes decay faster (T60 ∝ ratio^−0.9), the
+fundamental's T60 runs from 14 s (E1) to 2 s (E7) × Decay. The **hammer** is a Gaussian force
+pulse over the contact time (`contact_time`: ~0.7 ms at middle C, longer in the bass, shorter
+the harder the strike, ÷ Hammer hardness); its spectrum `exp(−0.79·(fT)²)` has no nulls, so the
+bell grows smoothly with velocity. The **pickup** is `Φ(y) = 1/(1 + y²)` of the tip's offset from
+its axis (Voicing + the key's own) plus the displacement, output `dΦ/dt`, normalised by
+`2π·f0·swing·Φ'max` so pitch and Bark (the swing at full velocity) don't change the level:
+centred gives the octave, off-centre the fundamental, large swings the bark. Velocity scales
+the swing over Dynamics' range in dB. **Age** gives each key a fixed detune, decay and voicing
+spread (`key_character`, a hash of the key). Sustain pedal (keys up while it's down ring on),
+CC 120/121/123, pitch bend ±2. The **signal path** (`lib.rs`): voices panned by key (Stereo width)
+at **2×** the rate → the preamp (`preamp`: asymmetric `tanh`, level-compensated, Drive) →
+`oversample.rs`'s halfband decimator (63-tap Kaiser FIR, 80 dB from 0.29 × the oversampled
+rate, unit-tested) → 20 Hz high-pass (AC coupling) → Treble (2 kHz) and Bass (150 Hz) shelves →
+the Suitcase's auto-pan or tremolo. Rendered in 64-frame blocks, nothing allocated after `new`.
+Cost: ~0.2% of a core per sounding voice at 48 kHz (all 88 keys: ~16%).
+
+
 ## crates/instruments/piano (live-keys-piano)
 
 The Salamander piano, host-agnostic: its

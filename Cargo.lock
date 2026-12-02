@@ -3084,6 +3084,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "live-keys-epiano"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "cpal",
+ "hound",
+ "live-keys-dsp",
+ "live-keys-instrument",
+ "midir",
+ "rtrb",
+]
+
+[[package]]
 name = "live-keys-gui"
 version = "0.1.0"
 dependencies = [

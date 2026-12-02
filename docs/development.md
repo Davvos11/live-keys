@@ -93,3 +93,13 @@ Both SFZ examples take `--samples <dir>` (resolve includes and samples there). T
 `crates/instruments/piano/salamander.sfz --samples ~/.local/share/live-keys/samples/salamander`.
 `crates/instruments/sfz/examples/saw-pad.sfz` needs no samples: a test patch for the filter,
 envelopes and LFOs (mod wheel = vibrato, CC 74 = cutoff).
+
+## Electric piano
+
+```shell
+cargo run -p live-keys-epiano --example render --release -- [out.wav] [--preset <name>] [symbol=value…]
+  # a fixed passage (velocity sweep, pedalled chord, run, repeated notes) to a WAV; reports
+  # render speed, voices and peak. --stress: all 88 keys at once, pedalled (CPU worst case)
+cargo run -p live-keys-epiano --example play --release -- [midi port filter] [symbol=value…]
+  # live from MIDI; CCs 70–85 drive the controls in order (it prints which), for tuning by ear
+```

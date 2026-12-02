@@ -180,6 +180,14 @@ exists.
    (the piano's controls in two). Third-party plugins' groups are a follow-up.
 2. The Rhodes core in `crates/instruments/epiano`, with an offline render-to-WAV example and a
    live-MIDI example like the SFZ crate's; tuned by ear against mda EPiano and recordings.
+   **Built (2026-12-02)**, as described above (details in `docs/architecture/instruments.md`),
+   with a Gaussian hammer pulse (no spectral nulls: brightness rises smoothly with velocity),
+   one voice per key (a re-strike hits the moving tine) and 2× oversampling. Checked by
+   measurement (velocity response, bell vs velocity, no DC or clicks), **not yet by ear**: the
+   mode ratios and weights, decay times, contact times, swing and dynamics defaults are first
+   guesses to tune. Later, for "the best it can be": damper and key noises, the hammer's
+   thump, per-key tables from measurements, a tonebar of its own, cheaper voices (skipping
+   decayed modes, SIMD).
 3. `builtin:epiano`: profile, presets, a plugin-check case, docs.
 4. The Wurlitzer model.
 5. Later: chorus and phaser as built-in effects, the CP, the standalone build (with the piano's).
