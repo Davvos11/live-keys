@@ -4,11 +4,22 @@ name: release
 # (with and without the APT repository as a source) to the release, then rebuilds the APT repository on GitHub Pages (the gh-pages branch).
 # Re-running the workflow replaces the assets (`--clobber`). Running it by hand
 # (workflow_dispatch) only rebuilds the APT repository.
+#
+# On master (a Cargo.lock or workflow change, and weekly) it only builds, to keep the dependency
+# cache warm: a release runs on its tag, which can restore caches from master but not from other
+# tags, so without this every release built from scratch.
 
 on:
   release:
     types: [published]
   workflow_dispatch:
+  push:
+    branches: [master]
+    paths: [Cargo.lock, .github/workflows/release.yml]
+  # Sunday, after Renovate's Saturday updates; also keeps the cache from being evicted (7 days
+  # unused) and picks up a new stable rustc before the next release needs it.
+  schedule:
+    - cron: "0 4 * * 0"
 
 permissions:
   contents: write
@@ -23,7 +34,7 @@ env:
 
 jobs:
   linux:
-    if: github.event_name == 'release'
+    if: github.event_name != 'workflow_dispatch'
     # Built on 24.04 rather than the newest Ubuntu, so the binaries also run there (glibc, lilv
     # 0.24), and the .deb's dependencies (from dpkg-shlibdeps) name 24.04's library packages.
     runs-on: ubuntu-24.04
@@ -41,9 +52,13 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # Saved only from master: a tag's cache can't be restored by any other run.
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.event_name != 'release' }}
 
       - uses: taiki-e/install-action@v2
+        if: github.event_name == 'release'
         with:
           tool: cargo-deb@3
 
@@ -51,6 +66,7 @@ jobs:
         run: cargo build --release --locked -p live-keys -p live-keys-gui
 
       - name: Package
+        if: github.event_name == 'release'
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
@@ -88,6 +104,7 @@ jobs:
           echo "DEB_NO_REPO=$deb_no_repo" >> "$GITHUB_ENV"
 
       - name: Upload to the release
+        if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
@@ -100,7 +117,8 @@ jobs:
     needs: linux
     if: >-
       !cancelled() && (github.event_name == 'workflow_dispatch'
-      || (needs.linux.result == 'success' && !github.event.release.prerelease))
+      || (github.event_name == 'release' && needs.linux.result == 'success'
+          && !github.event.release.prerelease))
     runs-on: ubuntu-24.04
     # One publish at a time, so two releases can't race on gh-pages (each run rebuilds from
     # every release, so a run that waited loses nothing).

@@ -5,7 +5,11 @@
   the release profile keeps locally) and attaches `live-keys-<tag>-linux-x86_64.tar.gz` (both
   binaries, `LICENSE`, `README.md`, the bundled assets' licences in `licenses/`) plus its
   `.sha256`, and two `.deb`s, to the release. Linux
-  x86_64 only. Its apt list is the libraries the binaries link at build time (lilv, lv2, suil,
+  x86_64 only. The same `linux` job also runs on `master` (a push changing `Cargo.lock` or the
+  workflow, and weekly on Sunday) but only builds, to keep `rust-cache`'s dependency cache warm:
+  a release runs on its tag, which can restore caches from the default branch but not from other
+  tags, so without it every release built from scratch (~5 min). Releases restore that cache and
+  don't save their own. Its apt list is the libraries the binaries link at build time (lilv, lv2, suil,
   ALSA, fontconfig — checked with `ldd`; Wayland/X11/GL are dlopened): a new `-sys` dependency
   that links a system library needs its `-dev` package added there, and to the runtime list in
   the README.
