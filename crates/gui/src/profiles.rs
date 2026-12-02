@@ -71,6 +71,7 @@ const SHIPPED: &[(&str, &str)] = &[
     ("surge-xt.json", include_str!("../profiles/surge-xt.json")),
     ("vital.json", include_str!("../profiles/vital.json")),
     ("piano.json", include_str!("../profiles/piano.json")),
+    ("epiano.json", include_str!("../profiles/epiano.json")),
 ];
 
 /// The user's rows, in the user's profile folder.

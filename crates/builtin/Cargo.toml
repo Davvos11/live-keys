@@ -11,6 +11,7 @@ live-keys-core = { path = "../core" }
 live-keys-instrument = { path = "../instruments/common" }
 live-keys-sfz = { path = "../instruments/sfz" }
 live-keys-piano = { path = "../instruments/piano" }
+live-keys-epiano = { path = "../instruments/epiano" }
 anyhow = "1"
 dirs = "7"
 log = "0.4"

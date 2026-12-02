@@ -210,7 +210,7 @@ The built-in and standalone builds of one instrument have to be treated as the s
   share one preset list. Depends on the state-format check above.
 
 **The first integrated instrument is a Salamander-based piano** (decided 2026-11-16; the
-organ is covered by setBfree's profile for now). Later ones: a modelled electric piano, a pad,
+organ is covered by setBfree's profile for now). Then a modelled electric piano (`builtin:epiano`, 2026-12-02); later a pad,
 sampled instruments from freely licensed SFZ/SF2 sets. See `own-plugins.md`.
 
 ## Part B — setting up third-party plugins

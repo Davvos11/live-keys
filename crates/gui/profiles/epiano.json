@@ -1,0 +1,23 @@
+{
+  "plugins": ["builtin:epiano"],
+  "controls": [
+    { "id": "dynamics", "label": "Touch", "name": "Dynamics", "target": { "param": "dynamics" } },
+    { "id": "bell", "label": "Bell", "target": { "param": "bell" } },
+    { "id": "bark", "label": "Bark", "target": { "param": "bark" } },
+    { "id": "drive", "label": "Drive", "target": { "param": "drive" } },
+    { "id": "treble", "label": "Treble", "target": { "param": "treble" } },
+    { "id": "decay", "label": "Decay", "target": { "param": "decay" } },
+    { "id": "release", "label": "Release", "target": { "param": "release" } },
+    { "id": "trem-depth", "label": "Trem", "name": "Tremolo depth", "target": { "param": "trem_depth" } },
+    { "id": "trem-rate", "label": "Rate", "name": "Tremolo rate", "target": { "param": "trem_rate" } },
+    { "id": "width", "label": "Width", "name": "Stereo width", "target": { "param": "width" } },
+    { "id": "hardness", "label": "Hammer", "name": "Hammer hardness", "target": { "param": "hardness" } },
+    { "id": "voicing", "label": "Voicing", "target": { "param": "voicing" } },
+    { "id": "bass", "label": "Bass", "target": { "param": "bass" } },
+    { "id": "age", "label": "Age", "target": { "param": "age" } },
+    { "id": "tune", "label": "Tune", "target": { "param": "tune" } },
+    { "id": "trem-mode", "label": "Mode", "name": "Tremolo mode", "widget": "lever", "choices": ["Pan", "Trem"],
+      "target": { "param": "trem_mode" } }
+  ],
+  "row": ["dynamics", "bell", "bark", "drive", "treble", "decay", "release", "trem-depth", "trem-rate", "width"]
+}

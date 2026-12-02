@@ -188,7 +188,10 @@ exists.
    guesses to tune. Later, for "the best it can be": damper and key noises, the hammer's
    thump, per-key tables from measurements, a tonebar of its own, cheaper voices (skipping
    decayed modes, SIMD).
-3. `builtin:epiano`: profile, presets, a plugin-check case, docs.
+3. `builtin:epiano`: profile, presets, a plugin-check case, docs. **Done (2026-12-02):**
+   `Core::Modelled` in `crates/builtin`; the profile (`crates/gui/profiles/epiano.json`) shows
+   Touch, Bell, Bark, Drive, Treble, Decay, Release, Trem, Rate and Width, with Hammer, Voicing,
+   Bass, Age, Tune and the tremolo's Pan/Trem lever in the pool; plugin-check's `builtin-epiano`.
 4. The Wurlitzer model.
 5. Later: chorus and phaser as built-in effects, the CP, the standalone build (with the piano's).
 

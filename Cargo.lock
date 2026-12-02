@@ -3022,6 +3022,7 @@ dependencies = [
  "anyhow",
  "dirs",
  "live-keys-core",
+ "live-keys-epiano",
  "live-keys-instrument",
  "live-keys-piano",
  "live-keys-sfz",

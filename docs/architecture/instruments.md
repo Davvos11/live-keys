@@ -147,7 +147,8 @@ run it on a thread. `cargo run -p live-keys-piano --example install_samples --re
 Our instruments as plugins of the built-in format
 (`PluginFormat::Builtin`), the only crate that knows both an instrument core and live-keys'
 plugin API. `DEFINITIONS` lists the cores (id, name, controls, presets, and a `Core` — what
-makes the sound: `Core::Sfz` with its control targets, voices, loader and sample set);
+makes the sound: `Core::Sfz` with its control targets, voices, loader and sample set, or
+`Core::Modelled` with a constructor — `builtin:epiano`, nothing to load or download);
 `BuiltinHost` lists them (`builtin:` + id), instantiates a `BuiltinPlugin` (a `HostedPlugin`
 around a `Box<dyn Engine>`: renders between MIDI events' frame offsets; `set_param` =
 `Engine::set_control`; an SFZ core is an `SfzEngine`, its instrument loaded once and shared

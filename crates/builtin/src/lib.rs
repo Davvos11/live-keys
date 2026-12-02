@@ -2,7 +2,8 @@
 //! (`PluginFormat::Builtin`): the front-end that wraps an instrument core in a
 //! [`HostedPlugin`], with presets. A core is an [`Engine`] with its
 //! [`Control`]s (`live-keys-instrument`); what makes the sound is the core's
-//! own ([`Core`]): an SFZ instrument (`live-keys-piano`) or a model.
+//! own ([`Core`]): an SFZ instrument (`live-keys-piano`) or a model
+//! (`live-keys-epiano`).
 //!
 //! - **Ids**: [`ID_PREFIX`] + the core's id (`builtin:piano`).
 //! - **Parameters**: the core's controls, in order: id = index, symbol = the
@@ -50,6 +51,8 @@ enum Core {
         /// The samples it downloads, if any.
         samples: Option<SampleSet>,
     },
+    /// A model: nothing to load, an engine made at the sample rate.
+    Modelled { new: fn(f32) -> Box<dyn Engine> },
 }
 
 /// A downloadable sample set.
@@ -84,6 +87,12 @@ const DEFINITIONS: &[Definition] = &[Definition {
             install: live_keys_piano::samples::install,
         }),
     },
+}, Definition {
+    id: live_keys_epiano::ID,
+    name: live_keys_epiano::NAME,
+    controls: &live_keys_epiano::CONTROLS,
+    presets: live_keys_epiano::PRESETS,
+    core: Core::Modelled { new: |rate| Box::new(live_keys_epiano::EPiano::new(rate)) },
 }];
 
 /// A sample download's progress: files done, bytes, and a cancel flag.
@@ -197,6 +206,7 @@ impl BuiltinHost {
                 let synth = Synth::new(instrument, sample_rate as f32, *voices);
                 Box::new(SfzEngine::new(synth, definition.controls, targets))
             }
+            Core::Modelled { new } => new(sample_rate as f32),
         };
         for (i, control) in definition.controls.iter().enumerate() {
             engine.set_control(i, control.default);
@@ -385,7 +395,7 @@ mod tests {
     #[test]
     fn sfz_cores_have_a_target_per_control() {
         for definition in DEFINITIONS {
-            let Core::Sfz { targets, .. } = &definition.core;
+            let Core::Sfz { targets, .. } = &definition.core else { continue };
             assert_eq!(targets.len(), definition.controls.len(), "{}", definition.id);
         }
     }
