@@ -1,0 +1,10 @@
+[package]
+name = "live-keys-instrument"
+description = "What live-keys' own instrument cores share: controls, the state format, the engine interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = "1"

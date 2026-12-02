@@ -267,7 +267,8 @@ GUI/parameter window is open, its FX-square curve and its current preset). A slo
 nothing in it is a big + (picks an instrument); one just cleared
 by ✕ shows 'Closed "<name>"…' with Undo and Dismiss. Otherwise: a **header** — the photo
 (`Artwork.photos[artwork]`, `slot_view::artwork` matching words in the instrument's name)
-under a dark gradient, buttons for the instrument's own GUI (gear), mute (`toggle-slot-mute`:
+under a dark gradient, buttons for the instrument's own GUI (gear; without one — our own
+instruments — it toggles the parameter window, lit while open), mute (`toggle-slot-mute`:
 `SlotConfig.muted`, silencing the slot whatever its volume; part of `SlotRouting`, so
 scenes recall it; ✕ unmutes) and ✕ (`clear-slot`), the instrument's name (click: a menu
 to replace or remove it or open its parameter window; "+ Instrument" without one), a volume
@@ -462,7 +463,8 @@ top-level window per plugin (`ParamsWindow` in `ui/params_window.slint`, exporte
 instance of each global, so it can't call `AppLogic` itself: its `set-param` is forwarded by
 Rust (`with_logic`) to the main window's `AppLogic`. Loading a preset rebuilds every row of
 an open window from `Engine::param_value`. It lists one `ParamControl`
-(`ParamRow`) per parameter, by kind: a `Switch` (toggle), a `ComboBox` beside the name (choice), a slider with
+(`ParamRow`) per parameter, grouped by `ParamInfo::group` (groups in order of first
+appearance, `param_rows`; the group's name as a heading on its first row), by kind: a `Switch` (toggle), a `ComboBox` beside the name (choice), a slider with
 `step` (stepped/note), a 0..1 slider mapped exponentially (logarithmic), or a plain slider —
 each with the value text (`param_text`) beside the name. **Slint gotcha:** a widget that sets its
 own property on interaction (`Slider.value`, `Switch.checked`, `ComboBox.current-index`,

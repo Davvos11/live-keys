@@ -128,6 +128,9 @@ pub struct ParamInfo {
     pub logarithmic: bool,
     /// Unit symbol to show after a value ("dB", "Hz"); empty if none.
     pub unit: String,
+    /// The heading a parameter list shows it under ("Hammer"); empty for none.
+    /// Only our own instruments set it so far.
+    pub group: String,
     /// The options of a [`ParamKind::Choice`] in order; for other kinds, labels
     /// for particular values (may be empty).
     pub choices: Vec<ParamChoice>,
@@ -148,6 +151,7 @@ impl ParamInfo {
             steps: 0,
             logarithmic: false,
             unit: String::new(),
+            group: String::new(),
             choices: Vec::new(),
         }
     }

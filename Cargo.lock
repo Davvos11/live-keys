@@ -3022,6 +3022,7 @@ dependencies = [
  "anyhow",
  "dirs",
  "live-keys-core",
+ "live-keys-instrument",
  "live-keys-piano",
  "live-keys-sfz",
  "log",
@@ -3104,6 +3105,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "live-keys-instrument"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+]
+
+[[package]]
 name = "live-keys-lv2-host"
 version = "0.1.0"
 dependencies = [
@@ -3141,6 +3149,7 @@ dependencies = [
  "anyhow",
  "dirs",
  "flate2",
+ "live-keys-instrument",
  "live-keys-sfz",
  "rustls",
  "sha2",
@@ -3171,6 +3180,7 @@ dependencies = [
  "env_logger",
  "hound",
  "live-keys-dsp",
+ "live-keys-instrument",
  "log",
  "midir",
  "rtrb",

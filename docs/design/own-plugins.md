@@ -108,14 +108,81 @@ samples, pedal-down/up noises with two variations each, and two tunings behind a
 (also CC-BY), and how close the sound should be to OT P1ANO S's
 (it adds EQ, compression and convolution reverb).
 
-## 2. A modelled electric piano
+## 2. A modelled electric piano — decided, next
 
-Rhodes (tine), Wurlitzer (reed) and a Yamaha CP (CP-70/80: an electric grand with strings and
-pickups), as one instrument with a model switch, or as three. **Modelled**, not sampled: small,
-expressive, and nothing to download. Panel: the model, then tone, bell/bark, drive, tremolo and
-auto-pan, and maybe a built-in chorus/phaser.
+Status: **planned** (2026-12-02). Rhodes (tine), Wurlitzer (reed) and maybe a Yamaha CP
+(CP-70/80: an electric grand with strings and pickups). **Modelled**, not sampled: small,
+expressive, and nothing to download.
 
-The CP is the hardest to model (real strings), so it could start as the odd one out.
+**Decisions (2026-12-02):**
+
+- **One instrument with a Model lever** (Rhodes / Wurli, later maybe CP), sharing one profile
+  and one preset list: `builtin:epiano`, "Electric Piano", core in `crates/instruments/epiano`
+  (`live-keys-epiano`).
+- **Rhodes first**, then the Wurlitzer as a second model in the same core. The CP is the odd one
+  out (really a string model, closer to the piano) and may never come.
+- **Ambition:** start "musical and convincing in a band mix", but the goal is the best modelled
+  e-piano we can make; the design must leave room for that (per-key data, more modes, a better
+  hammer and pickup model) without a rewrite.
+- **Our own voice engine**, not SFZ generators: a physical model needs per-voice state and
+  parameters that move while a note sounds, which SFZ regions fight. It reuses `live-keys-dsp`
+  (envelopes, filters, LFOs) and the SFZ synth's behaviour where it applies (sustain pedal,
+  voice stealing).
+- **`crates/builtin` gets a second kind of core.** Today it is wired to the SFZ engine
+  (`Definition.load` returns an `Instrument`, `BuiltinPlugin` holds a `Synth`, `Control` and the
+  state format live in `live-keys-sfz`). `Control` and the state format move to a place both
+  cores share, a control's target becomes "a parameter of the core" (the SFZ core maps it to a
+  CC or keyswitch), and `BuiltinPlugin` holds either core (an enum while there are two). Loading
+  and samples become optional per core.
+- **Panel and parameter window.** The panel (profile) shows the ~10 controls that matter; every
+  finer tweak is a parameter, shown in the **parameter window**, which the instrument header's
+  settings button opens for our instruments (it is disabled for them today). The piano may move
+  its finer controls there too. With many parameters the window wants **group headings**
+  (Hammer, Tine, Pickup, Preamp, Tremolo…): a `group` on `ParamInfo`, which third-party plugins
+  can fill too (CLAP module paths, VST3 units, LV2 port groups). Functionality first: the
+  window stays a generic list for now; it can become a styled window of its own later.
+- **Tremolo in the instrument** (it's part of the Suitcase and the 200A); **chorus and phaser are
+  built-in audio effects** (Part C of `plugins.md`), usable on any slot, not part of the
+  instrument.
+
+**The Rhodes model** (modal synthesis; cheap enough for 64 voices):
+
+1. **Hammer**: a short excitation whose contact time shortens with velocity — harder means
+   brighter. Most of the expression is here.
+2. **Tine and tonebar**: ~4–8 damped resonators per voice; the tine's partials are inharmonic
+   (a clamped bar: about 1, 6.27, 17.5 × f0) and die fast (the "bell"), plus the tonebar's mode.
+   Decay times per key.
+3. **Pickup**: a nonlinear function of the tine's displacement — the Rhodes sound. The tine's
+   offset from the pickup's centre (the "voicing") sets the balance of even and odd harmonics, so
+   Bark is a physical control. Oversampled (~2×) against aliasing.
+4. **Damper and release**: damping on key-up, a little damper thud; sustain pedal.
+5. **Preamp and Suitcase**: gentle saturation (Drive), then stereo tremolo (auto-pan).
+
+**The Wurlitzer model**: the same skeleton with other blocks — reed modes (nearer harmonic, fast
+decay), an electrostatic pickup with a strongly asymmetric nonlinearity (the reedy bark), the
+200A's preamp and mono tremolo.
+
+**Per-key character**: a fixed table per key (small detune, voicing and decay spread), scaled by
+an Age/Character control — real instruments are uneven, and it adds life cheaply.
+
+**Panel (draft)**: Model (lever), Tone, Bell, Bark, Drive on top; Decay, Release, Tremolo rate,
+Tremolo depth, Width/Age below. In the pool: Touch (velocity curve), Tune, Key noise. Presets
+(draft): Classic, Stage (bright), Ballad (dark), Barky, Suitcase tremolo, and Wurli ones once it
+exists.
+
+**Order of work:**
+
+1. `crates/builtin` takes a second kind of core (the piano unchanged); the settings button opens
+   the parameter window for our instruments; parameter groups. **Done (2026-12-02):**
+   `live-keys-instrument` (`crates/instruments/common`) holds `Control`, the state format and the
+   `Engine` trait; `BuiltinPlugin` runs a `Box<dyn Engine>` and a definition's `Core` says what
+   makes its sound (`Core::Sfz` so far); `ParamInfo::group` heads the parameter window's groups
+   (the piano's controls in two). Third-party plugins' groups are a follow-up.
+2. The Rhodes core in `crates/instruments/epiano`, with an offline render-to-WAV example and a
+   live-MIDI example like the SFZ crate's; tuned by ear against mda EPiano and recordings.
+3. `builtin:epiano`: profile, presets, a plugin-check case, docs.
+4. The Wurlitzer model.
+5. Later: chorus and phaser as built-in effects, the CP, the standalone build (with the piano's).
 
 References to study (check each one's licence before reading code): OpenWurli (a physically
 modelled Wurlitzer 200A, CLAP/VST3), mda EPiano (sampled, already has a profile).

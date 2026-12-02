@@ -716,15 +716,19 @@ export component SlotPanel inherits Rectangle {
                 HorizontalLayout {
                     alignment: end;
                     spacing: 4px;
+                    // The instrument's own GUI; without one (our own
+                    // instruments), its parameter window.
                     KButton {
                         icon: Icons.settings;
-                        active: root.slot.instrument.gui-open;
-                        enabled: root.has-instrument && (root.slot.instrument.gui-supported || root.slot.instrument.gui-open);
+                        active: root.slot.instrument.gui-open || (!root.slot.instrument.gui-supported && root.slot.instrument.params-open);
+                        enabled: root.has-instrument;
                         clicked => {
                             if (root.slot.instrument.gui-open) {
                                 AppLogic.close-plugin-gui(root.slot.instrument.key);
-                            } else {
+                            } else if (root.slot.instrument.gui-supported) {
                                 AppLogic.open-plugin-gui(root.slot.instrument.key);
+                            } else {
+                                AppLogic.toggle-params(root.slot.instrument.key);
                             }
                         }
                     }

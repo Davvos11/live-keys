@@ -16,6 +16,9 @@ export struct PickerRow {
 export struct ParamRow {
     param-id: int,
     name: string,
+    // The group heading shown above it: its group's name on the group's first
+    // row, else empty.
+    heading: string,
     // As `ParamKind`: 0 continuous, 1 toggle, 2 stepped, 3 choice, 4 note.
     kind: int,
     min-value: float,

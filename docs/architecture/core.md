@@ -31,7 +31,8 @@ No system dependencies, compiles standalone. Defines:
   across formats: an LV2 URI, `vst3:` + the VST3 class ID in hex, `clap:` + the CLAP
   plugin id, or `builtin:` + one of our instruments' id), and `ParamInfo` (`id`, `symbol` — a stable reference for panel profiles: the
   LV2 port symbol, or the VST3/CLAP id in decimal —
-  name, default/min/max, `kind: ParamKind`, `steps`, `logarithmic`, `unit`, `choices`).
+  name, default/min/max, `kind: ParamKind`, `steps`, `logarithmic`, `unit`, `group` — a heading
+  for parameter lists, so far set only by our own instruments —, `choices`).
   A `ParamInfo`'s id and values are in the format's own terms — an LV2 control-input port
   index and its real range, or a VST3 `ParamID` and its normalized `0.0..=1.0` — so the
   generic parameter editor needs no per-format logic. `ParamKind` (`Continuous`, `Toggle`,

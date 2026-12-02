@@ -1,10 +1,11 @@
 //! live-keys' sampled grand piano: the Salamander Grand Piano samples (CC BY 3.0,
 //! Alexander Holm) played by the SFZ engine through our own SFZ
 //! (`salamander.sfz`, adapted from sfzinstruments'; see its header), with the
-//! controls a panel shows ([`CONTROLS`]) and shipped presets ([`PRESETS`]).
+//! controls a panel shows ([`CONTROLS`], driving [`TARGETS`]) and shipped
+//! presets ([`PRESETS`]).
 //!
 //! No host code: a front-end (live-keys' built-in one, a standalone plugin later)
-//! loads the instrument, makes a `Synth` and applies the controls to it.
+//! loads the instrument and wraps a `Synth` of it in an `SfzEngine`.
 //!
 //! The samples aren't part of the build: they're downloaded into
 //! [`default_sample_dir`] (a copy of sfzinstruments/SalamanderGrandPiano) by
@@ -13,7 +14,8 @@
 pub mod samples;
 
 use anyhow::{Context, Result};
-use live_keys_sfz::{Control, ControlTarget, Instrument};
+use live_keys_instrument::Control;
+use live_keys_sfz::{ControlTarget, Instrument};
 use std::path::{Path, PathBuf};
 
 /// Stable name of this instrument (front-ends derive their ids from it).
@@ -26,37 +28,35 @@ pub const SFZ: &str = include_str!("../salamander.sfz");
 /// Polyphony: notes, release noises and resonances, pedal noises.
 pub const VOICES: usize = 256;
 
-const fn control(
-    symbol: &'static str,
-    name: &'static str,
-    (min, max, default): (f32, f32, f32),
-    unit: &'static str,
-    cc: u16,
-) -> Control {
-    Control { symbol, name, min, max, default, unit, choices: &[], target: ControlTarget::Cc(cc) }
-}
+const SOUND: &str = "Sound";
+const NOISE: &str = "Noises and resonance";
 
-/// The controls, each an SFZ controller of `salamander.sfz` (or its keyswitch).
+/// The controls; [`TARGETS`] says what each drives in `salamander.sfz`.
 pub const CONTROLS: [Control; 9] = [
-    control("dynamics", "Dynamics", (0.0, 100.0, 73.0), "%", 99),
-    control("brightness", "Brightness", (-12.0, 12.0, 0.0), "dB", 23),
-    control("release", "Release", (0.0, 2.0, 1.0), "s", 72),
-    control("resonance", "String resonance", (0.0, 200.0, 100.0), "%", 20),
-    control("key_noise", "Key noise", (0.0, 200.0, 100.0), "%", 21),
-    control("pedal_noise", "Pedal noise", (0.0, 200.0, 100.0), "%", 22),
-    control("width", "Stereo width", (0.0, 100.0, 100.0), "%", 25),
-    control("tune", "Tune", (-100.0, 100.0, 0.0), "ct", 24),
-    Control {
-        symbol: "tuning",
-        name: "Tuning",
-        min: 0.0,
-        max: 1.0,
-        default: 0.0,
-        unit: "",
-        choices: &["Natural", "Retuned"],
-        // $NATURAL (C0) and $RETUNED (C#0)
-        target: ControlTarget::Keyswitch(&[12, 13]),
-    },
+    Control::new("dynamics", "Dynamics", (0.0, 100.0, 73.0), "%").in_group(SOUND),
+    Control::new("brightness", "Brightness", (-12.0, 12.0, 0.0), "dB").in_group(SOUND),
+    Control::new("release", "Release", (0.0, 2.0, 1.0), "s").in_group(SOUND),
+    Control::new("resonance", "String resonance", (0.0, 200.0, 100.0), "%").in_group(NOISE),
+    Control::new("key_noise", "Key noise", (0.0, 200.0, 100.0), "%").in_group(NOISE),
+    Control::new("pedal_noise", "Pedal noise", (0.0, 200.0, 100.0), "%").in_group(NOISE),
+    Control::new("width", "Stereo width", (0.0, 100.0, 100.0), "%").in_group(SOUND),
+    Control::new("tune", "Tune", (-100.0, 100.0, 0.0), "ct").in_group(SOUND),
+    Control::choice("tuning", "Tuning", &["Natural", "Retuned"], 0).in_group(SOUND),
+];
+
+/// What each of [`CONTROLS`] drives, in the same order: an SFZ controller of
+/// `salamander.sfz`, or its keyswitch.
+pub const TARGETS: [ControlTarget; 9] = [
+    ControlTarget::Cc(99),
+    ControlTarget::Cc(23),
+    ControlTarget::Cc(72),
+    ControlTarget::Cc(20),
+    ControlTarget::Cc(21),
+    ControlTarget::Cc(22),
+    ControlTarget::Cc(25),
+    ControlTarget::Cc(24),
+    // $NATURAL (C0) and $RETUNED (C#0)
+    ControlTarget::Keyswitch(&[12, 13]),
 ];
 
 /// Shipped presets: a name and the controls that differ from their defaults.
@@ -111,8 +111,8 @@ mod tests {
         let instrument = Instrument::from_sfz(SFZ, Some(&dir));
         std::fs::remove_dir_all(&dir).unwrap();
         let instrument = instrument.unwrap();
-        for control in &CONTROLS {
-            if let ControlTarget::Cc(cc) = control.target {
+        for (control, target) in CONTROLS.iter().zip(TARGETS) {
+            if let ControlTarget::Cc(cc) = target {
                 let expected = control.normalized(control.default);
                 assert!((instrument.initial_cc(cc) - expected).abs() < 1e-6, "{}", control.symbol);
             }

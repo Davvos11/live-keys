@@ -28,7 +28,7 @@ mod sample;
 mod stream;
 mod synth;
 
-pub use controls::{Control, ControlTarget};
+pub use controls::{ControlTarget, SfzEngine};
 pub use curve::Curve;
 pub use instrument::{CC_COUNT, DEFAULT_HEAD_FRAMES, Instrument, Preload};
 pub use region::{Generator, LfoSettings, LoopMode, Region, Trigger};

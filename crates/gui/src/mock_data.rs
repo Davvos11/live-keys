@@ -116,7 +116,7 @@ macro_rules! slint_struct {
 
 slint_struct!(PickerRow { id, name, format, pinned, after_pinned });
 slint_struct!(ParamRow {
-    param_id, name, kind, min_value, max_value, steps, logarithmic, value, text, choices,
+    param_id, name, heading, kind, min_value, max_value, steps, logarithmic, value, text, choices,
     choice_values, choice_index,
 });
 slint_struct!(PresetRow { name, user, pinned, after_pinned, current });

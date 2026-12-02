@@ -15,6 +15,12 @@ component ParamControl inherits VerticalLayout {
     padding-right: 12px;
     spacing: 2px;
 
+    if root.param.heading != "" : Text {
+        text: root.param.heading;
+        font-weight: 600;
+        color: Palette.accent-background;
+    }
+
     HorizontalLayout {
         spacing: 6px;
         Text {

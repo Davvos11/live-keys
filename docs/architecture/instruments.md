@@ -58,15 +58,24 @@ frame source (`next_frame`) → filter → amplitude envelope × LFO → matrix.
 numbered `lfoN_*`/`egN_*`, a second filter, effects, loop points from the file.
 
 
+## crates/instruments/common (live-keys-instrument)
+
+What every instrument core shares, whatever makes its sound. `Control` (symbol, name, range,
+default, unit, choices, `group` — a parameter list's heading; `Control::new`/`choice`/
+`in_group` are `const`), the state format (`write_state`/`read_state`: `symbol = value` lines,
+`#` comments, unknown symbols ignored, missing ones at their defaults; unit-tested), and the
+`Engine` trait a front-end drives a running core through — `midi`, `render(left, right)`,
+`set_control(index, value)`, all real-time safe. What a control drives is the core's own
+business.
+
+
 ## crates/instruments/sfz controls
 
-`controls.rs`: `Control` (symbol, name, range,
-default, unit, choices, `ControlTarget::Cc(n)` — scaled linearly onto 0..1 — or
-`Keyswitch(keys)`), `Control::apply(synth, value)` (real-time safe), and the instruments'
-state format: `write_state`/`read_state`, `symbol = value` lines, `#` comments, unknown
-symbols ignored, missing ones at their defaults. `Synth::set_keyswitch` selects a keyswitch
-directly; `fil_gain` is a CC target too. A bell or shelf at 0 dB is skipped
-(`Filter::is_identity`).
+`controls.rs`: `ControlTarget` — what an SFZ instrument's control drives: `Cc(n)` (the control's
+range scaled linearly onto 0..1) or `Keyswitch(keys)` (one per choice); `apply(control, synth,
+value)` is real-time safe. `SfzEngine` is a `Synth` as an `Engine`, given the controls and a
+target per control. `Synth::set_keyswitch` selects a keyswitch directly; `fil_gain` is a CC
+target too. A bell or shelf at 0 dB is skipped (`Filter::is_identity`).
 
 
 ## crates/instruments/dsp (live-keys-dsp)
@@ -89,9 +98,9 @@ cents, note ↔ Hz. Unit-tested (filter responses measured on sines, LFO timing,
 The Salamander piano, host-agnostic: its
 own SFZ (`salamander.sfz`, compiled in as `SFZ`; Salamander's file with the key-release noises
 on `release_key`, plus controllers 23–25 for brightness — a ±12 dB high shelf at 1.5 kHz —,
-tune and width, neutral by default), `CONTROLS` (nine `live_keys_sfz::Control`s, each an SFZ
-controller of that file or the natural/retuned keyswitch; their defaults equal the SFZ's
-`set_hdcc`s, unit-tested), `PRESETS` (shipped: name + the controls that differ from their
+tune and width, neutral by default), `CONTROLS` (nine `live_keys_instrument::Control`s, in two
+groups) and `TARGETS` (what each drives, same order: an SFZ controller of that file or the
+natural/retuned keyswitch; the controls' defaults equal the SFZ's `set_hdcc`s, unit-tested), `PRESETS` (shipped: name + the controls that differ from their
 defaults), `default_sample_dir()` (`<data dir>/live-keys/samples/salamander/`) and
 `load(sample_dir)` (an error saying the samples aren't installed if they aren't).
 `samples.rs` installs them: GitHub's tarball of sfzinstruments/SalamanderGrandPiano at a
@@ -109,15 +118,16 @@ run it on a thread. `cargo run -p live-keys-piano --example install_samples --re
 
 Our instruments as plugins of the built-in format
 (`PluginFormat::Builtin`), the only crate that knows both an instrument core and live-keys'
-plugin API. `DEFINITIONS` lists the cores (id, name, controls, presets, voices, loader);
+plugin API. `DEFINITIONS` lists the cores (id, name, controls, presets, and a `Core` — what
+makes the sound: `Core::Sfz` with its control targets, voices, loader and sample set);
 `BuiltinHost` lists them (`builtin:` + id), instantiates a `BuiltinPlugin` (a `HostedPlugin`
-around a `Synth`: renders between MIDI events' frame offsets; `set_param` = the control's
-`apply`), loading an instrument once and sharing it (a `Weak` per core) while any instance
-holds it, and handles presets: shipped ones (`shipped\t<name>` ids) and user ones as files in
+around a `Box<dyn Engine>`: renders between MIDI events' frame offsets; `set_param` =
+`Engine::set_control`; an SFZ core is an `SfzEngine`, its instrument loaded once and shared
+— a `Weak` per core — while any instance holds it), and handles presets: shipped ones (`shipped\t<name>` ids) and user ones as files in
 the core's state format (`<data dir>/live-keys/presets/<core id>/<name>.lkpreset`, `file\t<path>`
 ids); state files (`.lkstate`, for slot presets and the session) are the same format.
 `missing_samples(plugin id)` is a core's sample set (`SampleSet` in its definition) if it
 isn't installed: a `MissingSamples` (names, credit, sizes, folder, file count) whose
 `install(&DownloadProgress)` downloads it.
 Parameters are the controls: id = index, symbol = the control's symbol, values in its range
-(a choice: 0, 1, …).
+(a choice: 0, 1, …), `group` = the control's group.

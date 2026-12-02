@@ -1,21 +1,23 @@
 //! live-keys' own instruments, as plugins of the built-in format
-//! (`PluginFormat::Builtin`): the front-end that wraps an instrument core (an
-//! SFZ instrument with its controls, e.g. `live-keys-piano`) in a
-//! [`HostedPlugin`], with presets.
+//! (`PluginFormat::Builtin`): the front-end that wraps an instrument core in a
+//! [`HostedPlugin`], with presets. A core is an [`Engine`] with its
+//! [`Control`]s (`live-keys-instrument`); what makes the sound is the core's
+//! own ([`Core`]): an SFZ instrument (`live-keys-piano`) or a model.
 //!
 //! - **Ids**: [`ID_PREFIX`] + the core's id (`builtin:piano`).
 //! - **Parameters**: the core's controls, in order: id = index, symbol = the
 //!   control's symbol, values in the control's own range.
 //! - **Presets**: the core's shipped presets, plus user presets as files in the
-//!   core's state format (`live_keys_sfz::controls`) under
+//!   core's state format (`live_keys_instrument`) under
 //!   `<data dir>/live-keys/presets/<core id>/<name>.lkpreset`. State files
 //!   (slot presets, the session) are the same format.
-//! - **Samples**: each core loads its own; an instrument is loaded once and
+//! - **Samples**: an SFZ core loads its own; an instrument is loaded once and
 //!   shared by every instance while any is alive.
 
 use anyhow::{Context, Result, bail};
 use live_keys_core::{HostedPlugin, MidiEvent, ParamChoice, ParamInfo, ParamKind, PluginFormat, PluginInfo, PluginKind, PresetInfo};
-use live_keys_sfz::{Control, Instrument, Synth, controls};
+use live_keys_instrument::{Control, Engine};
+use live_keys_sfz::{ControlTarget, Instrument, SfzEngine, Synth};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
@@ -35,10 +37,19 @@ struct Definition {
     name: &'static str,
     controls: &'static [Control],
     presets: &'static [(&'static str, &'static [(&'static str, f32)])],
-    voices: usize,
-    load: fn() -> Result<Instrument>,
-    /// The samples it downloads, if any.
-    samples: Option<SampleSet>,
+    core: Core,
+}
+
+/// What makes a definition's sound.
+enum Core {
+    /// An SFZ instrument: control `i` drives `targets[i]`.
+    Sfz {
+        targets: &'static [ControlTarget],
+        voices: usize,
+        load: fn() -> Result<Instrument>,
+        /// The samples it downloads, if any.
+        samples: Option<SampleSet>,
+    },
 }
 
 /// A downloadable sample set.
@@ -58,18 +69,21 @@ const DEFINITIONS: &[Definition] = &[Definition {
     name: live_keys_piano::NAME,
     controls: &live_keys_piano::CONTROLS,
     presets: live_keys_piano::PRESETS,
-    voices: live_keys_piano::VOICES,
-    load: load_piano,
-    samples: Some(SampleSet {
-        name: "Salamander Grand Piano",
-        credit: live_keys_piano::samples::CREDIT,
-        download_mb: live_keys_piano::samples::DOWNLOAD_MB,
-        installed_mb: live_keys_piano::samples::INSTALLED_MB,
-        files: live_keys_piano::samples::file_count,
-        dir: live_keys_piano::default_sample_dir,
-        is_installed: live_keys_piano::samples::is_installed,
-        install: live_keys_piano::samples::install,
-    }),
+    core: Core::Sfz {
+        targets: &live_keys_piano::TARGETS,
+        voices: live_keys_piano::VOICES,
+        load: load_piano,
+        samples: Some(SampleSet {
+            name: "Salamander Grand Piano",
+            credit: live_keys_piano::samples::CREDIT,
+            download_mb: live_keys_piano::samples::DOWNLOAD_MB,
+            installed_mb: live_keys_piano::samples::INSTALLED_MB,
+            files: live_keys_piano::samples::file_count,
+            dir: live_keys_piano::default_sample_dir,
+            is_installed: live_keys_piano::samples::is_installed,
+            install: live_keys_piano::samples::install,
+        }),
+    },
 }];
 
 /// A sample download's progress: files done, bytes, and a cancel flag.
@@ -104,7 +118,9 @@ impl MissingSamples {
 /// downloads them and they aren't installed.
 pub fn missing_samples(plugin_id: &str) -> Option<MissingSamples> {
     let definition = definition(plugin_id).ok()?;
-    let set = definition.samples.as_ref()?;
+    let Core::Sfz { samples: Some(set), .. } = &definition.core else {
+        return None;
+    };
     let dir = (set.dir)()?;
     if (set.is_installed)(&dir) {
         return None;
@@ -161,29 +177,34 @@ impl BuiltinHost {
     }
 
     /// A new instance at `sample_rate`, rendering up to `max_block_size` frames a
-    /// call, its controls at their defaults. Loads the instrument (samples
-    /// included) unless another instance already has.
+    /// call, its controls at their defaults. An SFZ core loads its instrument
+    /// (samples included) unless another instance already has.
     pub fn instantiate(&self, plugin_id: &str, sample_rate: f64, max_block_size: usize) -> Result<BuiltinPlugin> {
         let definition = definition(plugin_id)?;
-        let instrument = {
-            let mut loaded = self.loaded.lock().unwrap();
-            match loaded.get(definition.id).and_then(Weak::upgrade) {
-                Some(instrument) => instrument,
-                None => {
-                    let instrument = Arc::new((definition.load)()?);
-                    loaded.insert(definition.id, Arc::downgrade(&instrument));
-                    instrument
-                }
+        let mut engine: Box<dyn Engine> = match &definition.core {
+            Core::Sfz { targets, voices, load, .. } => {
+                let instrument = {
+                    let mut loaded = self.loaded.lock().unwrap();
+                    match loaded.get(definition.id).and_then(Weak::upgrade) {
+                        Some(instrument) => instrument,
+                        None => {
+                            let instrument = Arc::new(load()?);
+                            loaded.insert(definition.id, Arc::downgrade(&instrument));
+                            instrument
+                        }
+                    }
+                };
+                let synth = Synth::new(instrument, sample_rate as f32, *voices);
+                Box::new(SfzEngine::new(synth, definition.controls, targets))
             }
         };
-        let mut synth = Synth::new(instrument, sample_rate as f32, definition.voices);
-        for control in definition.controls {
-            control.apply(&mut synth, control.default);
+        for (i, control) in definition.controls.iter().enumerate() {
+            engine.set_control(i, control.default);
         }
         Ok(BuiltinPlugin {
             name: definition.name.to_string(),
-            synth,
-            controls: definition.controls,
+            engine,
+            controls: definition.controls.len(),
             left: vec![0.0; max_block_size],
             right: vec![0.0; max_block_size],
             frames: 0,
@@ -258,7 +279,7 @@ impl BuiltinHost {
     /// Writes a state file of `value` (per parameter id).
     pub fn save_file(&self, plugin_id: &str, path: &Path, value: &dyn Fn(u32) -> f32) -> Result<()> {
         let definition = definition(plugin_id)?;
-        let text = controls::write_state(definition.controls, |i| value(i as u32));
+        let text = live_keys_instrument::write_state(definition.controls, |i| value(i as u32));
         std::fs::write(path, text).with_context(|| format!("writing {}", path.display()))
     }
 
@@ -266,7 +287,7 @@ impl BuiltinHost {
     pub fn load_file(&self, plugin_id: &str, path: &Path) -> Result<Vec<(u32, f32)>> {
         let definition = definition(plugin_id)?;
         let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-        let values = controls::read_state(definition.controls, &text).with_context(|| format!("in {}", path.display()))?;
+        let values = live_keys_instrument::read_state(definition.controls, &text).with_context(|| format!("in {}", path.display()))?;
         Ok(values.into_iter().enumerate().map(|(i, v)| (i as u32, v)).collect())
     }
 }
@@ -288,6 +309,7 @@ fn param_info(index: usize, control: &Control) -> ParamInfo {
         steps: 0,
         logarithmic: false,
         unit: control.unit.to_string(),
+        group: control.group.to_string(),
         choices: control
             .choices
             .iter()
@@ -297,11 +319,12 @@ fn param_info(index: usize, control: &Control) -> ParamInfo {
     }
 }
 
-/// A running instance: the core's synth, its controls as parameters.
+/// A running instance: the core's engine, its controls as parameters.
 pub struct BuiltinPlugin {
     name: String,
-    synth: Synth,
-    controls: &'static [Control],
+    engine: Box<dyn Engine>,
+    /// How many controls (parameters) it has.
+    controls: usize,
     left: Vec<f32>,
     right: Vec<f32>,
     /// Frames the last `process` rendered.
@@ -332,13 +355,13 @@ impl HostedPlugin for BuiltinPlugin {
         for event in midi_in {
             let at = (event.frame_offset as usize).min(frames);
             if at > done {
-                self.synth.render(&mut self.left[done..at], &mut self.right[done..at]);
+                self.engine.render(&mut self.left[done..at], &mut self.right[done..at]);
                 done = at;
             }
-            self.synth.midi(event.as_slice());
+            self.engine.midi(event.as_slice());
         }
         if done < frames {
-            self.synth.render(&mut self.left[done..frames], &mut self.right[done..frames]);
+            self.engine.render(&mut self.left[done..frames], &mut self.right[done..frames]);
         }
         self.frames = frames;
     }
@@ -349,8 +372,8 @@ impl HostedPlugin for BuiltinPlugin {
     }
 
     fn set_param(&mut self, id: u32, value: f32) {
-        if let Some(control) = self.controls.get(id as usize) {
-            control.apply(&mut self.synth, value);
+        if (id as usize) < self.controls {
+            self.engine.set_control(id as usize, value);
         }
     }
 }
@@ -358,6 +381,14 @@ impl HostedPlugin for BuiltinPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sfz_cores_have_a_target_per_control() {
+        for definition in DEFINITIONS {
+            let Core::Sfz { targets, .. } = &definition.core;
+            assert_eq!(targets.len(), definition.controls.len(), "{}", definition.id);
+        }
+    }
 
     #[test]
     fn shipped_preset_values_cover_every_parameter() {

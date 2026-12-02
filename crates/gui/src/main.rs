@@ -286,8 +286,9 @@ fn toggle_pinned(pinned: &mut Vec<String>, id: &str) {
     }
 }
 
-/// The parameter editor's row for `param` of plugin `key` at `value`.
-fn param_row(engine: &Engine, key: PluginKey, param: &ParamInfo, value: f32) -> ParamRow {
+/// The parameter editor's row for `param` of plugin `key` at `value`, under
+/// `heading` (see `ParamRow::heading`).
+fn param_row(engine: &Engine, key: PluginKey, param: &ParamInfo, value: f32, heading: &str) -> ParamRow {
     let kind = match param.kind {
         ParamKind::Continuous => 0,
         ParamKind::Toggle => 1,
@@ -309,6 +310,7 @@ fn param_row(engine: &Engine, key: PluginKey, param: &ParamInfo, value: f32) -> 
     ParamRow {
         param_id: param.id as i32,
         name: param.name.as_str().into(),
+        heading: heading.into(),
         kind,
         min_value: param.min_value,
         max_value: param.max_value,
@@ -388,18 +390,28 @@ fn with_logic(app: &slint::Weak<AppWindow>, action: impl FnOnce(&AppLogic<'_>)) 
 }
 
 /// Parameter editor rows for every parameter of plugin `key`, at their current
-/// values.
+/// values: grouped (in the order each group first appears, the parameters'
+/// own order within a group), a heading on each group's first row.
 fn param_rows(engine: &Engine, key: PluginKey) -> Vec<ParamRow> {
     let Some(meta) = engine.plugin(key) else {
         return Vec::new();
     };
-    meta.params
-        .iter()
-        .map(|param| {
+    let mut groups: Vec<&str> = Vec::new();
+    for param in &meta.params {
+        if !groups.contains(&param.group.as_str()) {
+            groups.push(&param.group);
+        }
+    }
+    let mut rows = Vec::with_capacity(meta.params.len());
+    for group in groups {
+        let mut heading = group;
+        for param in meta.params.iter().filter(|param| param.group == group) {
             let value = engine.param_value(key, param.id).unwrap_or(param.default_value);
-            param_row(engine, key, param, value)
-        })
-        .collect()
+            rows.push(param_row(engine, key, param, value, heading));
+            heading = "";
+        }
+    }
+    rows
 }
 
 /// Which slot `key` is loaded in ([`MASTER_SLOT`] for the master chain), if any.
@@ -1110,8 +1122,8 @@ impl Rack {
         else {
             return;
         };
-        if let Some(row) = rows.iter().position(|param| param.param_id as u32 == param_id) {
-            rows.set_row_data(row, param_row(engine, key, info, value));
+        if let Some((row, old)) = rows.iter().enumerate().find(|(_, param)| param.param_id as u32 == param_id) {
+            rows.set_row_data(row, param_row(engine, key, info, value, &old.heading));
         }
     }
 

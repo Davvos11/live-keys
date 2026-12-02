@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 live-keys-dsp = { path = "../dsp" }
+live-keys-instrument = { path = "../common" }
 anyhow = "1"
 log = "0.4"
 claxon = "0.4"

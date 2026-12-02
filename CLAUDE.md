@@ -62,7 +62,7 @@ cargo run -p live-keys-plugin-check --release [-- <filter>]
 
 cargo test -p live-keys-core -p live-keys-lv2-host -p live-keys-engine -p live-keys-vst3-host \
   -p live-keys-clap-host -p live-keys-gui -p live-keys-sfz -p live-keys-dsp -p live-keys-piano \
-  -p live-keys-builtin -p live-keys-surfaces   # the crates with unit tests
+  -p live-keys-builtin -p live-keys-surfaces -p live-keys-instrument   # the crates with unit tests
 ```
 
 Smoke tests, examples and GUI dev modes (`SLINT_LIVE_PREVIEW`, `LIVE_KEYS_MOCK_DATA`):
@@ -158,9 +158,10 @@ A Cargo workspace isolating format- and UI-specific unsafe/FFI code behind forma
 - **`crates/surfaces`** — control surfaces (MIDI controllers as banks of controls) as JSON:
   ports, pages, variants, shift twins, drivers (Nektar LX88+), default mappings, feedback.
   → `docs/architecture/surfaces.md`
-- **`crates/instruments/{sfz,dsp,piano}`**, **`crates/builtin`** — our SFZ sampler (streaming,
-  real-time safe), DSP blocks, the Salamander piano and its sample download, and the `Builtin`
-  plugin format wrapping them. → `docs/architecture/instruments.md`
+- **`crates/instruments/{common,sfz,dsp,piano}`**, **`crates/builtin`** — what cores share
+  (`Control`, the state format, the `Engine` trait), our SFZ sampler (streaming, real-time
+  safe), DSP blocks, the Salamander piano and its sample download, and the `Builtin` plugin
+  format wrapping any core. → `docs/architecture/instruments.md`
 - **`crates/plugin-check`** — end-to-end check against real plugins. → `docs/architecture/plugin-check.md`
 - **`src/main.rs`** — the headless CLI: loads one `--plugin` into slot 0, then loops on
   `idle_plugins`/`collect_retired`.
