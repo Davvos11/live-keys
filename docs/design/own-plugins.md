@@ -217,6 +217,26 @@ exists.
    scooped, sagging breakup —, Clean amp, DI), a cabinet that follows it or is picked, Mid,
    Bright. Reverb left to a reverb plugin in the slot; compressor, chorus and phaser stay
    effects. The tremolo card is to be redesigned later to hold other effect types.
+   Then, after playing it on a full keyboard (the bass knocked like a xylophone rather than
+   sounding warm), from the literature (Münster & Pfeifle ISMA 2014: tine motion is a pure
+   sine after 10–14 ms, hammer contact ~6.4 ms, the tonebar makes the transient's
+   glockenspiel colour, the growl comes from the pickup and is strongest in the bass; DAGA
+   2017: inharmonic partials most prominent up high; pickup patent US 4,040,321: tine swing
+   ~1/8″ at C3, ~1/64″ at C6): the hammer split into a long contact (moves the tine) and a
+   short impact (rings the bell), the bell weighted and shortened toward the bass, and the
+   swing grown toward the bass. Bark and Bell now act per register, and **Register**
+   replaced Tune (a global tune is the host's or the keyboard's job): a technician's voicing
+   across the keyboard — up, more contrast (the bass swings further and barks, the treble
+   chimes more); down, every key alike (at −100 each swings like middle C; the bell's tilt
+   only halves, its full weight in the bass being the knock). Also from the literature: the
+   tine's sideways swing along the pickup's ridge (Pfeifle DAFx 2017: two polarisations; a
+   slow drift of the tone, more with Age) and its tip's arc (a little more even harmonic on
+   big swings). Shown in the window: the Hammer's contact as a push with the impact's edge
+   on it, and each key's swing and bell weight over the Tine's per-key strip. Not modelled:
+   a damper thump (the magnetic pickup hears only the tine stopping, which the damping
+   already is), a Hunt–Crossley hammer coupled to the tine (the two pulses match the
+   measurements; worth it only if touch still feels wrong), the tonebar's own eigenfrequency
+   (measured as present only in the transient, which the bell already is).
 6. Later: chorus and phaser as built-in effects, the CP, the standalone build (with the piano's).
 
 References to study (check each one's licence before reading code): OpenWurli (a physically

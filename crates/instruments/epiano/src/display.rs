@@ -5,7 +5,7 @@
 //! [`CONTROLS`]); none allocate except where they return a curve.
 
 use crate::voice::{self, MODES};
-use crate::{AGE, BELL, BELL_DECAY, CONTROLS, DECAY, HARDNESS, RELEASE, Settings, WIDTH, amp, decay_time, key_character};
+use crate::{AGE, BELL, BELL_DECAY, CONTROLS, DECAY, HARDNESS, REGISTER, RELEASE, Settings, WIDTH, amp, bell_time, decay_time, key_bell, key_character, key_swing};
 use live_keys_dsp::convert::note_to_hz;
 use std::f32::consts::TAU;
 
@@ -27,25 +27,39 @@ pub fn partials(key: u8) -> [f32; 3] {
     [f0 * MODES[0].0, f0 * MODES[voice::BELL].0, f0 * MODES[voice::BELL + 1].0]
 }
 
-/// The hammer's contact time at `key` and `velocity` (0..=1), seconds.
+/// The hammer's impact time (its sharp edge, which rings the bell) at `key`
+/// and `velocity` (0..=1), seconds.
+pub fn impact_time(values: &Values, key: u8, velocity: f32) -> f32 {
+    voice::impact_time(note_to_hz(key as f32), velocity, values[HARDNESS] / 100.0)
+}
+
+/// The hammer's contact time (how long its tip pushes the tine) at `key` and
+/// `velocity` (0..=1), seconds.
 pub fn contact_time(values: &Values, key: u8, velocity: f32) -> f32 {
     voice::contact_time(note_to_hz(key as f32), velocity, values[HARDNESS] / 100.0)
 }
 
-/// How much a strike of `key` at `velocity` excites a mode at `f` Hz (1 at DC).
+/// The bell's weight at `key` against middle C's (Register's tilt; Bell not
+/// included).
+pub fn key_bell_weight(values: &Values, key: u8) -> f32 {
+    key_bell(note_to_hz(key as f32), values[REGISTER] / 100.0)
+}
+
+/// How much the impact of a strike of `key` at `velocity` excites a mode at
+/// `f` Hz (1 at DC).
 pub fn excitation(values: &Values, key: u8, velocity: f32, f: f32) -> f32 {
-    voice::hammer_response(f, contact_time(values, key, velocity))
+    voice::hammer_response(f, impact_time(values, key, velocity))
 }
 
 /// The heard level (relative to the fundamental's) of each of `key`'s
-/// partials ([`partials`]) at `velocity`: the bell's weight, scaled by Bell,
-/// times how much the strike excites it.
+/// partials ([`partials`]) at `velocity`: the bell's weight, scaled by Bell
+/// and the key's register (Register), times how much the impact excites it.
 pub fn partial_levels(values: &Values, key: u8, velocity: f32) -> [f32; 3] {
-    let bell = values[BELL] / 100.0;
+    let bell = values[BELL] / 100.0 * key_bell(note_to_hz(key as f32), values[REGISTER] / 100.0);
     let fundamental = MODES[0].1 + MODES[1].1;
     let freqs = partials(key);
     let level = |i: usize, mode: usize| MODES[mode].1 * excitation(values, key, velocity, freqs[i]) / fundamental;
-    [level(0, 0) + MODES[1].1 / fundamental * excitation(values, key, velocity, freqs[0]), bell * level(1, voice::BELL), bell * level(2, voice::BELL + 1)]
+    [1.0, bell * level(1, voice::BELL), bell * level(2, voice::BELL + 1)]
 }
 
 /// The fundamental's T60 at `key` (seconds), before the key's own character.
@@ -75,8 +89,10 @@ pub fn envelope(values: &Values, key: u8, velocity: f32, key_up: f32, t: f32) ->
     let fundamental = MODES[0].1 + MODES[1].1;
     let tine = (mode(MODES[0].1, MODES[0].0, MODES[0].2) + mode(MODES[1].1, MODES[1].0, MODES[1].2)) / fundamental;
     let [_, bell, _] = partial_levels(values, key, velocity);
-    let bell_mode = MODES[voice::BELL];
-    let bell = bell * mode(1.0, bell_mode.0, bell_mode.2 * values[BELL_DECAY] / 100.0);
+    let bell_t60 = bell_time(note_to_hz(key as f32)) * values[BELL_DECAY] / 100.0;
+    // `mode`'s factor that frees the first bell mode for that T60.
+    let ratio = MODES[voice::BELL].0;
+    let bell = bell * mode(1.0, ratio, bell_t60 * ratio.powf(0.9) / decay);
     (tine, bell)
 }
 
@@ -86,11 +102,12 @@ pub fn flux(y: f32) -> f32 {
     voice::flux(y)
 }
 
-/// The tine's rest position against the pickup's axis (Voicing), and its
-/// swing either side at full velocity (Bark), pickup widths.
-pub fn pickup(values: &Values) -> (f32, f32) {
+/// The tine's rest position against the pickup's axis (Voicing), and `key`'s
+/// swing either side at full velocity (Bark; larger in the bass, as Register
+/// voices it), pickup widths.
+pub fn pickup(values: &Values, key: u8) -> (f32, f32) {
     let settings = Settings::new(values);
-    (settings.voicing, settings.swing)
+    (settings.voicing, settings.swing * key_swing(note_to_hz(key as f32), settings.register))
 }
 
 /// One period of the pickup's output (`points` samples, peak 1) for a tine

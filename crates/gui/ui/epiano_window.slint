@@ -26,8 +26,8 @@ export struct EpianoDrawing {
     contact-hard: string,
     contact-text: string,
     // Tine: a held note's fundamental (line and area) and bell, the key-up
-    // line, the Decay and Release handles; decay per key (bars) and detune
-    // per key (dots).
+    // line, the Decay and Release handles; per key: decay (bars), detune
+    // (dots), the full-velocity swing and the bell's weight (lines, Register).
     env-tine: string,
     env-area: string,
     env-bell: string,
@@ -38,6 +38,8 @@ export struct EpianoDrawing {
     release-y: float,
     key-bars: string,
     key-dots: string,
+    key-swing: string,
+    key-bell: string,
     // Pickup: the flux curve, the full-velocity swing band either side of the
     // rest position, the rest point, the pickup's axis, one period of output.
     flux: string,
@@ -114,7 +116,7 @@ global Controls {
     out property <int> bell-decay: 3;
     out property <int> decay: 4;
     out property <int> release: 5;
-    out property <int> tune: 6;
+    out property <int> register: 6;
     out property <int> age: 7;
     out property <int> bark: 8;
     out property <int> voicing: 9;
@@ -343,7 +345,7 @@ export component EpianoWindow inherits Window {
         width: 240px;
         height: 444px;
         title: "HAMMER";
-        info: "A felt hammer strikes the tine. Play harder and it hits shorter and sharper, waking the high partials: the bell. Hammer sets how hard the felt is, Ring how long the bell rings.";
+        info: "A rubber-tipped hammer pushes the tine for a few milliseconds, longest on low keys, so notes start round. Its first sharp touch rings the bell, mostly in the upper register; play harder and it chimes more. Hammer sets how hard the tip is, Ring how long the bell rings.";
         Display {
             x: 14px;
             y: 34px;
@@ -369,7 +371,7 @@ export component EpianoWindow inherits Window {
             Text {
                 x: 112px;
                 y: 8px;
-                text: "Contact time";
+                text: "Contact";
                 font-size: Theme.tiny-font-size + 1px;
                 font-weight: 600;
                 color: Theme.text-muted;
@@ -389,7 +391,7 @@ export component EpianoWindow inherits Window {
         width: 240px;
         height: 444px;
         title: "TINE";
-        info: "The tine rings like a tuning fork: a bright bell that fades fast, then a long, pure tone. Low keys ring longer. Release is the damper on key-up; Age makes every key a little different.";
+        info: "The tine rings like a tuning fork: a bright bell that fades fast, then a long, pure tone. Low keys ring longer. Release is the damper on key-up; Age makes every key a little different. Register voices the keys like a tech: up, the bass barks and the treble chimes more; down, every key alike.";
         Display {
             x: 14px;
             y: 34px;
@@ -452,10 +454,12 @@ export component EpianoWindow inherits Window {
             height: 48px;
             Curve { commands: root.drawing.key-bars; stroke: transparent; fill: Theme.accent.with-alpha(0.45); }
             Curve { commands: root.drawing.key-dots; stroke: transparent; fill: Theme.text-muted; }
+            Curve { commands: root.drawing.key-bell; stroke: EpianoColours.bell; stroke-width: 1.5px; }
+            Curve { commands: root.drawing.key-swing; stroke: white; stroke-width: 1.5px; }
         }
         ParamKnob { x: 20px; y: 264px; name: "Decay"; param: root.params[Controls.decay]; default-value: root.defaults[Controls.decay]; set(v) => { root.set(Controls.decay, v); } }
         ParamKnob { x: 92px; y: 264px; name: "Release"; param: root.params[Controls.release]; default-value: root.defaults[Controls.release]; set(v) => { root.set(Controls.release, v); } }
-        ParamKnob { x: 164px; y: 264px; name: "Tune"; param: root.params[Controls.tune]; default-value: root.defaults[Controls.tune]; set(v) => { root.set(Controls.tune, v); } }
+        ParamKnob { x: 164px; y: 264px; name: "Register"; param: root.params[Controls.register]; default-value: root.defaults[Controls.register]; set(v) => { root.set(Controls.register, v); } }
         ParamKnob { x: 92px; y: 348px; name: "Age"; param: root.params[Controls.age]; default-value: root.defaults[Controls.age]; set(v) => { root.set(Controls.age, v); } }
     }
 
@@ -466,7 +470,7 @@ export component EpianoWindow inherits Window {
         width: 240px;
         height: 444px;
         title: "PICKUP";
-        info: "A magnetic pickup hears the tine swing past it. Off-centre gives the round fundamental, centred the hollow octave (Voicing); swinging hard past it gives the growl (Bark). Mod sweeps the voicing slowly, for a moving tone.";
+        info: "A magnetic pickup hears the tine swing past it. Off-centre gives the round fundamental, centred the hollow octave (Voicing). Low tines swing furthest: played hard they reach past the pickup and growl (Bark). Mod sweeps the voicing slowly, for a moving tone.";
         Display {
             x: 14px;
             y: 34px;

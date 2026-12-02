@@ -116,7 +116,7 @@ impl EpianoView {
 
         // The rest point as the voicing LFO moves it, with its swing band.
         let voicing = get(live::VOICING);
-        let (_, full_swing) = display::pickup(v);
+        let (_, full_swing) = display::pickup(v, self.note.as_ref().map_or(SHOWN_KEY, |n| n.key));
         live.rest = true;
         live.rest_x = FLUX.x(voicing);
         live.rest_y = FLUX.y(display::flux(voicing));
@@ -217,18 +217,22 @@ fn drawing(v: &Values) -> EpianoDrawing {
         let _ = write!(partial_lines, "M {x:.1} {:.1} L {x:.1} {:.1} ", STRIKE.top, STRIKE.bottom);
         circle(&mut partial_dots, x, STRIKE.y(display::excitation(v, key, HARD, f)), 3.0);
     }
-    let soft_contact = display::contact_time(v, key, SOFT);
-    let hard_contact = display::contact_time(v, key, HARD);
-    // Pulses of equal area: the hard one's peak at the top.
-    let pulse = |contact: f32| {
+    // The force of a soft and a hard strike: the push over the contact time
+    // with the impact's sharp edge on it, of equal areas (the hard push's peak
+    // near the top).
+    let (soft_push, hard_push) = (display::contact_time(v, key, SOFT), display::contact_time(v, key, HARD));
+    let (soft_edge, hard_edge) = (display::impact_time(v, key, SOFT), display::impact_time(v, key, HARD));
+    let pulse = |push: f32, edge: f32| {
         let (left, right, base, top) = (8.0, 104.0, 46.0, 10.0);
         let span = 2.5e-3;
-        let height = (hard_contact / contact) * (base - top);
-        let points = (0..=60).map(|i| {
-            let t = i as f32 / 60.0 * span;
-            let z = (t - contact / 2.0) / (0.2 * contact);
-            let force = if t <= contact { (-0.5 * z * z).exp() } else { 0.0 };
-            (left + t / span * (right - left), base - force * height)
+        let gauss = |t: f32, len: f32| {
+            let z = (t - len / 2.0) / (0.2 * len);
+            if t <= len { (-0.5 * z * z).exp() } else { 0.0 }
+        };
+        let points = (0..=80).map(|i| {
+            let t = i as f32 / 80.0 * span;
+            let force = 0.7 * hard_push / push * gauss(t, push) + 0.3 * hard_edge / edge * gauss(t, edge);
+            (left + t / span * (right - left), base - force.min(1.1) * (base - top))
         });
         curve(points)
     };
@@ -245,6 +249,7 @@ fn drawing(v: &Values) -> EpianoDrawing {
     let (at_release, _) = display::envelope(v, key, SHOWN_VELOCITY, KEY_UP, release_at);
     let mut key_bars = String::new();
     let mut key_dots = String::new();
+    let (mut key_swing, mut key_bell) = (Vec::new(), Vec::new());
     let keys = 21u8..=108;
     let step = 208.0 / keys.len() as f32;
     for (i, k) in keys.enumerate() {
@@ -254,10 +259,14 @@ fn drawing(v: &Values) -> EpianoDrawing {
         let _ = write!(key_bars, "M {x:.1} 46 L {:.1} 46 L {:.1} {:.1} L {x:.1} {:.1} Z ", x + step * 0.7, x + step * 0.7, 46.0 - height, 46.0 - height);
         let y = 6.0 - display::key_detune(v, k) * 0.7;
         let _ = write!(key_dots, "M {x:.1} {y:.1} L {:.1} {y:.1} L {:.1} {:.1} L {x:.1} {:.1} Z ", x + 1.6, x + 1.6, y + 1.6, y + 1.6);
+        // Full-velocity swing (0–3 pickup widths) and the bell's weight (0–1.6).
+        let middle = x + step * 0.35;
+        key_swing.push((middle, 46.0 - 38.0 * (display::pickup(v, k).1 / 3.0).min(1.0)));
+        key_bell.push((middle, 46.0 - 38.0 * (display::key_bell_weight(v, k) / 1.6).min(1.0)));
     }
 
     // Pickup.
-    let (rest, swing) = display::pickup(v);
+    let (rest, swing) = display::pickup(v, key);
     let flux = curve(FLUX.points(120).map(|(y, x)| (x, FLUX.y(display::flux(y)))));
     let wave = display::pickup_output(rest, swing, 100);
     let output = curve((0..=200).map(|i| (6.0 + i as f32, 26.0 - 20.0 * wave[i % 100])));
@@ -282,9 +291,9 @@ fn drawing(v: &Values) -> EpianoDrawing {
         strike_hard: strike(HARD),
         partial_lines: partial_lines.into(),
         partial_dots: partial_dots.into(),
-        contact_soft: pulse(soft_contact),
-        contact_hard: pulse(hard_contact),
-        contact_text: format!("soft {:.1} ms\nhard {:.1} ms", soft_contact * 1000.0, hard_contact * 1000.0).into(),
+        contact_soft: pulse(soft_push, soft_edge),
+        contact_hard: pulse(hard_push, hard_edge),
+        contact_text: format!("push {:.1} · {:.1} ms\nedge {:.1} · {:.1} ms", soft_push * 1000.0, hard_push * 1000.0, soft_edge * 1000.0, hard_edge * 1000.0).into(),
         env_tine,
         env_area: env_area.into(),
         env_bell,
@@ -295,6 +304,8 @@ fn drawing(v: &Values) -> EpianoDrawing {
         release_y: ENVELOPE.y(db(at_release)),
         key_bars: key_bars.into(),
         key_dots: key_dots.into(),
+        key_swing: curve(key_swing.into_iter()),
+        key_bell: curve(key_bell.into_iter()),
         flux,
         band_x0: FLUX.x(rest - swing),
         band_x1: FLUX.x(rest + swing),

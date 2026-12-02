@@ -4,17 +4,28 @@
 //! - **Modes**: complex one-pole resonators `z ← p·z + g·force`, the tine's
 //!   displacement their imaginary parts' sum. `p = r·e^{jω}`: changing `r`
 //!   (the damper falling) changes the decay without a click.
-//! - **Hammer**: a Gaussian force pulse lasting the contact time T (σ = T/5).
-//!   Its spectrum, `exp(−2(πfσ)²)`, falls off above ~1/T without nulls, so a
-//!   short, hard contact excites the bell modes, a soft one barely does, and
-//!   brightness rises smoothly with velocity (a half-sine's nulls would make a
-//!   mode vanish at some velocity).
+//! - **Hammer**: Gaussian force pulses (σ = T/5); a pulse's spectrum,
+//!   `exp(−2(πfσ)²)`, falls off above ~1/T without nulls (a half-sine's nulls
+//!   would make a mode vanish at some velocity). The neoprene tip stays on the
+//!   tine for milliseconds (6.4 ms measured on average, Münster & Pfeifle,
+//!   ISMA 2014), until the tine throws it off about half a swing later: that
+//!   long push sets the tine going ([`contact_time`]), softly. The bell — the
+//!   tonebar's glockenspiel transient — rings from the impact's sharp edge
+//!   ([`impact_time`]): a short, hard impact excites it, a soft one barely
+//!   does, so brightness rises smoothly with velocity.
 //! - **Pickup**: the magnetic flux through the coil as a function of the tine
 //!   tip's offset `y` from the pickup's axis, `Φ(y) = 1 / (1 + y²)` (offset in
 //!   units of the pickup's width), and the voltage its change, `dΦ/dt`. Centred
 //!   (`y0` = 0), Φ is even and the fundamental cancels into its octave; voiced
 //!   off-centre the fundamental appears, and a large swing reaches the curve's
-//!   bend: the bark.
+//!   bend: the bark. The tine swings in two directions (Pfeifle, DAFx 2017):
+//!   mostly across the pickup (`y`, the hammer's direction), a little along its
+//!   ridge (`x`, where the field changes far more slowly), the two slightly
+//!   apart in pitch, so the tone moves gently as they drift in and out of
+//!   phase. And its tip swings on an arc, drawing back from the pickup by
+//!   `d²/2L` at either extreme: the gap `z` widens twice a cycle, a little
+//!   more even harmonic the further it swings.
+//!   `Φ(y, x, z) = 1 / (z² + y² + (x/RIDGE)²)`.
 
 use std::f32::consts::TAU;
 
@@ -36,6 +47,12 @@ const PULSE_SIGMA: f32 = 0.2;
 const PULSE_AREA: f32 = PULSE_SIGMA * 2.506_628 * 0.987_581;
 /// Φ'(y) at its steepest (y = 1/√3): normalises the pickup's output.
 const MAX_SLOPE: f32 = 0.649_519;
+/// How much more slowly the field changes along the pickup's ridge than
+/// across it.
+const RIDGE: f32 = 2.5;
+/// The arc's pull-back, `1/2L` for a tine L pickup widths long (bass tines
+/// some six inches against a few tenths).
+const ARC: f32 = 0.02;
 /// A voice stops when its modes' summed amplitude falls this far below the
 /// strike's (−90 dB).
 const SILENCE: f32 = 3.2e-5;
@@ -43,15 +60,18 @@ const SILENCE: f32 = 3.2e-5;
 /// What a voice needs from the instrument's settings at a strike.
 pub struct Strike {
     pub f0: f32,
-    /// Peak tine displacement at full velocity, in pickup widths.
+    /// This key's peak tine displacement at full velocity, in pickup widths.
     pub swing: f32,
     /// Displacement gain of this velocity (≤ 1).
     pub velocity_gain: f32,
-    /// Contact time, seconds.
+    /// The hammer's contact time, seconds: how long it pushes the tine.
     pub contact: f32,
+    /// The impact's edge, seconds: what rings the bell.
+    pub impact: f32,
     /// Bell modes' weight (1 = as the tine has them).
     pub bell: f32,
-    /// Bell modes' decay time factor (1 = as the tine has them).
+    /// The first bell mode's decay time (T60), seconds; the others in
+    /// proportion.
     pub bell_decay: f32,
     /// Decay time (T60) of the fundamental, seconds.
     pub decay: f32,
@@ -59,6 +79,9 @@ pub struct Strike {
     pub voicing_offset: f32,
     /// The tonebar's detune against the tine, as a ratio.
     pub beat: f32,
+    /// The sideways swing against the main one, and its detune (a ratio).
+    pub sideways: f32,
+    pub sideways_detune: f32,
     /// Pan gains.
     pub left: f32,
     pub right: f32,
@@ -67,7 +90,7 @@ pub struct Strike {
 /// What a voice reads from the instrument each block.
 pub struct Live {
     pub rate: f32,
-    /// Pitch bend and tune as a frequency ratio.
+    /// Pitch bend as a frequency ratio.
     pub pitch: f32,
     /// Decay time with the damper on, seconds.
     pub release: f32,
@@ -96,9 +119,13 @@ pub struct Voice {
     damped: bool,
     f0: f32,
     modes: [Mode; MODES.len()],
-    /// The hammer's pulse: samples done, its length (0 = none).
+    /// The fundamental's swing along the pickup's ridge.
+    sideways: Mode,
+    /// The hammer's pulses: samples done, and the contact's and the impact's
+    /// lengths (0 = none).
     pulse_at: u32,
     pulse_len: u32,
+    impact_len: u32,
     /// The pickup: Φ at the last sample, the offset now (ramped), this key's own.
     last_flux: f32,
     offset: f32,
@@ -115,11 +142,21 @@ pub(crate) fn flux(y: f32) -> f32 {
     1.0 / (1.0 + y * y)
 }
 
+/// The flux with the tip `y` across the pickup's axis and `x` along its
+/// ridge, having swung `y_swing`, `x` from rest (the arc's pull-back).
+#[inline]
+fn flux_2d(y: f32, x: f32, y_swing: f32) -> f32 {
+    let z = 1.0 + ARC * (y_swing * y_swing + x * x);
+    let x = x / RIDGE;
+    1.0 / (z * z + y * y + x * x)
+}
+
 impl Voice {
     /// The hammer hits the tine (moving or not) at `rate` (oversampled).
     pub fn strike(&mut self, s: &Strike, live: &Live) {
         if !self.active {
             self.modes = [Mode::default(); MODES.len()];
+            self.sideways = Mode::default();
             self.offset = live.voicing + s.voicing_offset;
             self.last_flux = flux(self.offset);
         }
@@ -130,23 +167,39 @@ impl Voice {
         self.f0 = s.f0;
         self.key_offset = s.voicing_offset;
         let pulse_len = (s.contact * live.rate).round().max(2.0);
+        let impact_len = (s.impact * live.rate).round().max(2.0);
         let amplitude = s.swing * s.velocity_gain;
-        // That much force × gain = the mode's displacement at low frequencies.
-        let pulse_area = pulse_len * PULSE_AREA;
         let nyquist = 0.45 * live.rate;
+        let bell_t60 = |i: usize| {
+            let (ratio, _, factor) = MODES[i];
+            s.bell_decay * factor / MODES[BELL].2 * (MODES[BELL].0 / ratio).powf(0.9)
+        };
         for (i, (mode, &(ratio, weight, decay))) in self.modes.iter_mut().zip(&MODES).enumerate() {
             mode.ratio = if i == TONEBAR { ratio * s.beat } else { ratio };
-            let weight = if i >= BELL { weight * s.bell } else { weight };
-            // A struck mode's displacement goes as 1/ω: the higher ones move
-            // less (and the pickup's d/dt gives it back).
-            let audible = s.f0 * mode.ratio * live.pitch < nyquist;
-            mode.gain = if audible { amplitude * weight / mode.ratio / pulse_area } else { 0.0 };
-            // Higher modes ring shorter.
-            let decay = if i >= BELL { decay * s.bell_decay } else { decay };
-            mode.decay = s.decay * decay / mode.ratio.powf(0.9);
+            let f = s.f0 * mode.ratio * live.pitch;
+            let audible = f < nyquist;
+            // A pulse of force × gain samples displaces a mode by `amplitude`
+            // at low frequencies; a struck mode's displacement goes as 1/ω,
+            // the higher ones moving less (the pickup's d/dt gives it back).
+            mode.gain = if !audible {
+                0.0
+            } else if i >= BELL {
+                amplitude * weight * s.bell / mode.ratio / (impact_len * PULSE_AREA)
+            } else {
+                // The tine swings `amplitude` whatever the contact: its length
+                // shapes the onset only.
+                let response = hammer_response(f / live.pitch, s.contact).max(0.1);
+                amplitude * weight / (pulse_len * PULSE_AREA * response)
+            };
+            mode.decay = if i >= BELL { bell_t60(i) } else { s.decay * decay / mode.ratio.powf(0.9) };
         }
+        let main = self.modes[0];
+        self.sideways.ratio = main.ratio * s.sideways_detune;
+        self.sideways.decay = main.decay;
+        self.sideways.gain = main.gain * s.sideways;
         self.pulse_at = 0;
         self.pulse_len = pulse_len as u32;
+        self.impact_len = impact_len as u32;
         // dΦ/dt of a swing a at f0 peaks at a·2π·f0·MAX_SLOPE.
         self.scale = live.rate / (TAU * s.f0 * s.swing.max(1e-3) * MAX_SLOPE);
         self.reference = amplitude.max(1e-6);
@@ -194,34 +247,51 @@ impl Voice {
             let w = TAU * self.f0 * mode.ratio * live.pitch / live.rate;
             *pole = (r * w.cos(), r * w.sin());
         }
+        let sideways_pole = {
+            let mode = &self.sideways;
+            let decay = if self.damped { mode.decay.min(live.release) } else { mode.decay };
+            let r = (-6.907_755 / (decay.max(1e-3) * live.rate)).exp();
+            let w = TAU * self.f0 * mode.ratio * live.pitch / live.rate;
+            (r * w.cos(), r * w.sin())
+        };
         let target = live.voicing + self.key_offset;
         let step = (target - self.offset) / left.len() as f32;
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            let force = if self.pulse_at < self.pulse_len {
-                let len = self.pulse_len as f32;
+            let pulse = |len: u32| {
+                if self.pulse_at >= len {
+                    return 0.0;
+                }
+                let len = len as f32;
                 let t = (self.pulse_at as f32 + 0.5 - 0.5 * len) / (PULSE_SIGMA * len);
-                self.pulse_at += 1;
                 (-0.5 * t * t).exp()
-            } else {
-                0.0
             };
+            let (push, impact) = (pulse(self.pulse_len), pulse(self.impact_len));
+            if self.pulse_at < self.pulse_len.max(self.impact_len) {
+                self.pulse_at += 1;
+            }
             let mut displacement = 0.0;
-            for (mode, &(pr, pi)) in self.modes.iter_mut().zip(&poles) {
+            for (i, (mode, &(pr, pi))) in self.modes.iter_mut().zip(&poles).enumerate() {
+                let force = if i >= BELL { impact } else { push };
                 let re = pr * mode.re - pi * mode.im + mode.gain * force;
                 let im = pr * mode.im + pi * mode.re;
                 mode.re = re;
                 mode.im = im;
                 displacement += im;
             }
+            let side = &mut self.sideways;
+            let (pr, pi) = sideways_pole;
+            let re = pr * side.re - pi * side.im + side.gain * push;
+            side.im = pr * side.im + pi * side.re;
+            side.re = re;
             self.offset += step;
-            let phi = flux(self.offset + displacement);
+            let phi = flux_2d(self.offset + displacement, side.im, displacement);
             let out = (phi - self.last_flux) * self.scale;
             self.last_flux = phi;
             *l += out * self.left;
             *r += out * self.right;
         }
-        if self.pulse_at >= self.pulse_len {
-            let amplitude: f32 = self.modes.iter().map(|m| m.re.abs() + m.im.abs()).sum();
+        if self.pulse_at >= self.pulse_len.max(self.impact_len) {
+            let amplitude: f32 = self.modes.iter().chain([&self.sideways]).map(|m| m.re.abs() + m.im.abs()).sum();
             if amplitude < SILENCE * self.reference {
                 self.active = false;
             }
@@ -230,9 +300,22 @@ impl Voice {
 }
 
 /// The hammer's contact time (seconds) for `f0`, `velocity` (0..=1) and a
-/// hardness factor (1 = as built): softer and longer in the bass, and shorter
-/// the harder the key is hit.
+/// hardness factor (1 = as built): how long its tip pushes the tine before the
+/// tine throws it off, about half a swing — milliseconds in the bass, shorter
+/// the harder the key is hit or the harder the tip.
 pub fn contact_time(f0: f32, velocity: f32, hardness: f32) -> f32 {
+    let half_swing = 0.5 / f0;
+    let touch = (2.0f32).powf((0.5 - velocity) * 0.6);
+    // Never shorter than the impact, but no longer than the tine allows (up
+    // high a soft impact outlasts that: the bound wins; `clamp` would panic).
+    (half_swing * touch / hardness.sqrt()).max(impact_time(f0, velocity, hardness)).min(0.65 / f0)
+}
+
+/// The impact's edge (seconds) for `f0`, `velocity` (0..=1) and a hardness
+/// factor (1 = as built): the sharp start of the contact that rings the bell —
+/// softer in the bass (where Rhodes fitted its softest tips), sharper the
+/// harder the key is hit.
+pub fn impact_time(f0: f32, velocity: f32, hardness: f32) -> f32 {
     let base = 0.0007 * (262.0 / f0).sqrt();
     let velocity = (2.0f32).powf((0.5 - velocity) * 2.4);
     (base * velocity / hardness).clamp(0.000_1, 0.005)
@@ -257,11 +340,14 @@ mod tests {
             swing: 0.3,
             velocity_gain: velocity,
             contact: contact_time(f0, velocity, 1.0),
+            impact: impact_time(f0, velocity, 1.0),
             bell: 0.0,
-            bell_decay: 1.0,
+            bell_decay: 0.3,
             decay: 4.0,
             voicing_offset: 0.0,
             beat: 1.0,
+            sideways: 0.0,
+            sideways_detune: 1.0,
             left: 1.0,
             right: 1.0,
         };
@@ -306,11 +392,22 @@ mod tests {
     fn harder_strikes_excite_the_bell() {
         let f0 = 262.0;
         let bell = f0 * MODES[BELL].0;
-        let soft = hammer_response(bell, contact_time(f0, 0.2, 1.0));
-        let hard = hammer_response(bell, contact_time(f0, 1.0, 1.0));
+        let soft = hammer_response(bell, impact_time(f0, 0.2, 1.0));
+        let hard = hammer_response(bell, impact_time(f0, 1.0, 1.0));
         assert!(hard > 0.3 && soft < hard / 5.0, "soft {soft}, hard {hard}");
-        // The fundamental is barely touched either way.
-        assert!(hammer_response(f0, contact_time(f0, 0.2, 1.0)) > 0.9);
+    }
+
+    #[test]
+    fn contact_times_stay_within_their_bounds_on_every_key() {
+        for key in 0..128 {
+            let f0 = live_keys_dsp::convert::note_to_hz(key as f32);
+            for velocity in [0.0, 0.3, 0.7, 1.0] {
+                for hardness in [0.5, 1.0, 2.0] {
+                    let contact = contact_time(f0, velocity, hardness);
+                    assert!(contact > 0.0 && contact <= 0.65 / f0 * 1.0001, "key {key}: {contact}");
+                }
+            }
+        }
     }
 
     #[test]

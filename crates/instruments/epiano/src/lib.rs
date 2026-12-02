@@ -70,7 +70,7 @@ pub const HARDNESS: usize = 2;
 pub const BELL_DECAY: usize = 3;
 pub const DECAY: usize = 4;
 pub const RELEASE: usize = 5;
-pub const TUNE: usize = 6;
+pub const REGISTER: usize = 6;
 pub const AGE: usize = 7;
 pub const BARK: usize = 8;
 pub const VOICING: usize = 9;
@@ -95,7 +95,7 @@ pub const CONTROLS: [Control; 23] = [
     Control::new("bell_decay", "Bell decay", (25.0, 400.0, 100.0), "%").in_group(HAMMER),
     Control::new("decay", "Decay", (25.0, 400.0, 100.0), "%").in_group(TINE),
     Control::new("release", "Release", (0.02, 1.0, 0.12), "s").in_group(TINE),
-    Control::new("tune", "Tune", (-100.0, 100.0, 0.0), "ct").in_group(TINE),
+    Control::new("register", "Register", (-100.0, 100.0, 0.0), "%").in_group(TINE),
     Control::new("age", "Age", (0.0, 100.0, 25.0), "%").in_group(TINE),
     Control::new("bark", "Bark", (0.0, 200.0, 100.0), "%").in_group(PICKUP),
     Control::new("voicing", "Voicing", (0.0, 100.0, 40.0), "%").in_group(PICKUP),
@@ -136,7 +136,8 @@ struct Settings {
     bell_decay: f32,
     decay: f32,
     release: f32,
-    tune: f32,
+    /// Register's voicing across the keyboard, −1..=1 ([`key_swing`], [`key_bell`]).
+    register: f32,
     age: f32,
     /// Full-velocity swing, pickup widths.
     swing: f32,
@@ -161,7 +162,7 @@ impl Settings {
             bell_decay: v(BELL_DECAY) / 100.0,
             decay: v(DECAY) / 100.0,
             release: v(RELEASE),
-            tune: v(TUNE),
+            register: v(REGISTER) / 100.0,
             age: v(AGE) / 100.0,
             swing: 0.05 + 1.0 * v(BARK) / 100.0,
             voicing: 1.2 * v(VOICING) / 100.0,
@@ -190,9 +191,40 @@ fn decay_time(key: f32) -> f32 {
     (14.0 * (2.0f32 / 14.0).powf((key - 28.0) / 72.0)).clamp(0.8, 20.0)
 }
 
-/// A key's own character, fixed per key: three values in −1..=1 (detune,
-/// decay, voicing), from a hash of the key.
-fn key_character(key: u8) -> [f32; 3] {
+/// How far `f0`'s tine swings at full velocity against the instrument's
+/// swing (1 at middle C), in pickup widths. Rhodes' pickup patent (US
+/// 4,040,321) gives about 1/8″ an octave below middle C and 1/64″ two above —
+/// as 1/f0 — while the service manual sets the pickups further off in the bass
+/// (3/16–3/8″) than the treble (1/32–3/32″); measured in pickup widths that
+/// leaves about f0^−0.4: the bass reaches the pickup's bend and growls, the
+/// treble stays clean. `register` (Register, −1..=1) scales the exponent: at
+/// −1 every key swings like middle C, at +1 the contrast doubles (the limits
+/// widen with it, so 0 is unchanged).
+fn key_swing(f0: f32, register: f32) -> f32 {
+    let up = register.max(0.0);
+    (262.0 / f0).powf(0.4 * (1.0 + register)).clamp(0.4 - 0.15 * up, 2.2 + 0.8 * up)
+}
+
+/// The bell's weight at `f0` against middle C's: the tonebar's inharmonic
+/// transient is most prominent in the upper register (Pfeifle & Münster, DAGA
+/// 2017); in the bass it would land in the midrange as a xylophone's knock.
+/// `register` scales the exponent like [`key_swing`]'s going up, but only
+/// halves it going down: middle C's bell on the bass keys is that knock.
+fn key_bell(f0: f32, register: f32) -> f32 {
+    let up = register.max(0.0);
+    let tilt = if register < 0.0 { 0.5 * register } else { register };
+    (f0 / 262.0).powf(1.0 + tilt).clamp(0.15 - 0.05 * up, 1.25 + 0.35 * up)
+}
+
+/// The first bell mode's T60 at `f0` (seconds, before Ring): a short ping,
+/// shortest in the bass.
+fn bell_time(f0: f32) -> f32 {
+    0.34 * (f0 / 262.0).powf(0.15).clamp(0.6, 1.4)
+}
+
+/// A key's own character, fixed per key: four values in −1..=1 (detune,
+/// decay, voicing, how its hammer meets the tine), from a hash of the key.
+fn key_character(key: u8) -> [f32; 4] {
     let mut h = (key as u32).wrapping_mul(0x9e37_79b9) ^ 0x5bd1_e995;
     let mut next = || {
         h ^= h >> 15;
@@ -202,7 +234,7 @@ fn key_character(key: u8) -> [f32; 3] {
         h ^= h >> 15;
         (h as f32 / u32::MAX as f32) * 2.0 - 1.0
     };
-    [next(), next(), next()]
+    [next(), next(), next(), next()]
 }
 
 /// A key's place in the stereo image at `width` (0..=1): −1 left to 1 right.
@@ -294,7 +326,7 @@ impl EPiano {
     fn live(&self) -> Live {
         Live {
             rate: self.rate * OVERSAMPLE as f32,
-            pitch: cents_to_ratio(self.settings.tune + 100.0 * self.bend),
+            pitch: cents_to_ratio(100.0 * self.bend),
             release: self.settings.release,
             voicing: self.voicing,
         }
@@ -303,19 +335,24 @@ impl EPiano {
     fn note_on(&mut self, key: u8, velocity: u8) {
         let s = &self.settings;
         let velocity = velocity as f32 / 127.0;
-        let [detune, decay, voicing] = key_character(key);
+        let [detune, decay, voicing, aim] = key_character(key);
         let f0 = note_to_hz(key as f32) * cents_to_ratio(detune * 6.0 * s.age);
         let angle = (pan(key, s.width) + 1.0) * FRAC_PI_4;
         let strike = Strike {
             f0,
-            swing: s.swing,
+            swing: s.swing * key_swing(f0, s.register),
             velocity_gain: db_to_gain(-s.range_db * (1.0 - velocity)),
             contact: voice::contact_time(f0, velocity, s.hardness),
-            bell: s.bell,
-            bell_decay: s.bell_decay,
+            impact: voice::impact_time(f0, velocity, s.hardness),
+            bell: s.bell * key_bell(f0, s.register),
+            bell_decay: bell_time(f0) * s.bell_decay,
             decay: decay_time(key as f32) * s.decay * (1.0 + 0.3 * s.age * decay),
             voicing_offset: 0.25 * s.age * voicing,
             beat: cents_to_ratio(0.4 + 0.4 * (1.0 + decay)),
+            // A hammer never strikes quite square, nor is a tine quite round:
+            // some sideways swing, a cent or so apart, more on a worn piano.
+            sideways: 0.12 + 0.2 * s.age * (1.0 + aim),
+            sideways_detune: cents_to_ratio((0.4 + 1.2 * s.age) * (1.5 + aim)),
             left: angle.cos() * std::f32::consts::SQRT_2,
             right: angle.sin() * std::f32::consts::SQRT_2,
         };

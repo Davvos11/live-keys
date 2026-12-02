@@ -15,7 +15,7 @@
     { "id": "voicing", "label": "Voicing", "target": { "param": "voicing" } },
     { "id": "bass", "label": "Bass", "target": { "param": "bass" } },
     { "id": "age", "label": "Age", "target": { "param": "age" } },
-    { "id": "tune", "label": "Tune", "target": { "param": "tune" } },
+    { "id": "register", "label": "Register", "target": { "param": "register" } },
     { "id": "bell-decay", "label": "Ring", "name": "Bell decay", "target": { "param": "bell_decay" } },
     { "id": "voicing-mod", "label": "Mod", "name": "Voicing mod depth", "target": { "param": "voicing_mod" } },
     { "id": "voicing-rate", "label": "Mod rate", "name": "Voicing mod rate", "target": { "param": "voicing_rate" } },
