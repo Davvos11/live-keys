@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 live-keys-engine = { path = "../engine" }
 live-keys-builtin = { path = "../builtin" }
+live-keys-epiano = { path = "../instruments/epiano" }
 live-keys-surfaces = { path = "../surfaces" }
 live-keys-lv2-ui = { path = "../lv2-ui-host" }
 live-keys-vst3-ui = { path = "../vst3-ui-host" }

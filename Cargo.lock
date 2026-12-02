@@ -3107,6 +3107,7 @@ dependencies = [
  "live-keys-builtin",
  "live-keys-clap-ui",
  "live-keys-engine",
+ "live-keys-epiano",
  "live-keys-lv2-ui",
  "live-keys-surfaces",
  "live-keys-vst3-ui",

@@ -290,6 +290,9 @@ export global AppLogic {
     callback filter-presets(/* query */ string);
     // Loads the preset and closes the browser.
     callback load-preset(/* index */ int);
+    // Loads `key`'s preset `index` (in `Engine::presets`' order), for a
+    // plugin's own window.
+    callback load-plugin-preset(/* key */ int, /* index */ int);
     // Adds the preset to the favourites, or removes it.
     callback toggle-preset-pin(/* index */ int);
     callback save-preset(/* key */ int, /* name */ string);

@@ -22,11 +22,11 @@ use std::f32::consts::TAU;
 /// factor). The fundamental is a pair: the tine and the tonebar coupled to it,
 /// a fraction of a cent apart (their slow beat, and a decay in two stages);
 /// above it a clamped bar's inharmonic modes, the bell.
-const MODES: [(f32, f32, f32); 4] = [(1.0, 0.85, 0.6), (1.0, 0.15, 1.6), (6.267, 0.6, 1.0), (17.547, 0.3, 1.0)];
+pub(crate) const MODES: [(f32, f32, f32); 4] = [(1.0, 0.85, 0.6), (1.0, 0.15, 1.6), (6.267, 0.6, 1.0), (17.547, 0.3, 1.0)];
 /// Index of the tonebar's mode in [`MODES`], whose ratio gets the beat.
 const TONEBAR: usize = 1;
 /// The first bell mode in [`MODES`].
-const BELL: usize = 2;
+pub(crate) const BELL: usize = 2;
 /// The pulse's σ as a fraction of its length; it spans ±2.5σ.
 const PULSE_SIGMA: f32 = 0.2;
 /// The pulse's samples sum to its length × this: σ·√(2π)·erf(2.5/√2).
@@ -106,7 +106,7 @@ pub struct Voice {
 }
 
 #[inline]
-fn flux(y: f32) -> f32 {
+pub(crate) fn flux(y: f32) -> f32 {
     1.0 / (1.0 + y * y)
 }
 
@@ -158,6 +158,24 @@ impl Voice {
     /// Stops it at once.
     pub fn silence(&mut self) {
         self.active = false;
+    }
+
+    /// How far the tine swings now, pickup widths (its modes' amplitudes summed).
+    pub fn swing(&self) -> f32 {
+        if !self.active {
+            return 0.0;
+        }
+        self.modes.iter().map(|m| m.re.hypot(m.im)).sum()
+    }
+
+    /// The tine's rest position against the pickup's axis, pickup widths.
+    pub fn offset(&self) -> f32 {
+        self.offset
+    }
+
+    /// The damper has fallen (the key is up, the pedal too).
+    pub fn is_damped(&self) -> bool {
+        self.damped
     }
 
     /// Adds `left.len()` samples of the voice to `left` and `right`.
@@ -216,8 +234,7 @@ pub fn contact_time(f0: f32, velocity: f32, hardness: f32) -> f32 {
 
 /// How much of a mode at `f` a contact of `contact` seconds excites (1 at
 /// DC): the pulse's spectrum.
-#[cfg(test)]
-fn hammer_response(f: f32, contact: f32) -> f32 {
+pub(crate) fn hammer_response(f: f32, contact: f32) -> f32 {
     let sigma = PULSE_SIGMA * contact;
     (-2.0 * (std::f32::consts::PI * f * sigma).powi(2)).exp()
 }

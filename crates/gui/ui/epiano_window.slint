@@ -1,0 +1,609 @@
+// The electric piano's own window (Penpot: "Electric piano 1: its own
+// window"), opened by the slot header's gear in place of the parameter
+// window: four sections in signal order (Hammer, Tine, Pickup, Amp), each a
+// display over its knobs, and the tremolo along the bottom. Rust
+// (`src/epiano.rs`) draws the displays — every curve comes as SVG path
+// commands in the display's own pixels — and their live parts; this file lays
+// them out and turns knobs and handles into `set-param`.
+//
+// `params` are the plugin's parameter rows, in the core's control order
+// (`live_keys_epiano::CONTROLS`): the indices below are that order.
+import { ParamRow } from "globals.slint";
+import { Theme, Select } from "widgets.slint";
+import { LabelledKnob } from "knob.slint";
+import { Lever } from "panel.slint";
+
+// What Rust draws from the controls' values; redrawn when one changes.
+export struct EpianoDrawing {
+    // Hammer: the excitation of a soft and a hard strike across frequency,
+    // the partials of the shown key (lines, and dots on the hard curve), the
+    // contact pulses and their lengths.
+    strike-soft: string,
+    strike-hard: string,
+    partial-lines: string,
+    partial-dots: string,
+    contact-soft: string,
+    contact-hard: string,
+    contact-text: string,
+    // Tine: a held note's fundamental (line and area) and bell, the key-up
+    // line, the Decay and Release handles; decay per key (bars) and detune
+    // per key (dots).
+    env-tine: string,
+    env-area: string,
+    env-bell: string,
+    key-up-x: float,
+    decay-x: float,
+    decay-y: float,
+    release-x: float,
+    release-y: float,
+    key-bars: string,
+    key-dots: string,
+    // Pickup: the flux curve, the full-velocity swing band either side of the
+    // rest position, the rest point, the pickup's axis, one period of output.
+    flux: string,
+    band-x0: float,
+    band-x1: float,
+    rest-x: float,
+    rest-y: float,
+    axis-x: float,
+    output: string,
+    // Amp: the drive curve, the tone curve and its handles, the stereo fan.
+    drive: string,
+    tone: string,
+    bass-x: float,
+    bass-y: float,
+    treble-x: float,
+    treble-y: float,
+    fan: string,
+    // Tremolo: the left and right gain over time.
+    lfo-left: string,
+    lfo-right: string,
+}
+
+// What changes as it plays; updated every poll.
+export struct EpianoLive {
+    // The last strike's excitation curve and its note's envelope, fading out.
+    strike: string,
+    envelope: string,
+    fade: float,
+    // The playhead on that envelope.
+    playhead: bool,
+    playhead-x: float,
+    playhead-y: float,
+    // That key's tine on the pickup curve: its swing now.
+    swing: bool,
+    swing-x0: float,
+    swing-x1: float,
+    // The preamp's input level on the drive curve.
+    level: bool,
+    level-x: float,
+    level-y: float,
+    // The tremolo's phase across its display, and each side's gain now (0..1).
+    trem-x: float,
+    trem-left: float,
+    trem-right: float,
+}
+
+// The design's colours for the window beyond the theme's.
+global EpianoColours {
+    out property <color> section: #222222;
+    out property <color> section-border: #2e2e2e;
+    out property <color> display: #161616;
+    out property <color> grid: #2a2a2a;
+    out property <color> soft: #8c8c8c;
+    out property <color> bell: #e0a040;
+    out property <brush> header: @linear-gradient(90deg, #6a2a6e 0%, #292929 100%);
+}
+
+// Indices into `params` (the core's control order).
+global Controls {
+    out property <int> dynamics: 0;
+    out property <int> bell: 1;
+    out property <int> hardness: 2;
+    out property <int> decay: 3;
+    out property <int> release: 4;
+    out property <int> tune: 5;
+    out property <int> age: 6;
+    out property <int> bark: 7;
+    out property <int> voicing: 8;
+    out property <int> drive: 9;
+    out property <int> treble: 10;
+    out property <int> bass: 11;
+    out property <int> width: 12;
+    out property <int> trem-depth: 13;
+    out property <int> trem-rate: 14;
+    out property <int> trem-mode: 15;
+}
+
+// An (i) whose tooltip explains a section.
+component Info inherits Rectangle {
+    in property <string> text;
+    width: 14px;
+    height: 14px;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: area.has-hover ? Theme.text-muted : Theme.text-faint;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    Text {
+        text: "i";
+        font-size: 10px;
+        font-weight: 700;
+        color: root.border-color;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    area := TouchArea {}
+    Tooltip {
+        text: @markdown("\{root.text}");
+    }
+}
+
+// A section's card: its title, the (i), and its contents at fixed places.
+component Section inherits Rectangle {
+    in property <string> title;
+    in property <string> info;
+    background: EpianoColours.section;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: EpianoColours.section-border;
+    title-text := Text {
+        x: 14px;
+        y: 10px;
+        width: self.preferred-width;
+        text: root.title;
+        font-size: 13px;
+        font-weight: 700;
+        color: Theme.text;
+    }
+    Info {
+        x: title-text.x + title-text.width + 6px;
+        y: 11px;
+        text: root.info;
+    }
+    @children
+}
+
+// A display's dark well.
+component Display inherits Rectangle {
+    background: EpianoColours.display;
+    border-radius: 4px;
+    clip: true;
+}
+
+// A curve in a display's own pixels.
+component Curve inherits Path {
+    x: 0;
+    y: 0;
+    width: 100%;
+    height: 100%;
+    viewbox-width: self.width / 1px;
+    viewbox-height: self.height / 1px;
+    fill: transparent;
+    stroke-width: 1.5px;
+}
+
+// A small caption inside a display.
+component Note inherits Text {
+    font-size: Theme.tiny-font-size;
+    color: Theme.text-faint;
+}
+
+// A draggable point on a curve (its display's TouchArea does the dragging).
+component Handle inherits Rectangle {
+    in property <float> cx;
+    in property <float> cy;
+    in property <bool> active;
+    x: root.cx * 1px - 6px;
+    y: root.cy * 1px - 6px;
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    background: white;
+    border-width: root.active ? 3px : 2px;
+    border-color: Theme.accent;
+}
+
+// A dot drawn at a point.
+component Dot inherits Rectangle {
+    in property <float> cx;
+    in property <float> cy;
+    in property <length> size: 8px;
+    x: root.cx * 1px - root.size / 2;
+    y: root.cy * 1px - root.size / 2;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+}
+
+// One parameter as a labelled knob, following the host's value.
+component ParamKnob inherits LabelledKnob {
+    in property <ParamRow> param;
+    in property <string> name;
+    callback set(/* value */ float);
+    label: root.name;
+    value-text: root.param.text;
+    minimum: root.param.min-value;
+    maximum: root.param.max-value;
+    step: root.param.steps > 0 ? (root.param.max-value - root.param.min-value) / root.param.steps : 0;
+    value: root.param.value;
+    // Turning sets the knob's own value, replacing its binding; this keeps
+    // following changes from elsewhere.
+    property <float> source: root.param.value;
+    changed source => { self.value = self.source; }
+    changed(value) => { root.set(value); }
+}
+
+export component EpianoWindow inherits Window {
+    in property <string> plugin-name;
+    in property <[ParamRow]> params;
+    // Each control's default, by index (a knob's double-click).
+    in property <[float]> defaults;
+    in property <[string]> presets;
+    in property <int> preset-index: -1;
+    in property <EpianoDrawing> drawing;
+    in property <EpianoLive> live;
+    callback set-param(/* param-id */ int, float);
+    callback load-preset(/* index */ int);
+
+    title: root.plugin-name;
+    width: 1040px;
+    height: 692px;
+    background: Theme.background;
+    default-font-family: Theme.font-family;
+
+    function value(i: int) -> float {
+        return root.params[i].value;
+    }
+    function set(i: int, value: float) {
+        let row = root.params[i];
+        root.set-param(row.param-id, Math.clamp(value, row.min-value, row.max-value));
+    }
+
+    // Header.
+    Rectangle {
+        height: 64px;
+        y: 0;
+        background: EpianoColours.header;
+        Text {
+            x: 20px;
+            y: 10px;
+            text: root.plugin-name;
+            font-size: 26px;
+            font-weight: 700;
+            color: white;
+        }
+        Text {
+            x: 22px;
+            y: 42px;
+            text: "Tine piano · modelled";
+            font-size: Theme.tiny-font-size + 1px;
+            color: Theme.text-muted;
+        }
+        Select {
+            x: 500px;
+            y: 16px;
+            width: 260px;
+            model: root.presets;
+            placeholder: "Presets";
+            current-index: root.preset-index;
+            property <int> source: root.preset-index;
+            changed source => { self.current-index = self.source; }
+            selected(index) => { root.load-preset(index); }
+        }
+        Text {
+            x: 788px;
+            y: 22px;
+            text: "Model";
+            font-size: Theme.small-font-size;
+            color: Theme.text-muted;
+        }
+        // One model so far: the Wurlitzer ("Reed") comes later.
+        Select {
+            x: 838px;
+            y: 16px;
+            width: 150px;
+            model: ["Tine"];
+            current-index: 0;
+        }
+        Info {
+            x: 1000px;
+            y: 25px;
+            text: "Tine: the Rhodes-style tine piano. Reed: the Wurlitzer-style reed piano (to come).";
+        }
+    }
+    Rectangle {
+        y: 64px;
+        height: 1px;
+        background: EpianoColours.section-border;
+    }
+
+    // Hammer.
+    Section {
+        x: 16px;
+        y: 80px;
+        width: 240px;
+        height: 444px;
+        title: "HAMMER";
+        info: "A felt hammer strikes the tine. Play harder and it hits shorter and sharper, waking the high partials: the bell. Hammer sets how hard the felt is.";
+        Display {
+            x: 14px;
+            y: 34px;
+            width: 212px;
+            height: 150px;
+            Curve { commands: root.drawing.partial-lines; stroke: EpianoColours.grid; stroke-width: 1px; }
+            Curve { commands: root.drawing.strike-soft; stroke: EpianoColours.soft; }
+            Curve { commands: root.drawing.strike-hard; stroke: Theme.accent; stroke-width: 2px; }
+            Curve { commands: root.live.strike; stroke: white; stroke-width: 1.5px; opacity: root.live.fade; }
+            Curve { commands: root.drawing.partial-dots; stroke: transparent; fill: EpianoColours.bell; }
+            Note { x: 8px; y: 132px; text: "100 Hz"; }
+            Note { x: 92px; y: 132px; text: "soft"; color: EpianoColours.soft; }
+            Note { x: 120px; y: 132px; text: "hard"; color: Theme.accent; }
+            Note { x: 174px; y: 132px; text: "8 kHz"; }
+        }
+        Display {
+            x: 14px;
+            y: 192px;
+            width: 212px;
+            height: 54px;
+            Curve { commands: root.drawing.contact-soft; stroke: EpianoColours.soft; }
+            Curve { commands: root.drawing.contact-hard; stroke: Theme.accent; stroke-width: 2px; }
+            Text {
+                x: 112px;
+                y: 8px;
+                text: "Contact time";
+                font-size: Theme.tiny-font-size + 1px;
+                font-weight: 600;
+                color: Theme.text-muted;
+            }
+            Note { x: 112px; y: 24px; text: root.drawing.contact-text; }
+        }
+        ParamKnob { x: 20px; y: 264px; name: "Touch"; param: root.params[Controls.dynamics]; default-value: root.defaults[Controls.dynamics]; set(v) => { root.set(Controls.dynamics, v); } }
+        ParamKnob { x: 92px; y: 264px; name: "Bell"; param: root.params[Controls.bell]; default-value: root.defaults[Controls.bell]; set(v) => { root.set(Controls.bell, v); } }
+        ParamKnob { x: 164px; y: 264px; name: "Hammer"; param: root.params[Controls.hardness]; default-value: root.defaults[Controls.hardness]; set(v) => { root.set(Controls.hardness, v); } }
+    }
+
+    // Tine.
+    Section {
+        x: 272px;
+        y: 80px;
+        width: 240px;
+        height: 444px;
+        title: "TINE";
+        info: "The tine rings like a tuning fork: a bright bell that fades fast, then a long, pure tone. Low keys ring longer. Release is the damper on key-up; Age makes every key a little different.";
+        Display {
+            x: 14px;
+            y: 34px;
+            width: 212px;
+            height: 150px;
+            Curve { commands: root.drawing.env-area; stroke: transparent; fill: Theme.accent.with-alpha(0.18); }
+            Rectangle { x: root.drawing.key-up-x * 1px; y: 0; width: 1px; height: 100%; background: EpianoColours.grid; }
+            Note { x: root.drawing.key-up-x * 1px + 4px; y: 4px; text: "key up"; }
+            Curve { commands: root.drawing.env-bell; stroke: EpianoColours.bell; }
+            Curve { commands: root.drawing.env-tine; stroke: Theme.accent; stroke-width: 2px; }
+            Curve { commands: root.live.envelope; stroke: white; stroke-width: 1.5px; opacity: root.live.fade; }
+            if root.live.playhead : Dot { cx: root.live.playhead-x; cy: root.live.playhead-y; size: 6px; background: white; }
+            Note { x: 6px; y: 134px; text: "0 s"; }
+            Note { x: 188px; y: 134px; text: "4 s"; }
+            Note { x: 30px; y: 96px; text: "bell"; color: EpianoColours.bell; }
+            decay-handle := Handle { cx: root.drawing.decay-x; cy: root.drawing.decay-y; active: envelope-area.dragging == 1; }
+            release-handle := Handle { cx: root.drawing.release-x; cy: root.drawing.release-y; active: envelope-area.dragging == 2; }
+            // Drag Decay up and down (its level at key-up), Release sideways
+            // (how long the drop takes).
+            envelope-area := TouchArea {
+                property <int> dragging;
+                property <float> start;
+                property <length> press-x;
+                property <length> press-y;
+                function near(cx: float, cy: float) -> bool {
+                    return abs(self.mouse-x - cx * 1px) < 10px && abs(self.mouse-y - cy * 1px) < 10px;
+                }
+                mouse-cursor: self.near(root.drawing.decay-x, root.drawing.decay-y) || self.dragging == 1 ? MouseCursor.ns-resize
+                    : self.near(root.drawing.release-x, root.drawing.release-y) || self.dragging == 2 ? MouseCursor.ew-resize : MouseCursor.default;
+                pointer-event(event) => {
+                    if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                        self.press-x = self.mouse-x;
+                        self.press-y = self.mouse-y;
+                        if (self.near(root.drawing.decay-x, root.drawing.decay-y)) {
+                            self.dragging = 1;
+                            self.start = root.value(Controls.decay);
+                        } else if (self.near(root.drawing.release-x, root.drawing.release-y)) {
+                            self.dragging = 2;
+                            self.start = root.value(Controls.release);
+                        } else {
+                            self.dragging = 0;
+                        }
+                    } else if (event.kind == PointerEventKind.up) {
+                        self.dragging = 0;
+                    }
+                }
+                moved => {
+                    if (self.dragging == 1) {
+                        root.set(Controls.decay, self.start * Math.pow(2, (self.press-y - self.mouse-y) / 40px));
+                    } else if (self.dragging == 2) {
+                        root.set(Controls.release, self.start * Math.pow(2, (self.mouse-x - self.press-x) / 30px));
+                    }
+                }
+            }
+        }
+        Display {
+            x: 14px;
+            y: 192px;
+            width: 212px;
+            height: 48px;
+            Curve { commands: root.drawing.key-bars; stroke: transparent; fill: Theme.accent.with-alpha(0.45); }
+            Curve { commands: root.drawing.key-dots; stroke: transparent; fill: Theme.text-muted; }
+        }
+        ParamKnob { x: 20px; y: 264px; name: "Decay"; param: root.params[Controls.decay]; default-value: root.defaults[Controls.decay]; set(v) => { root.set(Controls.decay, v); } }
+        ParamKnob { x: 92px; y: 264px; name: "Release"; param: root.params[Controls.release]; default-value: root.defaults[Controls.release]; set(v) => { root.set(Controls.release, v); } }
+        ParamKnob { x: 164px; y: 264px; name: "Tune"; param: root.params[Controls.tune]; default-value: root.defaults[Controls.tune]; set(v) => { root.set(Controls.tune, v); } }
+        ParamKnob { x: 92px; y: 348px; name: "Age"; param: root.params[Controls.age]; default-value: root.defaults[Controls.age]; set(v) => { root.set(Controls.age, v); } }
+    }
+
+    // Pickup.
+    Section {
+        x: 528px;
+        y: 80px;
+        width: 240px;
+        height: 444px;
+        title: "PICKUP";
+        info: "A magnetic pickup hears the tine swing past it. Off-centre gives the round fundamental, centred the hollow octave (Voicing); swinging hard past it gives the growl (Bark).";
+        Display {
+            x: 14px;
+            y: 34px;
+            width: 212px;
+            height: 150px;
+            Rectangle {
+                x: root.drawing.band-x0 * 1px;
+                width: (root.drawing.band-x1 - root.drawing.band-x0) * 1px;
+                y: 12px;
+                height: 120px;
+                background: Theme.accent.with-alpha(0.15);
+            }
+            if root.live.swing : Rectangle {
+                x: root.live.swing-x0 * 1px;
+                width: max(root.live.swing-x1 - root.live.swing-x0, 1) * 1px;
+                y: 12px;
+                height: 120px;
+                background: Theme.accent.with-alpha(0.35);
+            }
+            Rectangle { x: root.drawing.axis-x * 1px; y: 0; width: 1px; height: 100%; background: EpianoColours.grid; }
+            Note { x: root.drawing.axis-x * 1px - 26px; y: 2px; text: "pickup axis"; }
+            Curve { commands: root.drawing.flux; stroke: Theme.text-muted; stroke-width: 2px; }
+            Dot { cx: root.drawing.rest-x; cy: root.drawing.rest-y; size: 10px; background: white; border-width: 2px; border-color: Theme.accent; }
+            Note { x: 6px; y: 134px; text: "tine offset →"; }
+        }
+        Display {
+            x: 14px;
+            y: 192px;
+            width: 212px;
+            height: 52px;
+            Curve { commands: root.drawing.output; stroke: Theme.accent; stroke-width: 2px; }
+            Note { x: 168px; y: 2px; text: "output"; }
+        }
+        ParamKnob { x: 42px; y: 264px; name: "Bark"; param: root.params[Controls.bark]; default-value: root.defaults[Controls.bark]; set(v) => { root.set(Controls.bark, v); } }
+        ParamKnob { x: 142px; y: 264px; name: "Voicing"; param: root.params[Controls.voicing]; default-value: root.defaults[Controls.voicing]; set(v) => { root.set(Controls.voicing, v); } }
+    }
+
+    // Amp.
+    Section {
+        x: 784px;
+        y: 80px;
+        width: 240px;
+        height: 444px;
+        title: "AMP";
+        info: "The preamp and speakers: Drive pushes the preamp into warm saturation, Bass and Treble shape the tone, Width spreads low keys left and high keys right.";
+        Display {
+            x: 14px;
+            y: 34px;
+            width: 104px;
+            height: 104px;
+            Rectangle { x: 52px; y: 0; width: 1px; height: 100%; background: EpianoColours.grid; }
+            Rectangle { x: 0; y: 52px; width: 100%; height: 1px; background: EpianoColours.grid; }
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 104;
+                viewbox-height: 104;
+                commands: "M 4 100 L 100 4";
+                stroke: EpianoColours.grid;
+                stroke-width: 1px;
+            }
+            Curve { commands: root.drawing.drive; stroke: Theme.accent; stroke-width: 2px; }
+            if root.live.level : Dot { cx: root.live.level-x; cy: root.live.level-y; size: 7px; background: white; }
+            Note { x: 6px; y: 4px; text: "in → out"; }
+        }
+        Display {
+            x: 122px;
+            y: 34px;
+            width: 104px;
+            height: 104px;
+            Rectangle { x: 0; y: 52px; width: 100%; height: 1px; background: EpianoColours.grid; }
+            Curve { commands: root.drawing.tone; stroke: Theme.accent; stroke-width: 2px; }
+            Handle { cx: root.drawing.bass-x; cy: root.drawing.bass-y; active: tone-area.dragging == 1; }
+            Handle { cx: root.drawing.treble-x; cy: root.drawing.treble-y; active: tone-area.dragging == 2; }
+            Note { x: 6px; y: 86px; text: "Bass"; }
+            Note { x: 64px; y: 86px; text: "Treble"; }
+            // Drag either handle up and down.
+            tone-area := TouchArea {
+                property <int> dragging;
+                property <float> start;
+                property <length> press-y;
+                function near(cx: float, cy: float) -> bool {
+                    return abs(self.mouse-x - cx * 1px) < 10px && abs(self.mouse-y - cy * 1px) < 10px;
+                }
+                mouse-cursor: self.dragging != 0 || self.near(root.drawing.bass-x, root.drawing.bass-y) || self.near(root.drawing.treble-x, root.drawing.treble-y)
+                    ? MouseCursor.ns-resize : MouseCursor.default;
+                pointer-event(event) => {
+                    if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                        self.press-y = self.mouse-y;
+                        if (self.near(root.drawing.bass-x, root.drawing.bass-y)) {
+                            self.dragging = 1;
+                            self.start = root.value(Controls.bass);
+                        } else if (self.near(root.drawing.treble-x, root.drawing.treble-y)) {
+                            self.dragging = 2;
+                            self.start = root.value(Controls.treble);
+                        } else {
+                            self.dragging = 0;
+                        }
+                    } else if (event.kind == PointerEventKind.up) {
+                        self.dragging = 0;
+                    }
+                }
+                moved => {
+                    // As the display draws them: 3 px per dB.
+                    let db = Math.round(self.start + (self.press-y - self.mouse-y) / 3px);
+                    if (self.dragging == 1) {
+                        root.set(Controls.bass, db);
+                    } else if (self.dragging == 2) {
+                        root.set(Controls.treble, db);
+                    }
+                }
+            }
+        }
+        Display {
+            x: 14px;
+            y: 146px;
+            width: 212px;
+            height: 70px;
+            Curve { commands: root.drawing.fan; stroke: Theme.accent; stroke-width: 1px; }
+            Note { x: 6px; y: 2px; text: "L"; }
+            Note { x: 200px; y: 2px; text: "R"; }
+        }
+        ParamKnob { x: 20px; y: 264px; name: "Drive"; param: root.params[Controls.drive]; default-value: root.defaults[Controls.drive]; set(v) => { root.set(Controls.drive, v); } }
+        ParamKnob { x: 92px; y: 264px; name: "Treble"; param: root.params[Controls.treble]; default-value: root.defaults[Controls.treble]; set(v) => { root.set(Controls.treble, v); } }
+        ParamKnob { x: 164px; y: 264px; name: "Bass"; param: root.params[Controls.bass]; default-value: root.defaults[Controls.bass]; set(v) => { root.set(Controls.bass, v); } }
+        ParamKnob { x: 92px; y: 348px; name: "Width"; param: root.params[Controls.width]; default-value: root.defaults[Controls.width]; set(v) => { root.set(Controls.width, v); } }
+    }
+
+    // Tremolo.
+    Section {
+        x: 16px;
+        y: 536px;
+        width: 1008px;
+        height: 140px;
+        title: "TREMOLO";
+        info: "The Suitcase's vibrato: Pan swings the sound between the left and right speakers, Trem pulses both at once.";
+        Display {
+            x: 14px;
+            y: 34px;
+            width: 380px;
+            height: 92px;
+            Curve { commands: root.drawing.lfo-left; stroke: Theme.accent; stroke-width: 2px; }
+            Curve { commands: root.drawing.lfo-right; stroke: EpianoColours.bell; stroke-width: 2px; }
+            Rectangle { x: root.live.trem-x * 1px; y: 0; width: 1px; height: 100%; background: Theme.text-faint; }
+            Dot { cx: 14; cy: 80; size: 4px + 6px * root.live.trem-left; background: Theme.accent; }
+            Dot { cx: 30; cy: 80; size: 4px + 6px * root.live.trem-right; background: EpianoColours.bell; }
+        }
+        Lever {
+            x: 420px;
+            y: 40px;
+            choices: ["Pan", "Trem"];
+            label: "Mode";
+            index: Math.round(root.value(Controls.trem-mode));
+            picked(index) => { root.set(Controls.trem-mode, index); }
+        }
+        ParamKnob { x: 502px; y: 40px; name: "Depth"; param: root.params[Controls.trem-depth]; default-value: root.defaults[Controls.trem-depth]; set(v) => { root.set(Controls.trem-depth, v); } }
+        ParamKnob { x: 582px; y: 40px; name: "Rate"; param: root.params[Controls.trem-rate]; default-value: root.defaults[Controls.trem-rate]; set(v) => { root.set(Controls.trem-rate, v); } }
+    }
+}

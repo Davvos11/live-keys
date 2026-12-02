@@ -97,6 +97,8 @@ const DEFINITIONS: &[Definition] = &[Definition {
 
 /// A sample download's progress: files done, bytes, and a cancel flag.
 pub use live_keys_piano::samples::Progress as DownloadProgress;
+/// What a running instrument shows a GUI (see [`BuiltinPlugin::monitor`]).
+pub use live_keys_instrument::Monitor;
 
 /// Samples a built-in instrument needs and doesn't have yet.
 #[derive(Clone)]
@@ -339,6 +341,14 @@ pub struct BuiltinPlugin {
     right: Vec<f32>,
     /// Frames the last `process` rendered.
     frames: usize,
+}
+
+impl BuiltinPlugin {
+    /// What its core shows a GUI while it plays, if anything: take it before
+    /// handing the plugin to the audio thread.
+    pub fn monitor(&self) -> Option<Arc<Monitor>> {
+        self.engine.monitor()
+    }
 }
 
 impl HostedPlugin for BuiltinPlugin {

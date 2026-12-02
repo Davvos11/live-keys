@@ -13,6 +13,8 @@
 //! and missing ones take their default, so controls can be added.
 
 use anyhow::{Context, Result};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Control {
@@ -75,6 +77,40 @@ pub trait Engine: Send {
     fn render(&mut self, left: &mut [f32], right: &mut [f32]);
     /// Sets control `index` (of the core's controls) to `value`, in its own range.
     fn set_control(&mut self, index: usize, value: f32);
+    /// What it shows a GUI while it plays, if anything (asked once, before it
+    /// starts running).
+    fn monitor(&self) -> Option<Arc<Monitor>> {
+        None
+    }
+}
+
+/// How many values a [`Monitor`] holds.
+pub const MONITOR_VALUES: usize = 8;
+
+/// Values a running core shows a GUI (the last note, levels, an LFO's phase):
+/// written by the core as it renders, read from any thread, lock-free. What
+/// each index means is the core's own business.
+pub struct Monitor {
+    values: [AtomicU32; MONITOR_VALUES],
+}
+
+impl Default for Monitor {
+    fn default() -> Self {
+        Self { values: std::array::from_fn(|_| AtomicU32::new(0)) }
+    }
+}
+
+impl Monitor {
+    /// Real-time safe.
+    pub fn set(&self, index: usize, value: f32) {
+        if let Some(slot) = self.values.get(index) {
+            slot.store(value.to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    pub fn get(&self, index: usize) -> f32 {
+        self.values.get(index).map_or(0.0, |slot| f32::from_bits(slot.load(Ordering::Relaxed)))
+    }
 }
 
 /// The controls' values (by index) as state text.

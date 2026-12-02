@@ -1,6 +1,7 @@
 slint::include_modules!();
 
 mod config;
+mod epiano;
 mod inline_displays;
 mod learn;
 mod mappings;
@@ -326,8 +327,39 @@ fn param_row(engine: &Engine, key: PluginKey, param: &ParamInfo, value: f32, hea
 
 /// A plugin's open parameter window and the model its list shows.
 struct ParamWindow {
-    window: ParamsWindow,
+    window: ParamWindowKind,
     rows: Rc<VecModel<ParamRow>>,
+}
+
+/// The generic list, or one of our instruments' own window.
+enum ParamWindowKind {
+    List(ParamsWindow),
+    Epiano {
+        view: Box<epiano::EpianoView>,
+        /// Its presets, in the dropdown's order.
+        presets: Vec<PresetInfo>,
+    },
+}
+
+impl ParamWindowKind {
+    fn window(&self) -> &slint::Window {
+        match self {
+            Self::List(window) => window.window(),
+            Self::Epiano { view, .. } => view.window.window(),
+        }
+    }
+
+    fn plugin_name(&self) -> slint::SharedString {
+        match self {
+            Self::List(window) => window.get_plugin_name(),
+            Self::Epiano { view, .. } => view.window.get_plugin_name(),
+        }
+    }
+}
+
+/// The plugin id of the electric piano, which has a window of its own.
+fn is_epiano(plugin_id: &str) -> bool {
+    plugin_id.strip_prefix(live_keys_builtin::ID_PREFIX) == Some(live_keys_epiano::ID)
 }
 
 /// The preset a plugin last loaded or saved, and whether a parameter changed
@@ -913,21 +945,46 @@ impl Rack {
         let Some(meta) = engine.plugin(key) else {
             return Ok(());
         };
-        let rows = Rc::new(VecModel::from(param_rows(engine, key)));
+        let app_weak = app.as_weak();
+        if is_epiano(&meta.id) {
+            // Its own window: knobs in the core's control order, so its rows
+            // aren't grouped.
+            let rows: Vec<ParamRow> =
+                meta.params.iter().map(|param| param_row(engine, key, param, engine.param_value(key, param.id).unwrap_or(param.default_value), "")).collect();
+            let rows = Rc::new(VecModel::from(rows));
+            let window = EpianoWindow::new()?;
+            window.set_plugin_name(meta.name.as_str().into());
+            window.set_params(ModelRc::from(rows.clone()));
+            let presets = engine.presets(key);
+            let names: Vec<slint::SharedString> = presets.iter().map(|preset| preset.name.as_str().into()).collect();
+            window.set_presets(ModelRc::new(VecModel::from(names)));
+            window.on_set_param({
+                let app_weak = app_weak.clone();
+                move |param_id, value| with_logic(&app_weak, |logic| logic.invoke_set_param(key as i32, param_id, value))
+            });
+            window.on_load_preset(move |index| with_logic(&app_weak, |logic| logic.invoke_load_plugin_preset(key as i32, index)));
+            let mut view = epiano::EpianoView::new(window, engine.monitor(key));
+            view.tick(&*rows);
+            view.window.show()?;
+            let window = ParamWindowKind::Epiano { view: Box::new(view), presets };
+            self.param_windows.borrow_mut().insert(key, ParamWindow { window, rows });
+            self.tick_instrument_windows();
+            return Ok(());
+        }
 
+        let rows = Rc::new(VecModel::from(param_rows(engine, key)));
         let window = ParamsWindow::new()?;
         window.set_plugin_name(meta.name.as_str().into());
         window.set_params(ModelRc::from(rows.clone()));
         // Every action goes through the main window's `AppLogic`, like the rest
         // of the UI; this window can't reach it itself.
-        let app_weak = app.as_weak();
         window.on_set_param(move |param_id, value| {
             with_logic(&app_weak, |logic| logic.invoke_set_param(key as i32, param_id, value));
         });
         // Closing it by its title bar only hides it; `poll_uis` notices and
         // drops it.
         window.show()?;
-        self.param_windows.borrow_mut().insert(key, ParamWindow { window, rows });
+        self.param_windows.borrow_mut().insert(key, ParamWindow { window: ParamWindowKind::List(window), rows });
         Ok(())
     }
 
@@ -1050,7 +1107,18 @@ impl Rack {
     /// editor follows its controller by itself).
     fn refresh_param_rows(&self, engine: &Engine, key: PluginKey) {
         if let Some(open) = self.param_windows.borrow().get(&key) {
-            open.rows.set_vec(param_rows(engine, key));
+            match &open.window {
+                ParamWindowKind::List(_) => open.rows.set_vec(param_rows(engine, key)),
+                // Its rows stay in the core's order.
+                ParamWindowKind::Epiano { .. } => {
+                    if let Some(meta) = engine.plugin(key) {
+                        for (row, param) in meta.params.iter().enumerate() {
+                            let value = engine.param_value(key, param.id).unwrap_or(param.default_value);
+                            open.rows.set_row_data(row, param_row(engine, key, param, value, ""));
+                        }
+                    }
+                }
+            }
         }
         self.refresh_panel_of(engine, key);
         if let (Some(OpenEditor::Lv2(handle)), Some(meta)) = (self.open_uis.borrow().get(&key), engine.plugin(key)) {
@@ -1071,7 +1139,7 @@ impl Rack {
     fn close_params(&self, key: PluginKey) {
         let closed = self.param_windows.borrow_mut().remove(&key);
         if let Some(closed) = closed
-            && let Err(err) = closed.window.hide()
+            && let Err(err) = closed.window.window().hide()
         {
             log::warn!("failed to hide a parameter window: {err}");
         }
@@ -1300,6 +1368,25 @@ impl Rack {
                     row.display = inline.display(key);
                     model.set_row_data(index, row);
                 }
+            }
+        }
+    }
+
+    /// Redraws our instruments' own windows: what changed, and what they show
+    /// live; their preset dropdown follows the current preset.
+    fn tick_instrument_windows(&self) {
+        let current_presets = self.current_presets.borrow();
+        for (key, open) in self.param_windows.borrow_mut().iter_mut() {
+            let ParamWindowKind::Epiano { view, presets } = &mut open.window else {
+                continue;
+            };
+            view.tick(&*open.rows);
+            let index = current_presets
+                .get(key)
+                .and_then(|current| presets.iter().position(|preset| preset.id == current.preset.id))
+                .map_or(-1, |index| index as i32);
+            if view.window.get_preset_index() != index {
+                view.window.set_preset_index(index);
             }
         }
     }
@@ -2576,6 +2663,18 @@ fn main() -> anyhow::Result<()> {
     }
 
     {
+        let engine = engine.clone();
+        let rack = rack.clone();
+        logic.on_load_plugin_preset(move |key, index| {
+            let key = key as PluginKey;
+            let preset = engine.borrow().presets(key).into_iter().nth(index as usize);
+            if let Some(preset) = preset {
+                load_plugin_preset(&engine, &rack, key, preset);
+            }
+        });
+    }
+
+    {
         let app_weak = app.as_weak();
         let engine = engine.clone();
         let rack = rack.clone();
@@ -3038,6 +3137,7 @@ fn main() -> anyhow::Result<()> {
                 }
             }
             rack.poll_uis(&engine.borrow());
+            rack.tick_instrument_windows();
             if let Some(app) = app_weak.upgrade() {
                 rack.render_inline_displays(&engine.borrow(), app.window().scale_factor());
                 let beat = engine.borrow().metronome_beat().map_or(-1, |beat| beat as i32);
@@ -3430,7 +3530,7 @@ fn load_scene(
 /// `ParamsWindow`.
 fn write_mock_data(app: &AppWindow, settings: &SettingsWindow, engine: &Engine, rack: &Rack, path: &std::path::Path) {
     let params_window = match rack.param_windows.borrow().values().next() {
-        Some(open) => (open.window.get_plugin_name(), ModelRc::from(open.rows.clone())),
+        Some(open) => (open.window.plugin_name(), ModelRc::from(open.rows.clone())),
         None => {
             let meta = (0..SLOT_COUNT).find_map(|slot| engine.slot(slot)?.plugins().next());
             let name = meta.map(|meta| meta.name.as_str()).unwrap_or_default().into();
@@ -3664,9 +3764,16 @@ fn step_instrument_preset(engine: &RefCell<Engine>, rack: &Rack, slot: usize, st
         None if step < 0 => count - 1,
         None => 0,
     } as usize;
-    let preset = presets[next].clone();
+    load_plugin_preset(engine, rack, key, presets[next].clone());
+}
+
+/// Loads `preset` into plugin `key`, showing it (or why it failed) on its slot.
+fn load_plugin_preset(engine: &RefCell<Engine>, rack: &Rack, key: PluginKey, preset: PresetInfo) {
     let result = engine.borrow_mut().load_preset(key, &preset.id);
     let engine = engine.borrow();
+    let Some(slot) = slot_of(&engine, key) else {
+        return;
+    };
     let error = match result {
         Ok(()) => {
             rack.set_current_preset(key, Some(preset));

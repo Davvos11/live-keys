@@ -198,9 +198,10 @@ and `Engine::plugin(key)` one `LoadedPluginMeta` (key, id, name, format, `params
 `ParamInfo`s for a parameter-editor UI — and `editor: PluginEditor`, all captured at load time
 since the running plugin itself lives in the audio callback). `PluginEditor` is what opening
 the plugin's own GUI or handling its presets needs, per format: `Lv2 { plugin, features,
-raw_handle, instance }`, `Vst3(Vst3Controller)`, `Clap(ClapController)` or `Builtin` (no
-GUI of its own — `gui_supported` is false, so the parameter window and the slot's panel are
-its UI; presets and state files through `BuiltinHost`: loading queues every parameter's
+raw_handle, instance }`, `Vst3(Vst3Controller)`, `Clap(ClapController)` or `Builtin { monitor }` (no
+GUI of its own — `gui_supported` is false, so the parameter window, or the GUI's own window for
+it, and the slot's panel are its UI; `monitor` is what its core shows a GUI as it plays,
+`Engine::monitor`; presets and state files through `BuiltinHost`: loading queues every parameter's
 value as a param change, saving writes `Engine::param_value`s — no lending, the recorded
 values are its whole state). The meta also
 records the last value sent per parameter (`Engine::param_value`, falling back to the

@@ -251,6 +251,8 @@ export component ListItem inherits Rectangle {
 // (one per option), each option's two colours are drawn before its name.
 export component Select inherits Rectangle {
     in property <[string]> model;
+    // Shown while nothing is selected.
+    in property <string> placeholder;
     in property <[ColourPair]> swatches;
     in-out property <int> current-index;
     callback selected(/* index */ int);
@@ -261,6 +263,7 @@ export component Select inherits Rectangle {
         width: 100%;
         height: 100%;
         text: root.model[root.current-index];
+        placeholder: root.placeholder;
         swatches: root.current-index >= 0 && root.current-index < root.swatches.length
             ? [root.swatches[root.current-index].unlit, root.swatches[root.current-index].lit] : [];
         open: popup.is-open;

@@ -462,7 +462,23 @@ window that has closed (a window closed by its title bar is only hidden, so it's
 that differ (`sync_model`), so refreshing a slot doesn't rebuild its rows (and lose a
 half-typed preset name). The parameter editor is a separate
 top-level window per plugin (`ParamsWindow` in `ui/params_window.slint`, exported from
-`app.slint` so Rust can create it; `Rack::open_params`). Every Slint window has its own
+`app.slint` so Rust can create it; `Rack::open_params`) — except for `builtin:epiano`, which
+gets **its own window** instead (`EpianoWindow` in `ui/epiano_window.slint`, `src/epiano.rs`;
+`ParamWindow.window` is a `ParamWindowKind`): the Penpot board "Electric piano 1: its own
+window" — a header (preset `Select`, the Model dropdown — "Tine" only so far), the Hammer,
+Tine, Pickup and Amp sections (each a display over its knobs, `ParamKnob`s on the same
+`ParamRow` model in the core's control order, so `show_param_value`/`refresh_param_rows`
+keep it current) and the tremolo; each section's explanation is the tooltip of an (i) by its
+title. Rust draws the displays (`EpianoDrawing`: SVG path commands in each display's pixels,
+from `live_keys_epiano::display`, redrawn by `EpianoView::tick` when a value changes) and
+their live parts (`EpianoLive`, every poll, from the instrument's `Monitor` —
+`Engine::monitor`: the last strike's excitation and envelope with a playhead, the tine's swing
+on the pickup curve, the preamp's level, the tremolo's phase and gains), through
+`Rack::tick_instrument_windows` on the poll timer, which also points its preset dropdown at
+the current preset; picking one is `AppLogic.load-plugin-preset(key, index)`
+(`load_plugin_preset`). The envelope's Decay (up/down) and Release (sideways) handles and
+the tone's Bass/Treble handles (up/down, 3 px per dB) are dragged by a `TouchArea` over
+their display, relative to where the drag began. Every Slint window has its own
 instance of each global, so it can't call `AppLogic` itself: its `set-param` is forwarded by
 Rust (`with_logic`) to the main window's `AppLogic`. Loading a preset rebuilds every row of
 an open window from `Engine::param_value`. It lists one `ParamControl`

@@ -1,0 +1,322 @@
+//! The electric piano's own window (`ui/epiano_window.slint`): draws its
+//! displays from the controls' values with the model's own formulas
+//! (`live_keys_epiano::display`), and their live parts from what the running
+//! instrument shows on its monitor (`live_keys_epiano::live`).
+//!
+//! Every curve is SVG path commands in its display's own pixels; the sizes
+//! below are the displays' in the `.slint` file.
+
+use crate::{EpianoDrawing, EpianoWindow, ParamRow};
+use live_keys_builtin::Monitor;
+use live_keys_epiano::display::{self, SHOWN_KEY, Values};
+use live_keys_epiano::{RELEASE, TREM_DEPTH, TREM_MODE, TREM_RATE, live};
+use slint::{Model, SharedString};
+use std::fmt::Write;
+use std::sync::Arc;
+use std::time::Instant;
+
+/// The soft and hard strikes the hammer's display compares.
+const SOFT: f32 = 0.25;
+const HARD: f32 = 1.0;
+/// The velocity of the envelope's shown note.
+const SHOWN_VELOCITY: f32 = 0.8;
+/// The envelope's time axis and its note's key-up, seconds.
+const ENVELOPE_SECONDS: f32 = 4.0;
+const KEY_UP: f32 = 2.4;
+/// How long a released note's live drawing takes to fade, seconds.
+const FADE: f32 = 0.6;
+
+/// An open window and what it last drew.
+pub struct EpianoView {
+    pub window: EpianoWindow,
+    monitor: Option<Arc<Monitor>>,
+    /// The values drawn (empty: nothing yet).
+    drawn: Vec<f32>,
+    values: Values,
+    strikes: f32,
+    note: Option<Note>,
+}
+
+/// The note the live drawing follows.
+struct Note {
+    key: u8,
+    velocity: f32,
+    struck: Instant,
+    /// Seconds after the strike its damper fell, once it has.
+    released: Option<f32>,
+}
+
+impl EpianoView {
+    pub fn new(window: EpianoWindow, monitor: Option<Arc<Monitor>>) -> Self {
+        let defaults: Vec<f32> = live_keys_epiano::CONTROLS.iter().map(|c| c.default).collect();
+        window.set_defaults(slint::ModelRc::new(slint::VecModel::from(defaults)));
+        let strikes = monitor.as_ref().map_or(0.0, |m| m.get(live::STRIKES));
+        Self { window, monitor, drawn: Vec::new(), values: display::values(&[]), strikes, note: None }
+    }
+
+    /// Redraws the displays if a value changed, and the live parts.
+    pub fn tick(&mut self, rows: &impl Model<Data = ParamRow>) {
+        let values: Vec<f32> = rows.iter().map(|row| row.value).collect();
+        let changed = values != self.drawn;
+        if changed {
+            self.values = display::values(&values);
+            self.window.set_drawing(drawing(&self.values));
+            self.drawn = values;
+        }
+        self.tick_live(changed);
+    }
+
+    fn tick_live(&mut self, redraw: bool) {
+        let Some(monitor) = self.monitor.clone() else {
+            return;
+        };
+        let get = |index| monitor.get(index);
+        let mut live = self.window.get_live();
+        let mut note_changed = redraw;
+        if get(live::STRIKES) != self.strikes {
+            self.strikes = get(live::STRIKES);
+            self.note = Some(Note { key: get(live::KEY) as u8, velocity: get(live::VELOCITY), struck: Instant::now(), released: None });
+            note_changed = true;
+        }
+        let v = &self.values;
+        let mut fade = 0.0;
+        live.playhead = false;
+        if let Some(note) = &mut self.note {
+            let t = note.struck.elapsed().as_secs_f32();
+            if note.released.is_none() && get(live::HELD) == 0.0 {
+                note.released = Some(t);
+                note_changed = true;
+            }
+            if note_changed {
+                live.strike = curve(STRIKE.points(80).map(|(f, x)| (x, STRIKE.y(display::excitation(v, note.key, note.velocity, f)))));
+                let key_up = note.released.unwrap_or(f32::INFINITY);
+                live.envelope = curve(ENVELOPE.points(120).map(|(t, x)| {
+                    let (tine, _) = display::envelope(v, note.key, note.velocity, key_up, t);
+                    (x, ENVELOPE.y(db(tine)))
+                }));
+            }
+            // Gone once its drop has run (or off the axis), then faded.
+            let end = match note.released {
+                Some(at) => at + v[RELEASE].min(0.5),
+                None => ENVELOPE_SECONDS,
+            };
+            fade = (1.0 - (t - end) / FADE).clamp(0.0, 1.0);
+            if fade > 0.0 && t < ENVELOPE_SECONDS {
+                let (tine, _) = display::envelope(v, note.key, note.velocity, note.released.unwrap_or(f32::INFINITY), t);
+                live.playhead = true;
+                live.playhead_x = ENVELOPE.x(t);
+                live.playhead_y = ENVELOPE.y(db(tine));
+            }
+        }
+        live.fade = fade;
+
+        let (swing, offset) = (get(live::SWING), get(live::OFFSET));
+        live.swing = swing > 1e-3;
+        live.swing_x0 = FLUX.x(offset - swing);
+        live.swing_x1 = FLUX.x(offset + swing);
+
+        let level = get(live::LEVEL);
+        live.level = level > 1e-3;
+        live.level_x = DRIVE.x(level);
+        live.level_y = DRIVE.y(display::drive_curve(v, level.min(DRIVE.max)));
+
+        let [left, right] = tremolo_gains(v, get(live::TREMOLO));
+        live.trem_x = LFO.x(get(live::TREMOLO) / v[TREM_RATE].max(0.1));
+        live.trem_left = left;
+        live.trem_right = right;
+        self.window.set_live(live);
+    }
+}
+
+/// A display's plot: an axis from `min` to `max` (logarithmic or not) across
+/// `left..right` px, and a vertical one from `low` (at `bottom` px) to `high`
+/// (at `top` px).
+struct Plot {
+    min: f32,
+    max: f32,
+    log: bool,
+    left: f32,
+    right: f32,
+    low: f32,
+    high: f32,
+    bottom: f32,
+    top: f32,
+}
+
+impl Plot {
+    fn x(&self, value: f32) -> f32 {
+        let at = if self.log { (value / self.min).ln() / (self.max / self.min).ln() } else { (value - self.min) / (self.max - self.min) };
+        self.left + at.clamp(-0.05, 1.05) * (self.right - self.left)
+    }
+
+    fn y(&self, value: f32) -> f32 {
+        let at = ((value - self.low) / (self.high - self.low)).clamp(0.0, 1.0);
+        self.bottom + at * (self.top - self.bottom)
+    }
+
+    /// `n + 1` points evenly across the axis: (value, x).
+    fn points(&self, n: usize) -> impl Iterator<Item = (f32, f32)> + '_ {
+        (0..=n).map(move |i| {
+            let at = i as f32 / n as f32;
+            let value = if self.log { self.min * (self.max / self.min).powf(at) } else { self.min + at * (self.max - self.min) };
+            (value, self.left + at * (self.right - self.left))
+        })
+    }
+}
+
+/// Frequency against excitation (Hammer, 212×150).
+const STRIKE: Plot = Plot { min: 100.0, max: 8000.0, log: true, left: 8.0, right: 204.0, low: 0.0, high: 1.0, bottom: 126.0, top: 14.0 };
+/// Seconds against dB (Tine, 212×150).
+const ENVELOPE: Plot = Plot { min: 0.0, max: ENVELOPE_SECONDS, log: false, left: 6.0, right: 206.0, low: -60.0, high: 0.0, bottom: 130.0, top: 14.0 };
+/// The tine's offset (pickup widths) against flux (Pickup, 212×150).
+const FLUX: Plot = Plot { min: -2.5, max: 2.5, log: false, left: 6.0, right: 206.0, low: 0.0, high: 1.0, bottom: 130.0, top: 20.0 };
+/// The preamp's input against its output (Amp, 104×104).
+const DRIVE: Plot = Plot { min: -0.6, max: 0.6, log: false, left: 4.0, right: 100.0, low: -0.6, high: 0.6, bottom: 100.0, top: 4.0 };
+/// Frequency against dB (Amp, 104×104): 3 px per dB, as the handles drag.
+const TONE: Plot = Plot { min: 30.0, max: 16000.0, log: true, left: 4.0, right: 100.0, low: -16.0, high: 16.0, bottom: 100.0, top: 4.0 };
+/// A second of the tremolo's gains (Tremolo, 380×92).
+const LFO: Plot = Plot { min: 0.0, max: 1.0, log: false, left: 6.0, right: 374.0, low: 0.0, high: 1.0, bottom: 82.0, top: 10.0 };
+
+/// Everything drawn from the controls' values.
+fn drawing(v: &Values) -> EpianoDrawing {
+    let key = SHOWN_KEY;
+    // Hammer.
+    let strike = |velocity| curve(STRIKE.points(80).map(|(f, x)| (x, STRIKE.y(display::excitation(v, key, velocity, f)))));
+    let mut partial_lines = String::new();
+    let mut partial_dots = String::new();
+    for f in display::partials(key) {
+        if f > STRIKE.max {
+            continue;
+        }
+        let x = STRIKE.x(f);
+        let _ = write!(partial_lines, "M {x:.1} {:.1} L {x:.1} {:.1} ", STRIKE.top, STRIKE.bottom);
+        circle(&mut partial_dots, x, STRIKE.y(display::excitation(v, key, HARD, f)), 3.0);
+    }
+    let soft_contact = display::contact_time(v, key, SOFT);
+    let hard_contact = display::contact_time(v, key, HARD);
+    // Pulses of equal area: the hard one's peak at the top.
+    let pulse = |contact: f32| {
+        let (left, right, base, top) = (8.0, 104.0, 46.0, 10.0);
+        let span = 2.5e-3;
+        let height = (hard_contact / contact) * (base - top);
+        let points = (0..=60).map(|i| {
+            let t = i as f32 / 60.0 * span;
+            let z = (t - contact / 2.0) / (0.2 * contact);
+            let force = if t <= contact { (-0.5 * z * z).exp() } else { 0.0 };
+            (left + t / span * (right - left), base - force * height)
+        });
+        curve(points)
+    };
+
+    // Tine.
+    let envelope = |part: fn((f32, f32)) -> f32| {
+        ENVELOPE.points(120).map(move |(t, x)| (x, ENVELOPE.y(db(part(display::envelope(v, key, SHOWN_VELOCITY, KEY_UP, t))))))
+    };
+    let env_tine = curve(envelope(|(tine, _)| tine));
+    let env_area = format!("{} L {:.1} {:.1} L {:.1} {:.1} Z", env_tine, ENVELOPE.right, ENVELOPE.bottom, ENVELOPE.left, ENVELOPE.bottom);
+    let env_bell = curve(envelope(|(_, bell)| bell));
+    let (at_key_up, _) = display::envelope(v, key, SHOWN_VELOCITY, KEY_UP, KEY_UP);
+    let release_at = (KEY_UP + v[RELEASE]).min(ENVELOPE_SECONDS);
+    let (at_release, _) = display::envelope(v, key, SHOWN_VELOCITY, KEY_UP, release_at);
+    let mut key_bars = String::new();
+    let mut key_dots = String::new();
+    let keys = 21u8..=108;
+    let step = 208.0 / keys.len() as f32;
+    for (i, k) in keys.enumerate() {
+        let x = 2.0 + i as f32 * step;
+        let decay = display::key_decay(v, k);
+        let height = 4.0 + 32.0 * ((decay / 0.4).ln() / (60.0f32 / 0.4).ln()).clamp(0.0, 1.0);
+        let _ = write!(key_bars, "M {x:.1} 46 L {:.1} 46 L {:.1} {:.1} L {x:.1} {:.1} Z ", x + step * 0.7, x + step * 0.7, 46.0 - height, 46.0 - height);
+        let y = 6.0 - display::key_detune(v, k) * 0.7;
+        let _ = write!(key_dots, "M {x:.1} {y:.1} L {:.1} {y:.1} L {:.1} {:.1} L {x:.1} {:.1} Z ", x + 1.6, x + 1.6, y + 1.6, y + 1.6);
+    }
+
+    // Pickup.
+    let (rest, swing) = display::pickup(v);
+    let flux = curve(FLUX.points(120).map(|(y, x)| (x, FLUX.y(display::flux(y)))));
+    let wave = display::pickup_output(rest, swing, 100);
+    let output = curve((0..=200).map(|i| (6.0 + i as f32, 26.0 - 20.0 * wave[i % 100])));
+
+    // Amp.
+    let drive = curve(DRIVE.points(60).map(|(input, x)| (x, DRIVE.y(display::drive_curve(v, input)))));
+    let tone = curve(TONE.points(60).map(|(f, x)| (x, TONE.y(display::tone(v, f)))));
+    let mut fan = String::new();
+    for k in (21u8..=108).step_by(4) {
+        let bottom = 6.0 + (k - 21) as f32 / 87.0 * 200.0;
+        let top = 106.0 + display::pan(v, k) * 96.0;
+        let _ = write!(fan, "M {bottom:.1} 66 L {top:.1} 14 ");
+    }
+
+    // Tremolo.
+    let lfo = |side: usize| curve(LFO.points(200).map(|(t, x)| (x, LFO.y(tremolo_gains(v, (t * v[TREM_RATE]).fract())[side]))));
+
+    EpianoDrawing {
+        strike_soft: strike(SOFT),
+        strike_hard: strike(HARD),
+        partial_lines: partial_lines.into(),
+        partial_dots: partial_dots.into(),
+        contact_soft: pulse(soft_contact),
+        contact_hard: pulse(hard_contact),
+        contact_text: format!("soft {:.1} ms\nhard {:.1} ms", soft_contact * 1000.0, hard_contact * 1000.0).into(),
+        env_tine,
+        env_area: env_area.into(),
+        env_bell,
+        key_up_x: ENVELOPE.x(KEY_UP),
+        decay_x: ENVELOPE.x(KEY_UP),
+        decay_y: ENVELOPE.y(db(at_key_up)),
+        release_x: ENVELOPE.x(release_at),
+        release_y: ENVELOPE.y(db(at_release)),
+        key_bars: key_bars.into(),
+        key_dots: key_dots.into(),
+        flux,
+        band_x0: FLUX.x(rest - swing),
+        band_x1: FLUX.x(rest + swing),
+        rest_x: FLUX.x(rest),
+        rest_y: FLUX.y(display::flux(rest)),
+        axis_x: FLUX.x(0.0),
+        output,
+        drive,
+        tone,
+        bass_x: TONE.x(50.0),
+        bass_y: TONE.y(display::tone(v, 50.0)),
+        treble_x: TONE.x(8000.0),
+        treble_y: TONE.y(display::tone(v, 8000.0)),
+        fan: fan.into(),
+        lfo_left: lfo(0),
+        lfo_right: lfo(1),
+    }
+}
+
+/// The tremolo's left and right gains at `phase` (0..1), as the model applies them.
+fn tremolo_gains(v: &Values, phase: f32) -> [f32; 2] {
+    let depth = v[TREM_DEPTH] / 100.0;
+    let lfo = (std::f32::consts::TAU * phase).sin();
+    if v[TREM_MODE].round() == 0.0 {
+        [1.0 - depth * (1.0 + lfo) / 2.0, 1.0 - depth * (1.0 - lfo) / 2.0]
+    } else {
+        let gain = 1.0 - depth * (1.0 + lfo) / 2.0;
+        [gain, gain]
+    }
+}
+
+/// An amplitude in dB, floored.
+fn db(amplitude: f32) -> f32 {
+    20.0 * amplitude.max(1e-6).log10()
+}
+
+/// A polyline through `points`.
+fn curve(points: impl Iterator<Item = (f32, f32)>) -> SharedString {
+    let mut out = String::new();
+    for (i, (x, y)) in points.enumerate() {
+        let _ = write!(out, "{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" });
+    }
+    if out.is_empty() {
+        out.push_str("M 0 0");
+    }
+    out.into()
+}
+
+/// Appends a filled circle at (`x`, `y`).
+fn circle(out: &mut String, x: f32, y: f32, r: f32) {
+    let _ = write!(out, "M {:.1} {y:.1} A {r} {r} 0 1 0 {:.1} {y:.1} A {r} {r} 0 1 0 {:.1} {y:.1} Z ", x - r, x + r, x - r);
+}

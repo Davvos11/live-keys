@@ -65,8 +65,10 @@ default, unit, choices, `group` — a parameter list's heading; `Control::new`/`
 `in_group` are `const`), the state format (`write_state`/`read_state`: `symbol = value` lines,
 `#` comments, unknown symbols ignored, missing ones at their defaults; unit-tested), and the
 `Engine` trait a front-end drives a running core through — `midi`, `render(left, right)`,
-`set_control(index, value)`, all real-time safe. What a control drives is the core's own
-business.
+`set_control(index, value)`, all real-time safe — and optionally `monitor()`: a `Monitor`
+(`MONITOR_VALUES` atomic floats the core writes as it renders and a GUI reads from any thread;
+what each index means is the core's own), taken before the core starts running. What a control
+drives is the core's own business.
 
 
 ## crates/instruments/sfz controls
@@ -118,7 +120,14 @@ at **2×** the rate → the preamp (`preamp`: asymmetric `tanh`, level-compensat
 `oversample.rs`'s halfband decimator (63-tap Kaiser FIR, 80 dB from 0.29 × the oversampled
 rate, unit-tested) → 20 Hz high-pass (AC coupling) → Treble (2 kHz) and Bass (150 Hz) shelves →
 the Suitcase's auto-pan or tremolo. Rendered in 64-frame blocks, nothing allocated after `new`.
-Cost: ~0.2% of a core per sounding voice at 48 kHz (all 88 keys: ~16%).
+Cost: ~0.2% of a core per sounding voice at 48 kHz (all 88 keys: ~16%). **For a GUI**: its
+`Monitor` (indices in `live`: the last struck key and velocity and a strike count, that key's
+swing and rest offset against the pickup, whether it's still undamped, the preamp's input
+peak, the tremolo's phase — written once per `render`), and `display`: the model's own
+formulas as a window draws them (the hammer's excitation, a note's envelope, decay and detune
+per key, the flux curve and pickup output, the drive curve, the tone shelves' response — the
+analog prototype, unit-tested —, pan by key). The control indices (`DYNAMICS`…`TREM_MODE`)
+are public.
 
 
 ## crates/instruments/piano (live-keys-piano)

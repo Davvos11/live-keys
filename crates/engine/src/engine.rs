@@ -106,8 +106,9 @@ pub enum PluginEditor {
     /// GUI is created from it.
     Clap(ClapController),
     /// One of our own instruments: no GUI of its own (the slot's panel and the
-    /// parameter window are its UI); presets from `live-keys-builtin`.
-    Builtin,
+    /// parameter window, or the GUI's own window for it, are its UI); presets
+    /// from `live-keys-builtin`. `monitor`: what it shows a GUI as it plays.
+    Builtin { monitor: Option<Arc<live_keys_builtin::Monitor>> },
 }
 
 /// The main-thread view of one loaded plugin, captured at load time since the
@@ -422,6 +423,15 @@ impl Engine {
 
     /// Whether `key` has an inline display (Ardour's LV2 extension) that asked to
     /// be redrawn since it was last rendered. Main thread only.
+    /// What one of our instruments shows a GUI as it plays (see
+    /// `live_keys_instrument::Monitor`), if `key` is one and has anything.
+    pub fn monitor(&self, key: PluginKey) -> Option<Arc<live_keys_builtin::Monitor>> {
+        match &self.plugin(key)?.editor {
+            PluginEditor::Builtin { monitor } => monitor.clone(),
+            _ => None,
+        }
+    }
+
     pub fn inline_display_dirty(&self, key: PluginKey) -> bool {
         self.inline_display(key).is_some_and(InlineDisplay::is_dirty)
     }
@@ -1177,7 +1187,7 @@ impl Engine {
                 let meta = self.plugin_mut(key).context("plugin isn't loaded")?;
                 meta.values.extend(values);
             }
-            PluginEditor::Builtin => {
+            PluginEditor::Builtin { .. } => {
                 let builtin = &self.hosts()?.builtin;
                 let values = match source {
                     StateSource::Preset(id) => builtin.preset_values(&plugin_id, id)?,
@@ -1211,7 +1221,7 @@ impl Engine {
             }),
             PluginEditor::Vst3(controller) => self.hosts()?.vst3.save_preset(controller, &plugin_id, name),
             PluginEditor::Clap(controller) => self.hosts()?.clap.save_preset(controller, &plugin_id, name),
-            PluginEditor::Builtin => {
+            PluginEditor::Builtin { .. } => {
                 let values = self.current_values(key);
                 self.hosts()?.builtin.save_preset(&plugin_id, name, &|id| values.get(&id).copied().unwrap_or_default())
             }
@@ -1243,7 +1253,7 @@ impl Engine {
                 self.hosts()?.clap.save_file(controller, &plugin_id, &path)?;
                 Ok(path)
             }
-            PluginEditor::Builtin => {
+            PluginEditor::Builtin { .. } => {
                 let path = dir.join(format!("{stem}.{}", live_keys_builtin::STATE_FILE_EXTENSION));
                 let values = self.current_values(key);
                 self.hosts()?.builtin.save_file(&plugin_id, &path, &|id| values.get(&id).copied().unwrap_or_default())?;
@@ -1315,7 +1325,7 @@ impl Engine {
                 name: live_keys_core::HostedPlugin::name(&plugin).to_string(),
                 format: PluginFormat::Builtin,
                 params: builtin.params(plugin_id)?,
-                editor: PluginEditor::Builtin,
+                editor: PluginEditor::Builtin { monitor: plugin.monitor() },
                 values: HashMap::new(),
                 setbfree: None,
             };

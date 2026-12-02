@@ -155,7 +155,8 @@ A Cargo workspace isolating format- and UI-specific unsafe/FFI code behind forma
 - **`crates/gui`** — the Slint app: scenes pane, 6 slots (header, instrument panel from panel
   profiles, FX squares with sliders and inline displays, MIDI routing), right sidebar (settings,
   panic, transpose, metronome, master), control surfaces panel and MIDI learn, presets, scenes
-  with drafts, session save/restore. `AppState`/`AppLogic` globals are the Rust↔UI contract.
+  with drafts, session save/restore, the electric piano's own window (`EpianoWindow`).
+  `AppState`/`AppLogic` globals are the Rust↔UI contract.
   → `docs/architecture/gui.md`
 - **`crates/surfaces`** — control surfaces (MIDI controllers as banks of controls) as JSON:
   ports, pages, variants, shift twins, drivers (Nektar LX88+), default mappings, feedback.

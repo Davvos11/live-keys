@@ -193,7 +193,24 @@ exists.
    Touch, Bell, Bark, Drive, Treble, Decay, Release, Trem, Rate and Width, with Hammer, Voicing,
    Bass, Age, Tune and the tremolo's Pan/Trem lever in the pool; plugin-check's `builtin-epiano`.
 4. The Wurlitzer model.
-5. Later: chorus and phaser as built-in effects, the CP, the standalone build (with the piano's).
+5. The electric piano's own window (designed in Penpot, board "Electric piano 1: its own
+   window", 2026-12-02), opened by the header's settings button in place of the parameter
+   window: a header (name, preset dropdown, Model dropdown), four sections in signal order —
+   Hammer (the strike's spectrum at soft and hard touch, the contact pulse), Tine (one note's
+   envelope: two-stage fundamental, the bell's faster decay, the damper at key-up; below it
+   decay and Age's detune per key), Pickup (the flux curve, the tine at rest on it, the swing
+   band), Amp (the preamp curve, the tone shelves, the stereo fan) — each a display over its
+   knobs, and the tremolo along the bottom. Decided: no explanation text on the window (an (i)
+   beside each section's title holds a terse tooltip: what that part of the instrument does,
+   in a keyboard player's terms); the displays react live to what is
+   played; handles that map one-to-one onto a control are draggable (the envelope's Decay and
+   Release, the tone's Bass and Treble), knobs staying the main input; with Model = Reed the
+   same sections, the pickup curve the electrostatic one, the tremolo lever locked to mono.
+   Not an ADSR (a tine has no attack or sustain to set). **Built (2026-12-02)**:
+   `EpianoWindow` (`docs/architecture/gui.md`), the displays drawn from
+   `live_keys_epiano::display`, live from the instrument's `Monitor`. The Model dropdown has
+   only "Tine" until the Wurlitzer exists.
+6. Later: chorus and phaser as built-in effects, the CP, the standalone build (with the piano's).
 
 References to study (check each one's licence before reading code): OpenWurli (a physically
 modelled Wurlitzer 200A, CLAP/VST3), mda EPiano (sampled, already has a profile).
