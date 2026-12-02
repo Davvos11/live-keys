@@ -1,0 +1,105 @@
+Package: live-keys
+Architecture: amd64
+Version: 0.7.0
+Priority: optional
+Section: sound
+Maintainer: David Vos <vosdavid2@gmail.com>
+Installed-Size: 47342
+Depends: ca-certificates, libasound2t64 (>= 1.1.0), libc6 (>= 2.35), libc6 (>= 2.39), libfontconfig1 (>= 2.12.6), liblilv-0-0 (>= 0.22.0~dfsg0), libserd-0-0 (>= 0.30.2), libsuil-0-0 (>= 0.10.0~dfsg0)
+Filename: pool/main/live-keys_0.7.0_amd64.deb
+Size: 13745752
+MD5sum: 16f9bc4a22524a1731902b9148abbd74
+SHA1: 7caedd46435fbe8b45b24a071720015c19016e53
+SHA256: 008554eddb15856b2fb3d873b2b0f61ceb93b8b2c41c430d688ab6147d0f5929
+SHA512: 061244ef8c6ae65eee88632bc7a73da0219c384dc5c2ab16744a66f87a0626701e865c2cb6d6d5f23f65115ae691dff016633db0bb6d59a5775e9e801a6ed00b
+Description: Plugin host (LV2, VST3 and CLAP) for playing a MIDI keyboard live
+ An instrument rack for playing live from a MIDI keyboard: LV2, VST3 and CLAP
+ instruments and effects in a few parallel slots, each with its own keyboard
+ zone, presets and scenes, and a sampled grand piano of its own (its samples are
+ downloaded from within the app). Contains the app (live-keys-gui) and a
+ headless command-line host (live-keys).
+
+Package: live-keys
+Architecture: amd64
+Version: 0.7.1
+Priority: optional
+Section: sound
+Maintainer: David Vos <vosdavid2@gmail.com>
+Installed-Size: 47380
+Depends: ca-certificates, libasound2t64 (>= 1.1.0), libc6 (>= 2.35), libc6 (>= 2.39), libfontconfig1 (>= 2.12.6), liblilv-0-0 (>= 0.22.0~dfsg0), libserd-0-0 (>= 0.30.2), libsuil-0-0 (>= 0.10.0~dfsg0)
+Filename: pool/main/live-keys_0.7.1_amd64.deb
+Size: 13770488
+MD5sum: a964c5d13f3179dab2e2531f93c4f172
+SHA1: 0462b3e846fca44e7a238e368d511a7c10cf24af
+SHA256: 8ae38af12622c5db9748730296b90e217db584b81275663b1d2a31e5bd33331d
+SHA512: 90465e949e3ead5120cd2e4bcd7858f362a369834f4ee0af3716a9247947938637196d54b8c9838d5414bd99db498c79b85db7a90d0bb3e9b49a83c4d421802e
+Description: Plugin host (LV2, VST3 and CLAP) for playing a MIDI keyboard live
+ An instrument rack for playing live from a MIDI keyboard: LV2, VST3 and CLAP
+ instruments and effects in a few parallel slots, each with its own keyboard
+ zone, presets and scenes, and a sampled grand piano of its own (its samples are
+ downloaded from within the app). Contains the app (live-keys-gui) and a
+ headless command-line host (live-keys).
+
+Package: live-keys
+Architecture: amd64
+Version: 0.7.2
+Priority: optional
+Section: sound
+Maintainer: David Vos <vosdavid2@gmail.com>
+Installed-Size: 47436
+Depends: ca-certificates, libasound2t64 (>= 1.1.0), libc6 (>= 2.35), libc6 (>= 2.39), libfontconfig1 (>= 2.12.6), liblilv-0-0 (>= 0.22.0~dfsg0), libserd-0-0 (>= 0.30.2), libsuil-0-0 (>= 0.10.0~dfsg0)
+Filename: pool/main/live-keys_0.7.2_amd64.deb
+Size: 13790360
+MD5sum: cd6288d7b16f5f3780c836a3f23519e8
+SHA1: bf8e55c6c89603baf6c52cb58bb2b0f213ec938d
+SHA256: 40cd3ee5389c08f49b3f624fcd7d29bfb2131964e0ccf8b463a8ef0c2b9d1b63
+SHA512: cfc00a2c849306de0cf475e147fa73dd285a6eb7a5ed80aac2512827c51d1bfb871e7f4bbddf633a94e51aed27f4c59a5f1c0b0e47810090ee82a9666683b77e
+Description: Plugin host (LV2, VST3 and CLAP) for playing a MIDI keyboard live
+ An instrument rack for playing live from a MIDI keyboard: LV2, VST3 and CLAP
+ instruments and effects in a few parallel slots, each with its own keyboard
+ zone, presets and scenes, and a sampled grand piano of its own (its samples are
+ downloaded from within the app). Contains the app (live-keys-gui) and a
+ headless command-line host (live-keys).
+
+Package: live-keys
+Architecture: amd64
+Version: 0.7.3
+Priority: optional
+Section: sound
+Maintainer: David Vos <vosdavid2@gmail.com>
+Installed-Size: 47509
+Depends: ca-certificates, libasound2t64 (>= 1.1.0), libc6 (>= 2.35), libc6 (>= 2.39), libfontconfig1 (>= 2.12.6), liblilv-0-0 (>= 0.22.0~dfsg0), libserd-0-0 (>= 0.30.2), libsuil-0-0 (>= 0.10.0~dfsg0)
+Filename: pool/main/live-keys_0.7.3_amd64.deb
+Size: 13784572
+MD5sum: a4ad5a3bb4a8a178c81c0d8f29a98043
+SHA1: 076fc3ba1169998e9255d53bca024a00c0cd84d1
+SHA256: d29904711fa4af7ec5c9f0b0c65790ab27fc8b3dd34b9c01f88f2aef854242d8
+SHA512: da4e93a7bd1bd790c33533592eff603924153f5122ce370f87ad5c2ad3309f530f9275f9997d6fd775947956066177b4ded4b3d57c3c7e751a5ce01772a79c1c
+Description: Plugin host (LV2, VST3 and CLAP) for playing a MIDI keyboard live
+ An instrument rack for playing live from a MIDI keyboard: LV2, VST3 and CLAP
+ instruments and effects in a few parallel slots, each with its own keyboard
+ zone, presets and scenes, and a sampled grand piano of its own (its samples are
+ downloaded from within the app). Contains the app (live-keys-gui) and a
+ headless command-line host (live-keys).
+
+Package: live-keys
+Architecture: amd64
+Version: 0.7.4
+Priority: optional
+Section: sound
+Maintainer: David Vos <vosdavid2@gmail.com>
+Installed-Size: 47513
+Depends: ca-certificates, libasound2t64 (>= 1.1.0), libc6 (>= 2.35), libc6 (>= 2.39), libfontconfig1 (>= 2.12.6), liblilv-0-0 (>= 0.22.0~dfsg0), libserd-0-0 (>= 0.30.2), libsuil-0-0 (>= 0.10.0~dfsg0)
+Filename: pool/main/live-keys_0.7.4_amd64.deb
+Size: 13785816
+MD5sum: 4e78fcfdd4212cb7914ae688fe29e094
+SHA1: 7177aaf2509f952d70505c3f2c2f6ad3bfb69614
+SHA256: 97b3b781a9a737a959503a18ab21a94528cb7212bd4bf10d9d20d4e3a418fdc4
+SHA512: 9ab9ef234fa027140339212e7c778524d1aadb7614695c24dbdcc4136e119b05873ee04b6e3c1c4c05813ac64bc43834973acef45b0530bdd2ad3662f5d68823
+Description: Plugin host (LV2, VST3 and CLAP) for playing a MIDI keyboard live
+ An instrument rack for playing live from a MIDI keyboard: LV2, VST3 and CLAP
+ instruments and effects in a few parallel slots, each with its own keyboard
+ zone, presets and scenes, and a sampled grand piano of its own (its samples are
+ downloaded from within the app). Contains the app (live-keys-gui) and a
+ headless command-line host (live-keys).
+
