@@ -1,0 +1,33 @@
+# Licensing
+
+The project is MIT (`LICENSE`; `license`/`publish = false` set once in `[workspace.package]`).
+Slint is used under its royalty-free licence, whose one condition is the "Made with Slint"
+attribution — the `AboutSlint` widget at the bottom of the Settings window; don't remove it.
+`deny.toml` makes `cargo deny --workspace check` (cargo-deny; `--workspace`, or only the CLI's
+dependencies are checked) reject any dependency licence that isn't permissive, with the Slint
+crates as named exceptions. Run it after adding or updating a dependency; a new licence or a
+new Slint crate is a decision for the developer, not something to just add to the list. It
+checks the platforms we build for (`[graph] targets`: Linux, Windows and macOS on x86_64 and
+aarch64), so a dependency only some other platform pulls in (wasm32's `webpki-root-certs`,
+CDLA-Permissive-2.0) doesn't count.
+
+`vendor/livi` is `livi` 0.8.0 (MIT, its `LICENSE` kept) with one addition,
+`Plugin::instantiate_with_features` (host features beyond livi's own — the inline display's
+`queue_draw`), used through `[patch.crates-io]` and excluded from the workspace (not linted or
+tested as ours). Updating livi means re-applying that addition to the new version (vendored
+only, by decision; no upstream PR so far).
+
+Assets compiled into the GUI (`crates/gui/ui/assets/`, embedded by Slint) carry their own
+licences next to them: Source Sans 3 under the SIL OFL (`fonts/OFL.txt`), Lucide icons under ISC
+(`icons/LICENSE`), and photos that are CC0 or public domain only, each listed with its source
+page in `photos/CREDITS.md` — checked on the file's own page, not a search filter; no CC BY(-SA),
+Unsplash/Pexels/Pixabay-licence images. A new asset gets the same treatment. Those three files ship with the release tarball
+(`licenses/`) and the `.deb` (`usr/share/doc/live-keys/`); a new kind of asset adds its own.
+
+Our own instruments' sample sets aren't compiled in or shipped: they're downloaded on request
+(see `docs/design/own-plugins.md`). Their licence is CC0 or CC BY (no NonCommercial or
+ShareAlike), credited. The piano's SFZ (`crates/instruments/piano/salamander.sfz`, compiled
+into `live-keys-piano`) is adapted from sfzinstruments' Salamander SFZ, CC BY 3.0: its header
+credits the authors and says what changed; `crates/instruments/piano/CREDITS.md` ships with
+the release tarball (`licenses/piano-credits.md`) and the `.deb`
+(`usr/share/doc/live-keys/piano-credits.md`), like the assets above.

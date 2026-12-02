@@ -5,7 +5,7 @@ implement yet, judged not worth it for now (surveyed 2026-11-28: LV2 features
 declared in every installed `.ttl`, CLAP extension ids in every `.clap`
 binary). The ones that were worth it — the LV2 worker, tempo and transport,
 VST3 `restartComponent(kParamValuesChanged)`, CLAP remote controls and
-parameter indication — are built; see `CLAUDE.md`.
+parameter indication — are built; see `docs/architecture/clap.md`.
 
 ## CLAP
 

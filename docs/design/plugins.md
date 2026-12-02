@@ -170,7 +170,7 @@ LV2 + CLAP + VST3, and check
 - that the presets show up in Ardour and Carla (LV2), and in live-keys itself (LV2 and VST3);
 - the licences of its per-format binding crates (`truce-lv2`, `truce-vst3`, `truce-clap`) and
   how `cargo deny` sees the Truce License (a new licence is the developer's decision, see
-  CLAUDE.md's Licensing);
+  `docs/licensing.md`);
 - whether the instrument core can stay free of truce types, so the built-in front-end doesn't
   depend on it (truce wraps the core; the core doesn't know truce);
 - its state format: whether live-keys' built-in front-end can read a preset or state saved by
@@ -298,7 +298,7 @@ vibrato selector. A `Select` or a segmented row of buttons doesn't fit in a 56 p
 
 A control can override what the plugin reports: `min`/`max` (a cutoff knob that only covers
 the useful range), `steps` and `choices` (JUCE plugins report most choice parameters as
-continuous; see CLAUDE.md), `invert`, and `default` (the value shown while setBfree hasn't
+continuous; see `docs/architecture/vst3.md`), `invert`, and `default` (the value shown while setBfree hasn't
 reported a function). `choices` are `{ "label", "value" }` objects in the target's terms, or bare
 labels spread evenly across the target's range.
 

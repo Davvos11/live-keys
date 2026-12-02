@@ -1,0 +1,496 @@
+# GUI: `crates/gui`
+
+Detailed reference; CLAUDE.md has the summary. Keep this in step with the code, like CLAUDE.md.
+
+## crates/gui (live-keys-gui, binary live-keys-gui)
+
+The Slint app. `build.rs`
+(`slint-build`) compiles `ui/app.slint`: one window, no tabs — `live_tab.slint` (the scenes
+and slots) with the **right sidebar** (`sidebar.slint`, 300 wide) beside it, and the
+**control surfaces panel** (`surfaces.slint`) under both, the window's whole width (so a
+keyboard like the LX88+ fits without scrolling at the minimum width). The window opens at, and can't shrink
+below, 1500×995 (in the Penpot design, the Live view is 1200×995 and the right sidebar
+300×995, as drawn inside its "MIDI learn" window boards — "MIDI learn 1" at the minimum
+size, "MIDI learn 8" full screen with the LX88+). Its layout is pinned to the window (`x`/`y`/`width`/`height`) because the panel's
+room is computed from the window's height (`AppWindow`'s `fits-expanded`/`squeeze`): tall
+enough (≥ 983 px), the panel is docked and expanded (140 px, `SurfaceSizes`) unless the user
+collapsed it (`AppConfig.surfaces.collapsed`, `set-surfaces-collapsed`); otherwise it's one
+44 px row whose button shows it expanded over the bottom of the slots. Whatever the panel
+takes beyond the 995 px the slots need, the slots give up as padding: `SlotPanel.squeeze`
+(0..1, through `LiveTab`) shrinks the header by up to 40 px — taken from above the preset
+dropdown (top padding, gaps, a smaller name row and volume knob), so the dropdown keeps a
+margin above the tab bar —, closes the gap between the zigzag knob rows, and the first tab's padding and
+spacing. F11 and the fullscreen icon at the top of the sidebar toggle `full-screen`;
+Escape leaves MIDI learn — both in the `key-pressed` of a `FocusScope` around the whole
+window (key events go up from the focused element through its parents; `KeyBinding`s in it
+didn't fire), which gets the focus back when learn mode starts or stops. **The surfaces panel**
+(`src/surfaces.rs`: `SurfacesUi`): a device is a port, or the ports one surface spans
+(`Library::device_of`, so the LX88+'s MIDI1 and MIDI2 are one "Nektar Impact LX88+");
+the devices shown are `AppConfig.surfaces.devices`, or,
+until the user picks (`None`), every device plugged in that has a known surface; a
+checklist like a MIDI input's (`AppState.surface-devices`, `toggle-surface-device`) picks
+them, and `sync_surfaces` hands their ports to `Engine::set_surface_devices`. Each shown device
+is a `SurfaceView` of `SurfaceControlView`s (kind, label, cell, last value, pressed/moving,
+hidden — another page's, or a shift twin), with its pages (clickable: `surface-page`), the
+shown page's variant (click/right-click steps it: `surface-variant`, kept in
+`AppConfig.surfaces.variants`) and its driver's switch ("DAW mode on/off":
+`toggle-surface-driver`, off = in `AppConfig.surfaces.without_driver`, read as one port),
+drawn by `SurfaceDrawing` (`SurfaceFader`/`Knob`/`Pad`/`Button`, which follow their
+cell's size), or a note that no surface
+is known for it; the poll timer's `learn::Learn::poll` feeds the surface events of
+`Engine::take_mapper_reports` to `SurfacesUi::apply` (a `Reader` per device; a pad's
+channel pressure goes to the held pads) and `tick` (faders/knobs stop showing as moving after
+250 ms; `AppState.surface-activity` lights the row's dot). **MIDI learn** (see
+`docs/design/midi-learn.md`): `src/mappings.rs` (`MappingsUi`, in `Rack::mappings`) keeps
+the mappings — with the scene: `SceneMapping`s per plugin key, saved in each plugin's
+`PluginState.mappings` in `slot.json` (slot presets, scenes, the session, undo; through
+`Rack::plugin_extras`) and replaced by `load_slot_preset`, with the bases of the plugin's
+modulated targets (`PluginState.values`, `MappingsUi::saved_values`, put back after its
+state file by `restore_values`; setBfree's through `Engine::restore_setbfree`, which sends
+them again once the plugin reports its loaded state); in every scene:
+`GlobalMapping`s (`RackTarget`: a plugin by slot and id, a panel position, a slot's or the
+master's volume, mute or transposition, the metronome's volume, play or tempo, the
+**selected slot**'s panel position or drawbar, and actions on a press — select the
+slot `step` on, load the selected slot's instrument's preset `step` on
+(`step_instrument_preset` in `main`), recall the scene `step` on in the list's order, one
+by name or the list's `number`th (`step-scene`/`recall-scene`/`recall-scene-number`:
+`Rack::scene_stepped`, `load_scene`), MIDI
+panic; a row of one shows "On press") and
+`ControlSettings` per `surface/label`, in `AppConfig.surfaces` (`MappingsUi::store`
+writes them back; each of a surface's `defaults` is added once,
+`MappingsUi::install_defaults`, remembered as `<surface id>/<its JSON>` in
+`AppConfig.surfaces.defaults_installed` — so one deleted stays deleted and one added later
+arrives) — resolves them against what's loaded (`Concrete`; a plugin target's
+conversions go through its panel control, `profiles::Control::to_value`/`position`/
+`steps`/`text_at`, or a plain one) into the engine's setup (`build_setup`; not handed over
+if it does what the last did, so takeover state survives; rebuilt when `setup_dirty`, set
+by `refresh_slot`, panel rebuilds, surface changes and edits; `Installed::indications`
+collects each plugin parameter a shown control drives, labelled with the control — several
+joined, "K1, F1" — and described with the device, which `Learn::rebuild_setup` hands to
+`Engine::set_param_indications` with each new setup), and runs learn mode: the
+selected control (clicked in the panel — `learn-select`, which also starts learn mode,
+there being no button for it, and ends it when the control clicked is the one selected —
+or moved while learning), the targets pane's rows (`LearnTargetRow`s; a target just
+assigned — clicked, Assign, an action — opens expanded, `MappingsUi::expand_next`), the
+right-click popup (a draft until "Assign"), and `LearnFlags`
+— per on-screen target 0/1/2 (not a target, possible, the selected control's), and for a
+selected button or pad the **actions menu** (the "+ Action" row ending the learn pane's
+targets, `AddActionRow`, opens `ActionsPopup`:
+`mappings::actions(ActionMenu, scenes)` — previous/next scene, "Scene by name…" and
+"Scene by number…" (each opening a second list, `ActionItem::Open`; numbers up to at least
+8, so buttons can be mapped before the scenes exist), previous/next slot, the selected
+slot's previous/next preset, MIDI panic — as `AppState.learn-actions` (`LearnAction`: text,
+whether it opens a list), picked by `learn-add-action` → `MappingsUi::add_action`, a press
+kept in every scene; `learn-open-actions` starts on the first list) — and, for any
+selected control, "+ Parameter": a search over every parameter of every loaded plugin
+(`learn-filter-params` fills `AppState.learn-param-rows`, "<slot> · <plugin> ·
+<parameter>", and `learn-param-count`; `Learn::filter_params`), `learn-pick-param` mapping
+one like a click on screen (`MappingsUi::add_param`: kept with the scene, expanded next;
+the row ending the pane's targets, `AddRow`, opens `ParamPickPopup`: a search field
+over `LearnParamRow`s — the name, then its slot and plugin in grey), in
+`SlotState`'s `cell-learn`/`drawbar-learn`/`volume-learn`/`mute-learn`/`transpose-learn`
+and `AppState`'s master and metronome fields, and each effect slider's
+`EffectControl.learn` (`LearnFlags.effects` by key, shown by `Rack::show_effect_learn`;
+learn kind `kinds::EFFECT_CONTROL`, index `effect_control_index` — (section ×
+max(`MAX_EFFECTS`, `MAX_MIDI_EFFECTS`) + effect) × `MAX_EFFECT_CONTROLS` + slider, slot
+`MASTER_SLOT` for the master chain; `Ctx.effects` the effects' panels, which
+`Ctx::control_for` also looks in). `src/learn.rs` (`Learn`) is the glue: each
+poll it applies the reports (`Applied`: shows a plugin value like a mouse edit would, sets
+a volume in the config without sending it again, and does mute/transpose/metronome
+through their `AppLogic` handlers; `Waiting`: the panel's ghost), rebuilds the setup if
+needed, tells the engine of targets moved elsewhere (`sync_positions`, against what was
+last seen), and refreshes the view; it also handles every `learn-*` callback. A
+modulated target's base is kept per setup target (`MappingsUi::reported`, and `edited`
+for a knob dragged on screen); `MappingsUi::decorate` shows it on the panel's knobs
+(`PanelCell.modulated`/`mod-low`/`mod-high`/`mod-value`: `Knob`'s outer arc and dot),
+and a volume's base is what the config keeps.
+**The surface editor** (`src/surface_editor.rs`: `Editor`, a working `SurfaceSpec` for
+a device, logic only and unit-tested — add, reshape, renumber, move and delete banks;
+learning a bank in turn, one control, or a whole device grouped into banks; its glue is
+`Learn::connect_editor`/`refresh_editor` in `learn.rs`, the `edit-*` callbacks and
+`AppState.editing`/`edit-*`, with the editor's bank and control models refilled in place
+so a dragged handle survives) is `SurfaceEditor` in `ui/surfaces.slint`, laid over the
+bottom of the slots by `app.slint`; it's opened by "Edit" beside a surface's name or a
+device-without-surface card's buttons. Saving reloads the library
+(`SurfacesUi::reload`) and `sync_surfaces`.
+`ui/learn.slint`: `LearnPane` (over the scenes pane while `AppState.learning`),
+`TargetSettings` (mode, range, levels, momentary value; for a control with feedback a
+"Light" section — "Follows this target", "Invert light", and a `Select` of the control's
+palette with swatches (`LearnControl.palette`/`palette-colours`, from
+`driver::palette` while its driver runs) or else a "Lit value" `Stepper`, all through
+`learn-set-light(row, what, value)` → `MappingsUi::set_light`; kept per mapping as
+`LightSettings` — `light_follows`, `invert_light` (`None` = the target's default, on for
+mutes, `RackTarget::inverts_light`), `light_colour`, `lit_value` — flattened into a
+`GlobalMapping`/`SceneMapping`), kept with the scene or in every
+scene, this parameter or this panel position; a toggle's level sliders are in a `for`, so
+`MappingsUi::refresh_view` refills the rows' (and the popup's) levels models in place —
+a new model would rebuild the sliders mid-drag), and `LearnTarget`, laid over each target
+widget while learning (outlined; filled and badged when the selected control's; click
+adds or removes, right-click opens its popup). **Look:** the Live view and sidebar follow the Penpot
+design (its components have Slint counterparts): `ui/theme.slint` has `Theme` (the design's
+greys in dark mode, a derived light variant otherwise — following `Palette.color-scheme` —
+with `Palette.accent-background`/`-foreground` as the primary colour, so the style's accent
+theming keeps working; sizes; the font), `Icons` (Lucide SVGs, recoloured with `colorize`)
+and `Artwork` (header photos). Bundled assets live in `ui/assets/`: Source Sans 3
+(`fonts/`, imported in `theme.slint`, the window's `default-font-family`), Lucide icons
+(`icons/`, lucide-static 0.460.0 — add new ones from the same version) and CC0/public-domain
+photos (`photos/`, 600×300, with `CREDITS.md`). `ui/widgets.slint` has the design's
+components: `KButton` (icon and/or label; `active` = the primary colour; `tooltip`, shown
+by Slint's `Tooltip` on hover and its accessible label; `icon-size`), `TextField`,
+`DropdownButton`, `Select` (a ComboBox look-alike on a `PopupWindow`), `ListItem`, `TabBar`,
+`Stepper`, `FxSlot` (an 80px square: the effect's inline display — `display`/`has-display`, from
+`AppState.inline-displays` at `EffectRow.display` − 1 —, fitted, with the name only on hover; else the name over a compressor/filter
+curve — `EffectRow.graph`, guessed from the name by `slot_view::graph` — or a faint +; it
+reports a click, or a drag once the pointer moves 4 px: `drag-moved`/`dropped`/
+`drag-cancelled`, `pressed-x/y`) and `ScrollIndicator`; `Knob`/
+`LabelledKnob` in `knob.slint`; `RangeSlider` and `SingleSlider` (the design's one-handle
+Single slider, never setting its own value) in `range_slider.slint`. The Settings window,
+plugin picker and parameter window still use
+std-widgets (with the new default font). `globals.slint` defines the host/UI interop
+contract (`AppState` = state Rust pushes in, `AppLogic` = actions the UI asks Rust to handle),
+per the project's Slint skill guidance; the structs exchanged live in `types.slint`
+(re-exported by `globals.slint`). **Preview data:** every `AppState` property the host fills,
+and `ParamsWindow`'s, defaults to `Platform.uses-mock-data ? MockData.x : …` — true only in
+the editor's preview/`slint-viewer`, and compiled away in the app — with `MockData` in the
+generated `ui/mock_data.slint`: a real session's UI state, written on exit when the app runs
+with `LIVE_KEYS_MOCK_DATA` (`src/mock_data.rs`: a `ToSlint` trait writing values as Slint
+literals, implemented per struct by `slint_struct!` from a field list — add new struct fields
+there, and new `AppState` properties to `generate` and to `MockData`). **Panel profiles**
+(`src/profiles.rs`, the slot's first tab; see "Panel profiles" in `docs/design/plugins.md`):
+`Profiles::panel(plugin id, params)` gives a `Panel` — an optional fixed section of drawbars,
+a pool of `Control`s (id, name, label, switch text, `Widget` knob/switch/lever/drawbar,
+`Target::Param(id)` or `Target::Setbfree(function)`, `choices`, `Overrides`
+min/max/steps/invert/default) and the shown controls (`row`: pool indices, at most `max` — `MAX_CONTROLS` (10), or
+`MAX_CONTROLS_WITH_DRAWBARS` (5) under drawbars). `Control::read`/`write`
+convert between a target's value and the UI's `CellValue` (`Position` 0..1 — log-scaled
+through `slot_view::position`/`knob_value` —, `On`, or `Index`: the nearest choice, or a
+drawbar's level 0..=8; setBfree's drawbars are inverted, `level = rint((127 − v)·8/127)`), and
+`value_text` shows it. Shipped profiles are `crates/gui/profiles/*.json` (setBfree, mda
+EPiano, Helm, Surge XT and Vital — the CLAP builds — and our piano, `builtin:piano`; for
+effects the LSP compressors' LV2 builds, mono, stereo and sidechain), compiled in (`SHIPPED`; add new ones
+there). A profile's `plugins` lists the ids it applies to (variants sharing parameter
+symbols share one file); a profile's pool is its controls only (more through "More
+parameters…"), so a plugin with many technical parameters gets a short menu. A control's `{ "param": "<symbol>" }` target matches `ParamInfo::symbol`, and is left
+out if the plugin lacks it. User profiles are `<data dir>/live-keys/profiles/*.json` (same
+format, replacing a shipped one wholesale), and `rows.json` there is the user's row per
+plugin (`UserRow`: the shown controls' ids, plus `param:<id>` controls added via "More
+parameters…", which stay in the pool), written by `add_control` (appends; replaces the
+control at a given index when full) and `remove_control`, and removed by `reset_row`
+(both take a `PanelKind`: an instrument's panel, or an **effect's** — `effect_panel`: no
+drawbars, at most `MAX_EFFECT_CONTROLS` (4), its profile's row or else its first
+`DEFAULT_EFFECT_CONTROLS` (2) continuous parameters; same `rows.json`, by plugin id). A plugin without a profile gets every parameter
+(`param_control`) as its pool and its first ten continuous ones shown — unless it suggests
+some (`Profiles::set_suggested`, by plugin id: pages of parameter ids, a CLAP plugin's
+remote controls from `Engine::suggested_params`, given whenever its panel or sliders are
+built): those lead the pool in page order, and its first page with any of its parameters
+is the default row, up to the panel's or sliders' default count (`generic_pool`); a default
+whose controls went missing is filled from the pool, up to its own length; a user's choice
+just loses the missing ones. Unit-tested (value mappings, row resolution and adding, the
+shipped files parsing). `config.rs` handles settings persistence (`dirs` +
+`serde_json`). `main.rs` wires it all to `live-keys-engine`/`live-keys-lv2-ui`/
+`live-keys-vst3-ui`. **MIDI inputs** (`AppConfig.midi_inputs`, never empty; input 1 can't be
+removed; on a first run, every device present but Midi Through becomes input 1's devices): the sidebar lists them
+(`MidiInputItem` in `sidebar.slint`: its number, then a dropdown summarising its devices that opens
+a `PopupWindow` checklist of every device present plus the input's remembered ones marked
+"(not connected)" (`src/midi_inputs.rs`: `MidiInputsUi`, its per-input device models refilled
+in place so an open checklist survives updates). Devices stay assigned until unticked. Every
+`MIDI_PORT_POLL_INTERVAL` (1 s) the GUI calls `Engine::sync_midi_inputs`, which reconnects
+assigned devices that reappeared. Each slot has a numbered toggle button per input
+(`SlotConfig.midi_inputs` mask, default input 1; `SlotState.midi-inputs: [bool]`); a new
+input starts off in every slot, and removing one shifts later inputs' bits down
+(`remove_input_bit`). Changes go through `apply_midi_inputs`. Plugins are added through one **plugin picker** popup
+(`ui/plugin_picker.slint`: `PluginPicker`, a `PopupWindow` over the whole window, wrapping
+`PickerPanel`) with a tab per `PluginKind` (`Category` global: 0 instrument, 1 MIDI effect,
+2 audio effect), a search field (focused on open; Enter picks the first match) and a star per
+row to pin it; each slot section's "+ Add"/"+ Choose"/"Replace" button opens it on that
+section's tab. A popup's own properties can't be set from outside it, so its slot and tab
+live in the `PickerTarget` global. The list is filtered in Rust (`Picker`: every plugin
+sorted by name; `AppLogic.filter-picker(category, query)` refills `AppState.picker-rows` —
+every search word must appear in name + format, pinned first, the first unpinned row flagged
+`after-pinned` for a divider); pins are `AppConfig.pinned_plugins`, toggled by `toggle-pin`.
+Picking calls `pick-plugin(slot, category, id)`, which loads an instrument (replacing) or
+appends to the matching effect section — except a built-in instrument whose samples are
+missing (`live_keys_builtin::missing_samples`): that offers the **sample download** instead,
+a dialog over the whole window (`AppState.download-state`: 1 offered, 2 downloading with a
+`ProgressIndicator` and a files/MB line, 3 failed; `start-download`/`cancel-download`).
+`SampleDownload` in `main` keeps the slot, the plugin and the worker thread; the poll timer's
+`poll_download` updates the progress and, once it's done, invokes `pick-plugin` again, which
+now loads it; for `AppState.master-slot` the picker shows audio
+effects only (no tabs). **The sidebar** (`ui/sidebar.slint`, after the design's
+sidebar): a row of icon buttons — Settings, MIDI panic (`midi-panic` → `Engine::panic`)
+and, at its end, fullscreen (`ToolbarSection`) —, the master transposition (`TransposeSection`: a `Stepper`,
+`set-master-transpose` → `AppConfig.master_transpose`, ±`MAX_TRANSPOSE`, added to every
+slot's own in its `MidiFilter` — `SlotConfig::filter(master_transpose)` — and not part of
+scenes), the metronome (`MetronomeSection`: a volume `LabelledKnob`, `BeatDots` from
+`AppState.metronome-beats`/`-beat` — which the poll timer sets from `Engine::metronome_beat`
+— a BPM `Stepper` (`signed: false`; Enter/Escape leave its field, and it shows values set
+from elsewhere, like Tap's, even while focused), play/stop under the knob, then a
+time-signature button and a subdivision button (♫) opening `MenuPopup`s, and Tap), the master output (`MasterSection`: a
+`SingleSlider` in dB like a slot's volume, its value shown beside the title while hovered
+or dragged, an `FxStrip` of `AppState.master-effects`
+(exported from `slot_panel.slint`, as slot `AppState.master-slot`) with its own
+`PresetPopup`, a mute button and
+the output device `Select`), then the MIDI inputs; the rest of its height is empty, as it
+ends above the surfaces panel. The metronome's settings are `AppConfig.metronome`
+(`src/metronome.rs`: `MetronomeConfig` — BPM, time signature and subdivision as indices into
+`SIGNATURES`/`Subdivision::ALL`, volume 0..1, squared into the click's level — plus
+`TapTempo`: the average of up to five taps, starting over after a 2 s pause; unit-tested);
+whether it plays isn't saved (it starts stopped), and playing starts the output stream if no
+plugin has. Every metronome edit goes through `apply_metronome` in `main`. Master volume and
+mute are `AppConfig.master_volume_db`/`master_muted` (`AppConfig::master_gain`). The master
+chain lives in the session, not in scenes or slot presets. On the Rust side it's slot
+`MASTER_SLOT` too: `slot_of` finds its plugins, and `Rack::refresh_slot` hands it to
+`refresh_master` (its effect rows and `AppState.master-status`, through the window handle in
+`Rack::app`); `mark_slot_changed` only notes a session change
+for it. **The Settings window** (`ui/settings_window.slint`: `SettingsWindow`, created once
+at startup, shown by `open-settings`) has the plugin folders (add/remove), Rescan, every
+discovered plugin with its kind and format, and the `AboutSlint` attribution; being a window
+of its own (own globals), its properties are set and callbacks handled from Rust
+(`refresh_plugin_folders`, `refresh_plugin_list`, `set_scanning`). **Plugin scans** run after the window is up, so it shows at once: `Scanner`
+holds the `PluginScan` and a timer that runs it in `SCAN_SLICE`s every `SCAN_TICK` (the VST3
+half is on this thread) and installs it once done — at startup with the configured extra
+folders, later from Rescan, which `AppState.scanning` replaces by a spinner meanwhile (the plugin
+picker shows one instead of its list, and is refiltered once the scan is installed). The
+plugins already loaded keep playing until a rescan is installed. At startup nothing is
+loaded until the first scan is installed and the session restored, so until then
+`AppState.starting` lays a spinner over the Live tab (over it, not instead of it, so the
+window still sizes itself to the tab), and the session is neither autosaved nor saved on
+exit (`started` in `main`) — that would overwrite the last session with an empty rack. One slot is **selected** (`AppConfig.selected_slot`, `AppState.selected-slot`: outlined in
+the primary colour; a click on the slot where nothing else takes it, or a mapped Track −/+,
+selects one — `select-slot`, which rebuilds the mapping setup), what "the selected slot"
+mapping targets drive. The Live tab (`live_tab.slint`) is the scenes pane, then
+one `SlotPanel` (`ui/slot_panel.slint`) per `AppState.slots` entry in a grid of
+`SlotGrid.columns` (3) equal cells (`SlotState`: `instrument: EffectRow` — key -1 when empty —
+`midi-effects`/`audio-effects: [EffectRow]`, the panel's `drawbars`/`cells`/`pool`, `artwork`, `muted`,
+`closed-name`, status, routing; an `EffectRow` is one plugin's name/key, whether its
+GUI/parameter window is open, its FX-square curve and its current preset). A slot with
+nothing in it is a big + (picks an instrument); one just cleared
+by ✕ shows 'Closed "<name>"…' with Undo and Dismiss. Otherwise: a **header** — the photo
+(`Artwork.photos[artwork]`, `slot_view::artwork` matching words in the instrument's name)
+under a dark gradient, buttons for the instrument's own GUI (gear), mute (`toggle-slot-mute`:
+`SlotConfig.muted`, silencing the slot whatever its volume; part of `SlotRouting`, so
+scenes recall it; ✕ unmutes) and ✕ (`clear-slot`), the instrument's name (click: a menu
+to replace or remove it or open its parameter window; "+ Instrument" without one), a volume
+`Knob` (dB, value shown while hovered), and the instrument's preset `DropdownButton`. Then a
+`TabBar` (the selected tab is per slot, in the UI only) over a scrolling area
+(`Flickable` + `ScrollIndicator`; tab 1 is laid out to fit and never scrolls): tab 1 the
+instrument's **panel** (`ui/panel.slint`, from
+its profile, see `src/profiles.rs`) — an optional fixed section of `Drawbar`s
+(`DrawbarSection`; `SlotState.drawbars: [DrawbarCell]`, level 0..=8, dragged vertically or
+scrolled) and the controls, 56 px `PanelCellView`s in a `PanelControls` (`SlotState.cells:
+[PanelCell]`) — one row spaced evenly under drawbars or when there are 3 or fewer, else
+zigzag over two rows (the first half on top, the rest below between them, so they read in
+order — and a keyboard's knobs mapped to positions 1–8 go row by row), so up to ten
+fit; each: a `LabelledKnob` (position 0..1; `steps` for stepped parameters), a stepped
+knob (a control with choices: snaps to them, shows the option's label), a `Toggle` (the
+design's switch) or a `Lever` (2–3 options: click a part, drag sideways or up/down, scroll).
+While there's room, a last empty cell (`widget` -1) shows a + that opens its menu. The tab
+spaces its parts (the drawbars, the controls, the FX strip) evenly down the slot
+(`LayoutAlignment.space-evenly`, the content exactly the visible height), and the drawbars
+evenly across. Right-clicking a cell (`ContextMenuArea`; any click on the +) lists the pool
+(`SlotState.pool: [PanelPoolRow]` — at most 16 plus the shown ones) as a checklist: shown
+ones ticked, choosing one takes it off, choosing another adds it — instead of this cell's
+when full (`set-panel-cell`), "More parameters…" (`ParamSearchPopup`: a search
+over every parameter, filtered in Rust — `open-param-search`/`filter-param-search`/
+`pick-param-search`, `AppState.param-search-rows`) and "Reset row" (`reset-panel-row`);
+the choice is per plugin (`Profiles::add_control`/`remove_control`/`reset_row`), so `Rack::rebuild_panels` rebuilds
+every slot with that instrument. `Rack` keeps each slot's `profiles::Panel`
+(`Rack::panels`, built by `refresh_panel` when the instrument changes) and turns it into
+rows with `slot_view::panel_cells`/`panel_drawbars`/`panel_pool`; edits
+(`set-cell-position`/`-on`/`-index`, `set-drawbar`) go through `Control::write`
+(`Rack::write_control`, which then shows the value like `set-param` does and marks presets
+changed), and values are re-read (`Control::read`, `Rack::refresh_panel_of`) on every
+parameter change, preset load and `idle_plugins` re-read, and for each plugin in
+`Engine::take_setbfree_changes` after `drain_ui_events` — and the audio
+effects as an `FxStrip`: one row of `EffectSquare`s (+ appends one), three fitting a slot,
+scrolling sideways by dragging in the gaps between squares, the mouse wheel (anywhere on
+it) or a thin scrollbar under it (shown when they don't fit; its thumb can be dragged);
+tab 2 the
+MIDI effects (another `FxGrid`), input toggles, channel `Select`, note and velocity
+`RangeSlider`s, and a transpose `Stepper` (`set-slot-transpose`: `SlotConfig.transpose`,
+±`MAX_TRANSPOSE` (48) semitones, into the slot's `MidiFilter`; part of `SlotRouting`, so
+scenes recall it). **An effect's square** (`EffectSquare`, an `FxSlot` with the chain row):
+clicking opens its own GUI (`gui-supported`), else its parameter window, and clicking while
+either is open closes it (the square has the primary colour's outline while one is);
+right-clicking (`ContextMenuArea`) gives Open/Close GUI, Parameters, Presets… (the
+slot's `PresetPopup`), Move left/right and Remove; dragging it moves it within its chain
+(`FxStrip`/`FxGrid`: the original fades, an opaque copy follows the pointer, a `DropLine`
+marks the gap it lands in — before the square under its centre when moving back, after it
+when moving forward — and dropping calls `move-effect`; in a strip, holding it within 24 px
+of either end scrolls the row). **An effect's sliders** (the Penpot board "Effect controls 1"):
+`EffectSlider`s in `slot_panel.slint`, up to four stacked along the bottom of its square
+(the first on top, over the name or display), each the label inside the bar, the filled
+part the value, a modulated one's range lighter with a tick where it is now, the value at
+its right end while hovered or dragged (at most half the bar); dragged sideways (Shift:
+finer, relative, so a click doesn't jump), scrolled (a step, or 1/50), double-click or
+Ctrl+click for the default; one with steps — an on/off switch, a choice — also by a click
+(on ↔ off, or the next option, wrapping), its value text "On"/the option's name; snapping to `steps` is UI-side; while learning each gets a
+`LearnTarget` (kind 8). The square's menu has "Sliders ›": the pool ticked, "More
+parameters…" (a `ParamSearchPopup` of the square's own) and "Reset sliders"; the pool is
+one list, filled when the pointer enters a square (`FxSlot.hovered`, or a slider's hover).
+`EffectRow.controls: [EffectControl]` (label, position 0..1, `default-position`, value
+text, steps, learn flag, modulation like a `PanelCell`'s), filled by `Rack::effect_row`
+from the effect's `EffectPanel` (`Rack::effect_panels`, by key: its panel and a model
+refilled in place; built on first show, dropped by `forget`, rebuilt for every instance
+by `rebuild_effect_panels`; values re-read wherever `refresh_panel_of` runs, modulation by
+`MappingsUi::decorate_effect`); `set-effect-control(key, index, position)` writes through
+`Control::cell_at`/`write_control`; `open-effect-controls(key)` fills
+`AppState.effect-control-pool` for the square's menu, `toggle-effect-control(key, pool)`
+shows or hides one (full: instead of the last), `reset-effect-controls(key)`, and
+`open-effect-param-search(key)` starts "More parameters…" for it (`ParamSearch.target`:
+`SearchFor::Cell` or `Effect`); `AppState.max-effect-controls` is the constant.
+**Inline displays** (`src/inline_displays.rs`): the poll
+timer's `Rack::render_inline_displays` renders, for every row of a section whose tab shows
+(a slot's audio effects on tab 1, MIDI effects on tab 2 — `set-slot-tab` reports the
+slot's tab — the master chain always), the displays that asked (`Engine::
+inline_display_dirty`), at most every 33 ms each, at 78 px × the window's scale factor
+(redrawn when that changes), into `AppState.inline-displays` (`InlineDisplays::pictures`,
+one row per plugin with a picture, reused), which a chain row points into
+(`EffectRow.display`, 1-based; 0 none): a redraw changes only the picture, and the row
+only when the plugin gets a picture or loses it — rewriting the row ~30 times a second
+rebuilt the square's open context menu, which emptied its "Sliders" submenu. **Clear with undo:** `clear-slot` first saves the chain as a slot
+preset in `<data dir>/live-keys/undo/slot-<n>/` (`slot_view::snapshot`) and keeps it with the
+routing in `Rack::closed`; `undo-clear` loads it back through
+`load_slot_preset` and restores the routing; `dismiss-closed`, or anything loading into the slot
+(`refresh_slot` sees plugins), forgets it. Scene recalls that clear a slot don't keep one.
+Each plugin's presets (instrument from its dropdown, an effect's from its popup) open
+`PresetPopup` (`ui/preset_bar.slint`, a `PopupWindow` closing itself when the browser closes
+in Rust): the current preset (with a grey "changed" once a parameter moved since it was loaded or saved
+— `Rack::mark_changed`, on host-side edits and on plugin-GUI edits that actually change a
+value, so GUIs echoing values back don't count; LV2 plugin state changed outside its ports
+isn't seen), and the browser — a search field (every word must appear in the
+name; Enter loads the first match) over a list with a star per row to make it a favourite
+(`AppConfig.pinned_presets`, by `PresetInfo::id`, listed first) — plus "Save…" (an inline
+name field, prefilled with the current user preset's name — saving the same name
+overwrites) and "Delete" (the current preset, user presets only, confirmed inline). Only
+one browser is open at a time: it lives in `AppState` (`preset-browser-key`,
+`preset-rows`, `preset-count`, `preset-query`) and in Rust as `Rack::browser`
+(`PresetBrowser`: the plugin's presets, read when it opens, the query and the shown ones),
+filtered in Rust like the plugin picker. Preset errors go to the slot's status line.
+**Slot presets** (`src/slot_presets.rs`): a slot's whole chain as a folder with
+`slot.json` (each plugin's id, name, state file, its plugin preset + changed flag, so its
+preset bar shows them again, and its scene mappings) and one state file per plugin from
+`Engine::save_state_file` (`slot_presets::write`; `replace_dir` fills a temporary folder
+and swaps it in, so a failed save keeps the old one). Not browsable in the UI (the slot
+tab for a library of them was dropped): scenes, the session and clear-with-undo are made
+of them. `load_slot_preset` loads one into a slot: the instrument is kept if it's already
+the same plugin, a section's effects are kept if their ids match in order, otherwise
+replaced; then every plugin's state is restored; plugins that fail to load are skipped and
+reported in the slot's status line. They don't include the MIDI routing or volume (scenes
+keep those beside them).
+**Scenes** (`src/scenes.rs`, `ui/scenes.slint`: `ScenesPane`, a fixed-width pane left of the
+slots — a search field, then a list starting with "+ New scene", which opens the save form):
+what recalling does to each slot — `SlotMode` restore, clear (`clear_slot`: remove
+its plugins and reset its routing and volume to the defaults) or leave unchanged — under a
+name. Saving (`save_scene`, `slots_to_save`) restores every slot with an instrument and
+clears every slot without; leave unchanged is no longer offered (older scenes may still
+have it). A folder
+`<data dir>/live-keys/scenes/<name>/` with `scene.json` (per slot: its index, mode, and,
+if it was saved as restored, a `SavedSlot`: its `config::SlotRouting` — MIDI inputs mask,
+channel, note/velocity ranges, transposition, volume, mute — and its chain
+subfolder) plus per saved slot a subfolder `slot-<n>/` that is a complete slot preset
+(`slot_presets::write`; saved via `slot_presets::replace_dir`, the same temp-folder swap).
+The form saves (the same name overwrites) or renames (`scenes::rename`, refusing a name
+another scene has). The list is in the user's order — rows are
+dragged (`SceneItem`'s touch area: past 4 px a press becomes a drag, with a drop line;
+`move-scene`) and the order kept in `<root>/order.json` (`scenes::move_to`; new scenes go
+last). Right-clicking a row (`ContextMenuArea`, on top of the touch area, which would
+otherwise take the right-click) offers Load, Save (overwrite: the slots' current setups),
+Rename…, Duplicate (`scenes::duplicate`: "<name> copy", "copy 2", …,
+placed right after it; not its draft) and Delete…; rename and delete act on
+`Rack::scene_target` (set by `begin-scene-edit`/`begin-scene-delete`; -1 would mean the
+current scene). Clicking a scene recalls it (`recall_scene` → `load_scene`): restored
+slots go through `load_slot_preset` (plugins already in place are kept) and get their
+routing and volume back, cleared ones go through `clear_slot` (also behind each slot's ✕),
+the rest are left alone. A
+grey "changed" shows once a restored or cleared slot's chain, any of its plugins'
+parameters, a plugin preset, its routing or its volume changes
+(`Rack::mark_scene_changed`, called from `mark_slot_changed` and the routing handlers).
+**Drafts:** recalling another scene while the current one is changed first saves the
+rack as that scene's draft (`scenes::save_draft`, same rule and layout, in
+`<data dir>/live-keys/scene-drafts/<folder>/`; if that fails nothing is recalled), so its
+row keeps "changed" (`SceneRow.changed`: the current scene's flag, else
+`scenes::has_draft`); recalling a scene with a draft loads the draft, as changed.
+Recalling the current scene while it's changed does nothing. Hovering a changed row shows
+two icon buttons (`KButton`s with a `tooltip`): save (`save-scene-changes`: the current
+scene from the rack, another from its draft, `scenes::apply_draft`) and discard
+(`discard-scene-changes`: drops the draft, and recalls the current scene as saved).
+Saving a scene, renaming and deleting carry its draft along (dropped, moved, removed).
+Scene state lives in `Rack` (`scene_store`, `scene_query`, `current_scene`, `scene_rows`)
+and is pushed to `AppState` by `Rack::refresh_scenes`, which the poll timer runs whenever
+`scenes_dirty` is set, since most
+changes happen where there's no window handle.
+**Session** (`src/session.rs`): the rack as last saved — per slot a complete slot preset
+in `<data dir>/live-keys/session/slot-<n>/`, and the master chain likewise in `master/`
+(`slot_presets::write`, the folder swapped in
+via `replace_dir`), and `session.json` with which plugins
+had their GUI or parameter window open (`session::Position`, from
+`SlotChain::position_of`), and the current scene with its changed flag. Routing, volumes,
+devices etc. aren't in it: the config has them. `save_session` runs on exit (always — some
+plugin settings, like setBfree's atoms, change unseen — unless the last session wasn't
+restored and nothing changed since) and from the autosave timer: once
+`Rack::session_changed_since` (set by `session_changed`, from the change markers, slot and
+plugin preset changes and scene changes) is `AUTOSAVE_DELAY` old and every slot has been
+silent (`Engine::take_slot_peak` ≤ `SILENCE`) for `AUTOSAVE_QUIET` — saving lends LV2
+plugins with state, which silences them, so never while playing. `restore_session` runs
+once the first plugin scan is installed: each slot through `load_slot_preset`, then
+the scene shown, then the plugin windows reopened (`invoke_open_plugin_gui`,
+`invoke_toggle_params`). A marker file (`session.restoring`) is written for the duration:
+if it's there at startup, the last restore crashed or hung, so this one is skipped (with
+a note in slot 1's status line) and the marker cleared, so the next start tries again.
+Closing the main window quits the app (`on_close_requested` → `quit_event_loop`), even
+with parameter windows open, so the exit save always runs. `AppLogic` actions take the slot index for structural changes
+(`pick-plugin`, `remove-effect(slot, section, index)`, `move-effect(slot, section, from,
+to)` — `section` 0 = MIDI, 1 = audio, …) and a `PluginKey` (as `int`) for per-plugin ones
+(`open-plugin-gui`, `toggle-params`, `set-param`, `save-preset`, `delete-preset`); the
+preset browser's actions act on the open browser's plugin. The engine stream is started lazily by the
+first load (on the audio device chosen in Settings) and restarted — closing all plugin GUIs first,
+since their instance handles go stale (and keys change) — when the device selection changes
+while running. Replacing/removing a plugin likewise closes its GUI and parameter window
+first (`Rack::forget`). On the Rust side, `Rack` owns the slots' `VecModel`s, every open GUI
+keyed by `PluginKey` as an `OpenEditor` (`Lv2(PluginUiHandle)` — its own thread — or
+`Vst3(Vst3Editor)`/`Clap(ClapEditor)` — main thread), every open parameter window (`ParamWindow`: the window and
+its rows model), and the preset last loaded/saved per plugin (`current_presets`, with its
+changed flag); the poll timer calls
+`Rack::poll_uis`, which pumps open VST3 editors and CLAP GUIs (`idle`) and forgets any GUI or parameter
+window that has closed (a window closed by its title bar is only hidden, so it's noticed by
+`is_visible`). Each slot's effect models are created once and refilled in place, changing only rows
+that differ (`sync_model`), so refreshing a slot doesn't rebuild its rows (and lose a
+half-typed preset name). The parameter editor is a separate
+top-level window per plugin (`ParamsWindow` in `ui/params_window.slint`, exported from
+`app.slint` so Rust can create it; `Rack::open_params`). Every Slint window has its own
+instance of each global, so it can't call `AppLogic` itself: its `set-param` is forwarded by
+Rust (`with_logic`) to the main window's `AppLogic`. Loading a preset rebuilds every row of
+an open window from `Engine::param_value`. It lists one `ParamControl`
+(`ParamRow`) per parameter, by kind: a `Switch` (toggle), a `ComboBox` beside the name (choice), a slider with
+`step` (stepped/note), a 0..1 slider mapped exponentially (logarithmic), or a plain slider —
+each with the value text (`param_text`) beside the name. **Slint gotcha:** a widget that sets its
+own property on interaction (`Slider.value`, `Switch.checked`, `ComboBox.current-index`,
+`Button.checked` when `checkable`) replaces that property's binding for good, so later model
+updates stop reaching it. Controls that must follow changes from elsewhere (the plugin's own
+GUI, a window closing) re-assign it from a `changed source =>` handler on a bound helper
+property, or use a property the widget never writes (`Button.primary` for the GUI/Params
+toggles). Snapping is host-side: `set-param`
+snaps via `ParamInfo::snap` and skips values equal to the last one sent, so a stepped slider
+only sends when it crosses a step. Sending a value calls `Engine::set_param`, while edits from a plugin's own GUI arrive over the
+`GuiEdit` channel (`Param`, or `Atom` for an LV2 plugin's atom input → `Engine::send_ui_atom`)
+and go through `Engine::send_param_change`; the engine records the value either way, and
+`Rack::show_param_value` updates an open window's row, so a window shows current values, not
+defaults. An open LV2 GUI is told host-side changes (`Rack::notify_ui`; every value on opening
+and after a preset load, in `refresh_param_rows`), and the poll timer forwards
+`Engine::drain_ui_events` to open LV2 GUIs (dropping events of plugins without one), and
+`Engine::drain_control_outputs` as `PortMessage::Control` (meters; a GUI opening is sent
+`Engine::control_outputs` first).
+Meant as the base for
+future macro knobs/MIDI-bound parameters. Each slot also has channel (`Select`, index 0 =
+omni), note-range and velocity-range (each one two-handle `RangeSlider` — a custom component
+in `ui/range_slider.slint`, since std-widgets has none; note names shown using C4 = 60) and a
+volume knob in dB (`MIN_VOLUME_DB` = -60 means muted,
+up to +6; converted to linear gain in `config::SlotConfig::gain`). These live in
+`AppConfig.slots` (`SlotConfig`) as the GUI's source of truth and are pushed to the engine on
+startup and on every edit; `Rack::refresh_slot` only touches a row's plugin/GUI fields,
+`Rack::set_routing` its filter/volume fields. Since a recalled scene changes them from Rust,
+the channel `Select`, both `RangeSlider`s, the volume `Knob` and the panel's knobs follow
+their values through `changed source =>` helpers (dragging replaces their bindings); the
+panel's `Toggle`, `Lever` and `Drawbar` never set their own value, only report the new one. Edits that fire continuously (knob drags)
+mark the config dirty and the poll timer saves it, rather than writing the file per step.

@@ -46,7 +46,7 @@ key/velocity/controller/random/round-robin conditions, keyswitches, release trig
 `rt_decay`, controller-triggered pedal noises, `off_by` and (note) polyphony, velocity curves
 and crossfades, controller modulation, the amplitude envelope, sustain pedal. Loads in ~1.4 s
 (641 FLACs decoded on all cores), plays at ~85× real time with 60+ voices. Two examples:
-offline render to WAV, and live play from MIDI. Details in CLAUDE.md.
+offline render to WAV, and live play from MIDI. Details in `docs/architecture/instruments.md`.
 
 Next steps, roughly in order:
 
@@ -54,7 +54,7 @@ Next steps, roughly in order:
   (58 MB for Salamander), and a voice starting on a sample has loader threads decode the whole
   file into memory, readable as it's decoded, freed 5 s after its last voice. No underruns
   rendering at real-time pace, even with heads of 64 frames (on an NVMe disk); peak ~190 MB
-  for the test passage. Details in CLAUDE.md. Later, if disks turn out slower: decode only
+  for the test passage. Details in `docs/architecture/instruments.md`. Later, if disks turn out slower: decode only
   what's ahead of each voice instead of whole files.
 - **Filters, modulation envelopes, LFOs** (done, 2026-11-16): reusable building blocks in
   `crates/instruments/dsp` (`live-keys-dsp`) — state-variable filters in every mode, LFOs,
