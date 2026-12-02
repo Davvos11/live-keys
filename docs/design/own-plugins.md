@@ -243,6 +243,20 @@ exists.
    the pickups across the keyboard), **Sustain** added to Tine (the tonebar's share of the
    fundamental: its long second stage, the tine's own made faster so the balance is
    audible), the Bell tooltip saying Voicing gives the "bell" tone, Width's default 20 %.
+   Then from what current stage keyboards and modelled pianos offer for a tine piano
+   (Roland's Sound Lift and tremolo types, Pianoteq's Dynamics, Nord's Dynamic Compression
+   and Dyno filter, Keyscape's noises): **Lift** in Hammer (soft notes louder, their tone
+   the same: they speak through a band), and the bottom row as effects — the tremolo's
+   **type** (Peterson's optical pan, Janus' harder one with its level drop, Mono) replacing
+   the Pan/Trem lever, a **compressor** card (Amount, Attack, a curve and a gain-reduction
+   meter; make-up only half, so slow attacks don't overshoot) and the **Dyno** amp type with
+   a "Dyno" preset (the Dyno-My-Piano: tines voiced for overtones, a clean preamp with a
+   presence lift; no compressor is documented on it, so the preset's is ours).
+   Then the damper and the action: **half-pedal** (CC 64 as a position, the dampers brushing
+   the tines in between), **release velocity** (how fast the damper seats, and the release's
+   length) and a **Noises** knob in Hammer (keybed thud and hammer tick, key return, pedal
+   rod, and the dampers' rattle on ringing tines — through the pickup, so through the amp).
+   No display shows them; the Tine and Hammer tooltips explain them.
    Later: an era choice (Mark I / II / V) in the Model dropdown.
 6. Later: chorus and phaser as built-in effects, the CP, the standalone build (with the piano's).
 

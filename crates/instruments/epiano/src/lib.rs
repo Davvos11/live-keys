@@ -14,12 +14,15 @@
 
 pub mod amp;
 pub mod display;
+pub mod effects;
+mod noises;
 mod oversample;
 mod voice;
 
 use live_keys_dsp::convert::{cents_to_ratio, db_to_gain, note_to_hz};
 use live_keys_dsp::{Filter, FilterMode};
 use live_keys_instrument::{Control, Engine, Monitor};
+use noises::Noises;
 use oversample::Decimator;
 use std::f32::consts::{FRAC_PI_4, TAU};
 use std::sync::Arc;
@@ -44,7 +47,8 @@ pub mod live {
     /// the pickup's axis, both in pickup widths.
     pub const SWING: usize = 3;
     pub const OFFSET: usize = 4;
-    /// 1 while that key sounds undamped (held, or by the pedal), else 0.
+    /// 1 while that key sounds undamped (held, or by the pedal), 0 once its
+    /// damper rests on it (between: half-pedal).
     pub const HELD: usize = 5;
     /// The preamp's input peak over the last block (the drive curve's input
     /// before Drive's gain).
@@ -55,6 +59,10 @@ pub mod live {
     pub const VOICING: usize = 8;
     /// The tremolo's depth now (the knob plus the mod wheel), 0..=1.
     pub const TREMOLO_DEPTH: usize = 9;
+    /// The compressor's gain reduction now, dB.
+    pub const COMPRESSION: usize = 10;
+    /// The level the compressor's detector hears now, dB.
+    pub const COMP_INPUT: usize = 11;
 }
 
 const HAMMER: &str = "Hammer";
@@ -63,36 +71,43 @@ const PICKUP: &str = "Pickup";
 const AMP: &str = "Amp";
 const TREMOLO: &str = "Tremolo";
 const SWEEP: &str = "Sweep";
+const COMPRESSOR: &str = "Compressor";
 
 /// Indices into [`CONTROLS`].
 pub const DYNAMICS: usize = 0;
 pub const BELL: usize = 1;
 pub const HARDNESS: usize = 2;
-pub const DECAY: usize = 3;
-pub const SUSTAIN: usize = 4;
-pub const RELEASE: usize = 5;
-pub const AGE: usize = 6;
-pub const BARK: usize = 7;
-pub const VOICING: usize = 8;
-pub const REGISTER: usize = 9;
-pub const AMP_TYPE: usize = 10;
-pub const CABINET: usize = 11;
-pub const DRIVE: usize = 12;
-pub const WIDTH: usize = 13;
-pub const BRIGHT: usize = 14;
-pub const BASS: usize = 15;
-pub const MID: usize = 16;
-pub const TREBLE: usize = 17;
-pub const TREM_DEPTH: usize = 18;
-pub const TREM_RATE: usize = 19;
-pub const TREM_MODE: usize = 20;
-pub const SWEEP_DEPTH: usize = 21;
-pub const SWEEP_RATE: usize = 22;
+pub const LIFT: usize = 3;
+pub const NOISES: usize = 4;
+pub const DECAY: usize = 5;
+pub const SUSTAIN: usize = 6;
+pub const RELEASE: usize = 7;
+pub const AGE: usize = 8;
+pub const BARK: usize = 9;
+pub const VOICING: usize = 10;
+pub const REGISTER: usize = 11;
+pub const AMP_TYPE: usize = 12;
+pub const CABINET: usize = 13;
+pub const DRIVE: usize = 14;
+pub const WIDTH: usize = 15;
+pub const BRIGHT: usize = 16;
+pub const BASS: usize = 17;
+pub const MID: usize = 18;
+pub const TREBLE: usize = 19;
+pub const TREM_TYPE: usize = 20;
+pub const TREM_DEPTH: usize = 21;
+pub const TREM_RATE: usize = 22;
+pub const COMP: usize = 23;
+pub const COMP_ATTACK: usize = 24;
+pub const SWEEP_DEPTH: usize = 25;
+pub const SWEEP_RATE: usize = 26;
 
-pub const CONTROLS: [Control; 23] = [
+pub const CONTROLS: [Control; 27] = [
     Control::new("dynamics", "Dynamics", (0.0, 100.0, 50.0), "%").in_group(HAMMER),
     Control::new("bell", "Bell", (0.0, 200.0, 100.0), "%").in_group(HAMMER),
     Control::new("hardness", "Hammer hardness", (50.0, 200.0, 100.0), "%").in_group(HAMMER),
+    Control::new("lift", "Lift", (0.0, 100.0, 0.0), "%").in_group(HAMMER),
+    Control::new("noises", "Noises", (0.0, 100.0, 25.0), "%").in_group(HAMMER),
     Control::new("decay", "Decay", (25.0, 400.0, 100.0), "%").in_group(TINE),
     Control::new("sustain", "Sustain", (0.0, 100.0, 50.0), "%").in_group(TINE),
     Control::new("release", "Release", (0.02, 1.0, 0.12), "s").in_group(TINE),
@@ -108,12 +123,25 @@ pub const CONTROLS: [Control; 23] = [
     Control::new("bass", "Bass", (-12.0, 12.0, 0.0), "dB").in_group(AMP),
     Control::new("mid", "Mid", (-12.0, 12.0, 0.0), "dB").in_group(AMP),
     Control::new("treble", "Treble", (-12.0, 12.0, 0.0), "dB").in_group(AMP),
+    Control::choice("trem_type", "Tremolo type", &effects::TREMOLO_TYPES, 0).in_group(TREMOLO),
     Control::new("trem_depth", "Tremolo depth", (0.0, 100.0, 0.0), "%").in_group(TREMOLO),
     Control::new("trem_rate", "Tremolo rate", (1.0, 10.0, 4.5), "Hz").in_group(TREMOLO),
-    Control::choice("trem_mode", "Tremolo mode", &["Auto-pan", "Tremolo"], 0).in_group(TREMOLO),
+    Control::new("comp", "Compression", (0.0, 100.0, 0.0), "%").in_group(COMPRESSOR),
+    Control::new("comp_attack", "Compressor attack", (1.0, 50.0, 10.0), "ms").in_group(COMPRESSOR),
     Control::new("sweep_depth", "Sweep depth", (0.0, 100.0, 0.0), "%").in_group(SWEEP),
     Control::new("sweep_rate", "Sweep rate", (0.1, 8.0, 0.6), "Hz").in_group(SWEEP),
 ];
+
+/// The action's noises' peak at Noises 100 and full velocity (after the amp),
+/// and a damper's on a tine ringing at a full-velocity strike's swing (in the
+/// mix, before it).
+const NOISE_LEVEL: f32 = 0.12;
+const DAMPER_NOISE: f32 = 0.2;
+/// How long the pedal takes to move the dampers, seconds.
+const PEDAL_SEAT: f32 = 0.015;
+
+/// The velocity Lift leaves as loud as it was (100 of 127).
+const LIFT_PIVOT: f32 = 100.0 / 127.0;
 
 /// The sweep's (the voicing LFO's) swing at full depth, pickup widths either
 /// side.
@@ -126,6 +154,12 @@ pub const PRESETS: &[(&str, &[(&str, f32)])] = &[
     ("Ballad", &[("bell", 50.0), ("hardness", 75.0), ("bark", 60.0), ("treble", -4.0), ("dynamics", 65.0), ("decay", 130.0), ("amp", 3.0)]),
     ("Barky", &[("bark", 180.0), ("voicing", 55.0), ("drive", 45.0), ("dynamics", 60.0), ("amp", 1.0), ("mid", 3.0)]),
     ("Suitcase", &[("trem_depth", 60.0), ("trem_rate", 5.0), ("bass", 3.0), ("drive", 25.0)]),
+    // Dyno-My-Piano: pickups as close as they go, tines set for overtones, its
+    // own preamp; the 80s ballad sound, evened out.
+    (
+        "Dyno",
+        &[("bark", 150.0), ("voicing", 18.0), ("hardness", 120.0), ("bell", 130.0), ("amp", 4.0), ("trem_type", 1.0), ("trem_depth", 35.0), ("trem_rate", 4.0), ("comp", 35.0), ("lift", 30.0)],
+    ),
 ];
 
 /// Settings derived from the controls.
@@ -133,6 +167,10 @@ pub const PRESETS: &[(&str, &[(&str, f32)])] = &[
 struct Settings {
     /// Dynamic range between velocity 1 and 127, dB.
     range_db: f32,
+    /// How much of that range Lift takes back from the loudness (0..=1).
+    lift: f32,
+    /// The action's noises' level (0..=1).
+    noises: f32,
     bell: f32,
     hardness: f32,
     /// The tonebar's share of the fundamental (its long second stage).
@@ -150,9 +188,12 @@ struct Settings {
     voicing_rate: f32,
     amp: amp::Settings,
     width: f32,
+    trem_kind: usize,
     trem_depth: f32,
     trem_rate: f32,
-    autopan: bool,
+    comp: f32,
+    /// Seconds.
+    comp_attack: f32,
 }
 
 impl Settings {
@@ -160,6 +201,8 @@ impl Settings {
         let v = |i: usize| values[i];
         Self {
             range_db: 12.0 + 0.36 * v(DYNAMICS),
+            lift: v(LIFT) / 100.0,
+            noises: v(NOISES) / 100.0,
             bell: v(BELL) / 100.0,
             hardness: v(HARDNESS) / 100.0,
             sustain: 0.5 * v(SUSTAIN) / 100.0,
@@ -181,9 +224,11 @@ impl Settings {
                 treble: v(TREBLE),
             },
             width: v(WIDTH) / 100.0,
+            trem_kind: CONTROLS[TREM_TYPE].choice_index(v(TREM_TYPE)),
             trem_depth: v(TREM_DEPTH) / 100.0,
             trem_rate: v(TREM_RATE),
-            autopan: CONTROLS[TREM_MODE].choice_index(v(TREM_MODE)) == 0,
+            comp: v(COMP) / 100.0,
+            comp_attack: v(COMP_ATTACK) / 1000.0,
         }
     }
 }
@@ -251,7 +296,12 @@ pub struct EPiano {
     values: [f32; CONTROLS.len()],
     settings: Settings,
     voices: Vec<Voice>,
-    sustain: bool,
+    /// The sustain pedal's position (CC 64), 0 up to 1 down.
+    pedal: f32,
+    /// The action's noises (after the amp), and the dampers' (at the
+    /// oversampled rate, through it).
+    noises: Noises,
+    damper_noises: Noises,
     /// Pitch bend, semitones.
     bend: f32,
     /// Oversampled mix, per channel.
@@ -262,6 +312,8 @@ pub struct EPiano {
     /// The amp's AC coupling (the preamp's asymmetry leaves DC).
     dc: Filter,
     tone: amp::ToneAndCabinet,
+    /// At the oversampled rate, before the preamp.
+    compressor: effects::Compressor,
     /// The tremolo's phase, 0..1.
     trem_phase: f32,
     /// The mod wheel (adds to the tremolo's depth), 0..=1.
@@ -286,13 +338,16 @@ impl EPiano {
             values,
             settings: Settings::new(&values),
             voices: vec![Voice::default(); 128],
-            sustain: false,
+            pedal: 0.0,
+            noises: Noises::new(sample_rate),
+            damper_noises: Noises::new(sample_rate * OVERSAMPLE as f32),
             bend: 0.0,
             mix: [vec![0.0; BLOCK * OVERSAMPLE], vec![0.0; BLOCK * OVERSAMPLE]],
             decimators: [Decimator::new(BLOCK), Decimator::new(BLOCK)],
             preamps: [amp::Preamp::new(sample_rate * OVERSAMPLE as f32); 2],
             dc: Filter::new(FilterMode::HighPass1),
             tone: amp::ToneAndCabinet::default(),
+            compressor: effects::Compressor::default(),
             trem_phase: 0.0,
             wheel: 0.0,
             voicing_phase: 0.0,
@@ -304,6 +359,7 @@ impl EPiano {
         };
         piano.dc.set(20.0, 0.0, 0.0, sample_rate);
         piano.update_amp();
+        piano.update_compressor();
         piano.voicing = piano.settings.voicing;
         piano
     }
@@ -316,6 +372,11 @@ impl EPiano {
     /// The voices sounding (for tests and examples).
     pub fn active_voices(&self) -> usize {
         self.voices.iter().filter(|v| v.active).count()
+    }
+
+    fn update_compressor(&mut self) {
+        let s = &self.settings;
+        self.compressor.set(s.comp, s.comp_attack, self.rate * OVERSAMPLE as f32);
     }
 
     fn update_amp(&mut self) {
@@ -345,6 +406,10 @@ impl EPiano {
             f0,
             swing: s.swing * key_swing(f0, s.register),
             velocity_gain: db_to_gain(-s.range_db * (1.0 - velocity)),
+            // Lift: soft notes louder (and the hardest a little quieter, so the
+            // loudest chords keep their headroom), their tone — their swing —
+            // the same.
+            level: db_to_gain(s.lift * s.range_db * (LIFT_PIVOT - velocity)),
             contact: voice::contact_time(f0, velocity, s.hardness),
             impact: voice::impact_time(f0, velocity, s.hardness),
             bell: s.bell * key_bell(f0, s.register),
@@ -362,6 +427,11 @@ impl EPiano {
         };
         let live = self.live();
         self.voices[key as usize].strike(&strike, &live);
+        // The key hits the keybed as the hammer meets the tine.
+        let loud = s.noises * NOISE_LEVEL * velocity * velocity;
+        let pan = pan(key, s.width);
+        self.noises.play(noises::keybed(key), loud, pan);
+        self.noises.play(noises::HAMMER, 0.3 * loud, pan);
         self.last_key = key;
         self.strikes = self.strikes.wrapping_add(1);
         self.monitor.set(live::STRIKES, (self.strikes % (1 << 24)) as f32);
@@ -374,35 +444,64 @@ impl EPiano {
         let voice = &self.voices[self.last_key as usize];
         self.monitor.set(live::SWING, voice.swing());
         self.monitor.set(live::OFFSET, voice.offset());
-        self.monitor.set(live::HELD, if voice.active && !voice.is_damped() { 1.0 } else { 0.0 });
+        self.monitor.set(live::HELD, if voice.active { 1.0 - voice.damping() } else { 0.0 });
         self.monitor.set(live::LEVEL, self.level);
         self.monitor.set(live::TREMOLO, self.trem_phase);
         self.monitor.set(live::VOICING, self.voicing);
         self.monitor.set(live::TREMOLO_DEPTH, self.trem_depth());
+        self.monitor.set(live::COMPRESSION, self.compressor.reduction_db());
+        self.monitor.set(live::COMP_INPUT, self.compressor.input_db());
         self.level = 0.0;
     }
 
-    fn note_off(&mut self, key: u8) {
+    /// The dampers of keys that are up, from the pedal: resting (1) with it
+    /// up, lifted (0) with it down, and in between brushing the tines —
+    /// half-pedal, for a pedal that sends more than on and off.
+    fn pedal_damper(&self) -> f32 {
+        ((0.75 - self.pedal) / 0.5).clamp(0.0, 1.0)
+    }
+
+    /// The key went up, at release velocity `velocity` (0 or 64: none sent).
+    fn note_off(&mut self, key: u8, velocity: u8) {
+        let damper = self.pedal_damper();
+        let s = &self.settings;
         let voice = &mut self.voices[key as usize];
         if !voice.active || !voice.held {
             return;
         }
-        if self.sustain {
-            voice.held = false;
-            voice.sustained = true;
-        } else {
-            voice.damp();
+        let speed = if velocity == 0 || velocity == 64 { 0.5 } else { velocity as f32 / 127.0 };
+        let ringing = voice.ringing();
+        voice.release(damper, speed);
+        let pan = pan(key, s.width);
+        self.noises.play(noises::KEY_UP, s.noises * NOISE_LEVEL * 0.35 * (0.4 + speed), pan);
+        if damper > 0.5 {
+            let f0 = note_to_hz(key as f32);
+            self.damper_noises.play(noises::damper(f0), s.noises * DAMPER_NOISE * ringing * damper, pan);
         }
     }
 
     fn control_change(&mut self, cc: u8, value: u8) {
         match cc {
             64 => {
-                self.sustain = value >= 64;
-                if !self.sustain {
-                    for voice in self.voices.iter_mut().filter(|v| v.sustained) {
-                        voice.damp();
+                let was = self.pedal;
+                self.pedal = value as f32 / 127.0;
+                let damper = self.pedal_damper();
+                let s = &self.settings;
+                // The rod's thump past halfway; coming up, the dampers land on
+                // every ringing tine.
+                let crossed_down = was < 0.5 && self.pedal >= 0.5;
+                let crossed_up = was >= 0.5 && self.pedal < 0.5;
+                if crossed_down {
+                    self.noises.play(noises::PEDAL_DOWN, s.noises * NOISE_LEVEL * 0.7, 0.0);
+                } else if crossed_up {
+                    self.noises.play(noises::PEDAL_UP, s.noises * NOISE_LEVEL * 0.5, 0.0);
+                }
+                for (key, voice) in self.voices.iter_mut().enumerate().filter(|(_, v)| v.active && !v.held) {
+                    if crossed_up {
+                        let f0 = note_to_hz(key as f32);
+                        self.damper_noises.play(noises::damper(f0), s.noises * DAMPER_NOISE * voice.ringing() * damper, pan(key as u8, s.width));
                     }
+                    voice.set_damper(damper, PEDAL_SEAT);
                 }
             }
             // All sound off: silence now.
@@ -418,7 +517,7 @@ impl EPiano {
             // All notes off: as if every key went up.
             123 => {
                 for key in 0..128 {
-                    self.note_off(key);
+                    self.note_off(key, 0);
                 }
             }
             _ => {}
@@ -440,6 +539,8 @@ impl EPiano {
         for voice in self.voices.iter_mut().filter(|v| v.active) {
             voice.render(mix_l, mix_r, &live);
         }
+        self.damper_noises.render(mix_l, mix_r);
+        self.compressor.process(mix_l, mix_r);
         let mut level = self.level;
         for (mix, preamp) in [&mut *mix_l, &mut *mix_r].into_iter().zip(&mut self.preamps) {
             for x in mix.iter_mut() {
@@ -462,18 +563,13 @@ impl EPiano {
         let depth = self.trem_depth();
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             if depth > 0.0 {
-                let lfo = (TAU * self.trem_phase).sin();
-                let (gl, gr) = if s.autopan {
-                    (1.0 - depth * (1.0 + lfo) / 2.0, 1.0 - depth * (1.0 - lfo) / 2.0)
-                } else {
-                    let g = 1.0 - depth * (1.0 + lfo) / 2.0;
-                    (g, g)
-                };
+                let [gl, gr] = effects::tremolo_gains(s.trem_kind, depth, self.trem_phase);
                 *l *= gl;
                 *r *= gr;
             }
             self.trem_phase = (self.trem_phase + step).fract();
         }
+        self.noises.render(left, right);
     }
 }
 
@@ -484,7 +580,9 @@ impl Engine for EPiano {
         };
         match status & 0xf0 {
             0x90 if data2 > 0 => self.note_on(data1 & 0x7f, data2),
-            0x80 | 0x90 => self.note_off(data1 & 0x7f),
+            // A note-on at velocity 0 sends no release velocity.
+            0x80 => self.note_off(data1 & 0x7f, data2),
+            0x90 => self.note_off(data1 & 0x7f, 0),
             0xb0 => self.control_change(data1, data2),
             // ±2 semitones.
             0xe0 => self.bend = (((data2 as i32) << 7 | data1 as i32) - 8192) as f32 / 8192.0 * 2.0,
@@ -508,6 +606,9 @@ impl Engine for EPiano {
         if (AMP_TYPE..=TREBLE).contains(&index) && index != WIDTH {
             self.update_amp();
         }
+        if index == COMP || index == COMP_ATTACK {
+            self.update_compressor();
+        }
     }
 
     fn monitor(&self) -> Option<Arc<Monitor>> {
@@ -528,7 +629,9 @@ mod tests {
             }
         }
         // The index constants name the controls they mean.
-        assert_eq!(CONTROLS[TREM_MODE].symbol, "trem_mode");
+        assert_eq!(CONTROLS[TREM_TYPE].symbol, "trem_type");
+        assert_eq!(CONTROLS[LIFT].symbol, "lift");
+        assert_eq!(CONTROLS[COMP_ATTACK].symbol, "comp_attack");
         assert_eq!(CONTROLS[VOICING].symbol, "voicing");
         assert_eq!(CONTROLS[SUSTAIN].symbol, "sustain");
         assert_eq!(CONTROLS[REGISTER].symbol, "register");

@@ -4,6 +4,11 @@
 //! - **Modes**: complex one-pole resonators `z ← p·z + g·force`, the tine's
 //!   displacement their imaginary parts' sum. `p = r·e^{jω}`: changing `r`
 //!   (the damper falling) changes the decay without a click.
+//! - **Damper**: a felt that rests on the tine (0: lifted, 1: resting). Its
+//!   decay is the free one's and Release's blended geometrically by how hard it
+//!   rests, so half-pedal (dampers brushing the tines) gives a tail between the
+//!   two; it seats over a few milliseconds, slower when the key comes up
+//!   slowly (release velocity), which also lengthens the release a little.
 //! - **Hammer**: Gaussian force pulses (σ = T/5); a pulse's spectrum,
 //!   `exp(−2(πfσ)²)`, falls off above ~1/T without nulls (a half-sine's nulls
 //!   would make a mode vanish at some velocity). The neoprene tip stays on the
@@ -66,6 +71,8 @@ pub struct Strike {
     pub swing: f32,
     /// Displacement gain of this velocity (≤ 1).
     pub velocity_gain: f32,
+    /// Output gain (Lift: ≥ 1 for soft notes; the swing, so the tone, unchanged).
+    pub level: f32,
     /// The hammer's contact time, seconds: how long it pushes the tine.
     pub contact: f32,
     /// The impact's edge, seconds: what rings the bell.
@@ -118,9 +125,16 @@ pub struct Voice {
     pub active: bool,
     /// The key is down.
     pub held: bool,
-    /// The key is up but the sustain pedal holds it.
-    pub sustained: bool,
-    damped: bool,
+    /// The damper on the tine (0: lifted, 1: resting on it), where it is
+    /// going, and how fast (per second).
+    damper: f32,
+    damper_target: f32,
+    damper_speed: f32,
+    /// Release's factor, from how fast the key came up.
+    release_scale: f32,
+    /// The full-velocity swing and the output gain (Lift) of the strike.
+    full_swing: f32,
+    level: f32,
     f0: f32,
     modes: [Mode; MODES.len()],
     /// The fundamental's swing along the pickup's ridge.
@@ -166,8 +180,11 @@ impl Voice {
         }
         self.active = true;
         self.held = true;
-        self.sustained = false;
-        self.damped = false;
+        self.damper = 0.0;
+        self.damper_target = 0.0;
+        self.release_scale = 1.0;
+        self.full_swing = s.swing.max(1e-3);
+        self.level = s.level;
         self.f0 = s.f0;
         self.key_offset = s.voicing_offset;
         let pulse_len = (s.contact * live.rate).round().max(2.0);
@@ -212,15 +229,24 @@ impl Voice {
         // dΦ/dt of a swing a at f0 peaks at a·2π·f0·MAX_SLOPE.
         self.scale = live.rate / (TAU * s.f0 * s.swing.max(1e-3) * MAX_SLOPE);
         self.reference = amplitude.max(1e-6);
-        self.left = s.left;
-        self.right = s.right;
+        self.left = s.left * s.level;
+        self.right = s.right * s.level;
     }
 
-    /// The key went up (with the pedal up): the damper falls.
-    pub fn damp(&mut self) {
+    /// The key went up `speed` fast (0..=1, 0.5 as usual), its damper going
+    /// to `damper` (0 with the pedal down, 1 with it up).
+    pub fn release(&mut self, damper: f32, speed: f32) {
         self.held = false;
-        self.sustained = false;
-        self.damped = true;
+        // A key let up fast drops its damper hard: ×0.66 the release, seated
+        // in 4 ms; let up slowly, ×1.5 and 40 ms, the note fading out.
+        self.release_scale = 2f32.powf((0.5 - speed) * 1.2);
+        self.set_damper(damper, 0.04 * 0.1f32.powf(speed));
+    }
+
+    /// Moves the damper (a key up) to `damper` over `seconds`: the pedal.
+    pub fn set_damper(&mut self, damper: f32, seconds: f32) {
+        self.damper_target = damper;
+        self.damper_speed = 1.0 / seconds.max(1e-4);
     }
 
     /// Stops it at once.
@@ -241,24 +267,41 @@ impl Voice {
         self.offset
     }
 
-    /// The damper has fallen (the key is up, the pedal too).
-    pub fn is_damped(&self) -> bool {
-        self.damped
+    /// Where the damper is going: 0 lifted (the key held, or the pedal
+    /// down), 1 resting on the tine.
+    pub fn damping(&self) -> f32 {
+        self.damper_target
+    }
+
+    /// How hard the tine rings now, against a full-velocity strike's swing,
+    /// with its output gain (for the damper's noise as it lands).
+    pub fn ringing(&self) -> f32 {
+        if !self.active {
+            return 0.0;
+        }
+        (self.swing() / self.full_swing * self.level).min(2.0)
     }
 
     /// Adds `left.len()` samples of the voice to `left` and `right`.
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32], live: &Live) {
+        // The damper, once a block.
+        let step = self.damper_speed * left.len() as f32 / live.rate;
+        self.damper += (self.damper_target - self.damper).clamp(-step, step);
+        let release = live.release * self.release_scale;
+        let damper = self.damper;
+        // Free, resting, or between (brushing): blended geometrically.
+        let decay_of = |free: f32, damped: f32| if damper <= 0.0 { free } else { free.powf(1.0 - damper) * damped.min(free).powf(damper) };
         // Each mode's pole for this block.
         let mut poles = [(0.0f32, 0.0f32); MODES.len()];
         for (pole, mode) in poles.iter_mut().zip(&self.modes) {
-            let decay = if self.damped { mode.decay.min(live.release * mode.ratio.powf(-0.3)) } else { mode.decay };
+            let decay = decay_of(mode.decay, release * mode.ratio.powf(-0.3));
             let r = (-6.907_755 / (decay.max(1e-3) * live.rate)).exp();
             let w = TAU * self.f0 * mode.ratio * live.pitch / live.rate;
             *pole = (r * w.cos(), r * w.sin());
         }
         let sideways_pole = {
             let mode = &self.sideways;
-            let decay = if self.damped { mode.decay.min(live.release) } else { mode.decay };
+            let decay = decay_of(mode.decay, release);
             let r = (-6.907_755 / (decay.max(1e-3) * live.rate)).exp();
             let w = TAU * self.f0 * mode.ratio * live.pitch / live.rate;
             (r * w.cos(), r * w.sin())
@@ -348,6 +391,7 @@ mod tests {
             f0,
             swing: 0.3,
             velocity_gain: velocity,
+            level: 1.0,
             contact: contact_time(f0, velocity, 1.0),
             impact: impact_time(f0, velocity, 1.0),
             bell: 0.0,
@@ -424,9 +468,24 @@ mod tests {
     fn a_damped_voice_falls_silent_and_stops() {
         let (mut voice, live) = strike(60, 1.0, 0.5);
         render(&mut voice, &live, 9600);
-        voice.damp();
+        voice.release(1.0, 0.5);
         // 0.1 s release: −90 dB well within a second.
         render(&mut voice, &live, 96000);
         assert!(!voice.active);
+    }
+
+    #[test]
+    fn half_pedal_rings_on_between_free_and_damped() {
+        let after = |damper: f32| {
+            let (mut voice, live) = strike(60, 1.0, 0.5);
+            render(&mut voice, &live, 9600);
+            voice.release(damper, 0.5);
+            render(&mut voice, &live, 48000);
+            voice.swing()
+        };
+        let (free, half, damped) = (after(0.0), after(0.5), after(1.0));
+        // Half a second on: free barely down, damped long gone, half-pedal
+        // ringing well below the one and well above the other.
+        assert!(half < free / 4.0 && half > damped * 1000.0, "free {free}, half {half}, damped {damped}");
     }
 }

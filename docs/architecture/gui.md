@@ -468,10 +468,13 @@ gets **its own window** instead (`EpianoWindow` in `ui/epiano_window.slint`, `sr
 window" — a header (preset `Select`, the Model dropdown — "Tine" only so far), the Hammer,
 Tine, Pickup and Amp sections (each a display over its knobs, `ParamKnob`s on the same
 `ParamRow` model in the core's control order, so `show_param_value`/`refresh_param_rows`
-keep it current; Hammer: Touch, Bell, Hammer; Tine: Decay, Release, Sustain and Age below;
+keep it current; Hammer: Touch, Bell, Hammer, and Lift and Noises below; Tine: Decay, Release, Sustain and Age below;
 Pickup: Bark, Voicing, Register; the Amp card has the amp type and cabinet `Select`s under its
-displays, then Drive, Width and a Bright `Toggle`, then Bass, Mid, Treble), the
-tremolo and the sweep (the voicing LFO: two seconds of it, the voicing now as a dot); each section's explanation is the tooltip of an (i) by its
+displays, then Drive, Width and a Bright `Toggle`, then Bass, Mid, Treble), then
+along the bottom the tremolo (its gains over a second, a type `Select`, Depth, Rate), the
+compressor (its static curve with a dot where the detector's level is on it now, a
+gain-reduction bar falling from the top, Amount, Attack) and
+the sweep (the voicing LFO: two seconds of it, the voicing now as a dot); each section's explanation is the tooltip of an (i) by its
 title. Rust draws the displays (`EpianoDrawing`: SVG path commands in each display's pixels,
 from `live_keys_epiano::display`, redrawn by `EpianoView::tick` when a value changes) and
 their live parts (`EpianoLive`, every poll, from the instrument's `Monitor` —

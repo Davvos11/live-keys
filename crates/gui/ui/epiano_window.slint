@@ -1,17 +1,17 @@
 // The electric piano's own window (Penpot: "Electric piano 1: its own
 // window"), opened by the slot header's gear in place of the parameter
 // window: four sections in signal order (Hammer, Tine, Pickup, Amp), each a
-// display over its knobs, and the tremolo along the bottom. Rust
-// (`src/epiano.rs`) draws the displays — every curve comes as SVG path
-// commands in the display's own pixels — and their live parts; this file lays
-// them out and turns knobs and handles into `set-param`.
+// display over its knobs, and the effects (tremolo, compressor, sweep)
+// along the bottom. Rust (`src/epiano.rs`) draws the displays — every curve
+// comes as SVG path commands in the display's own pixels — and their live
+// parts; this file lays them out and turns knobs and handles into `set-param`.
 //
 // `params` are the plugin's parameter rows, in the core's control order
 // (`live_keys_epiano::CONTROLS`): the indices below are that order.
 import { ParamRow } from "globals.slint";
 import { Theme, Select } from "widgets.slint";
 import { LabelledKnob } from "knob.slint";
-import { Lever, Toggle } from "panel.slint";
+import { Toggle } from "panel.slint";
 
 // What Rust draws from the controls' values; redrawn when one changes.
 export struct EpianoDrawing {
@@ -66,6 +66,8 @@ export struct EpianoDrawing {
     lfo-right: string,
     // Sweep: two seconds of the pickup's voicing (how far off-centre).
     sweep: string,
+    // Compressor: its static curve, input against output.
+    comp: string,
 }
 
 // What changes as it plays; updated every poll.
@@ -104,6 +106,13 @@ export struct EpianoLive {
     trem-depth: float,
     lfo-left: string,
     lfo-right: string,
+    // The compressor's gain reduction now, of the meter's full scale (0..1).
+    comp-reduction: float,
+    // Where the compressor's input is on its curve now (hidden when quiet or
+    // off).
+    comp: bool,
+    comp-x: float,
+    comp-y: float,
 }
 
 // The design's colours for the window beyond the theme's.
@@ -122,26 +131,30 @@ global Controls {
     out property <int> dynamics: 0;
     out property <int> bell: 1;
     out property <int> hardness: 2;
-    out property <int> decay: 3;
-    out property <int> sustain: 4;
-    out property <int> release: 5;
-    out property <int> age: 6;
-    out property <int> bark: 7;
-    out property <int> voicing: 8;
-    out property <int> register: 9;
-    out property <int> amp: 10;
-    out property <int> cabinet: 11;
-    out property <int> drive: 12;
-    out property <int> width: 13;
-    out property <int> bright: 14;
-    out property <int> bass: 15;
-    out property <int> mid: 16;
-    out property <int> treble: 17;
-    out property <int> trem-depth: 18;
-    out property <int> trem-rate: 19;
-    out property <int> trem-mode: 20;
-    out property <int> sweep-depth: 21;
-    out property <int> sweep-rate: 22;
+    out property <int> lift: 3;
+    out property <int> noises: 4;
+    out property <int> decay: 5;
+    out property <int> sustain: 6;
+    out property <int> release: 7;
+    out property <int> age: 8;
+    out property <int> bark: 9;
+    out property <int> voicing: 10;
+    out property <int> register: 11;
+    out property <int> amp: 12;
+    out property <int> cabinet: 13;
+    out property <int> drive: 14;
+    out property <int> width: 15;
+    out property <int> bright: 16;
+    out property <int> bass: 17;
+    out property <int> mid: 18;
+    out property <int> treble: 19;
+    out property <int> trem-type: 20;
+    out property <int> trem-depth: 21;
+    out property <int> trem-rate: 22;
+    out property <int> comp: 23;
+    out property <int> comp-attack: 24;
+    out property <int> sweep-depth: 25;
+    out property <int> sweep-rate: 26;
 }
 
 // An (i) whose tooltip explains a section.
@@ -354,7 +367,7 @@ export component EpianoWindow inherits Window {
         width: 240px;
         height: 444px;
         title: "HAMMER";
-        info: "A rubber-tipped hammer pushes the tine for a few milliseconds, longest on low keys, so notes start round. Its first sharp touch rings the tonebar's chime (Bell), mostly in the upper register; play harder and it chimes more. Hammer sets how hard the tip is. The hollow bell tone of a centred pickup is Voicing.";
+        info: "A rubber-tipped hammer pushes the tine for a few milliseconds, longest on low keys, so notes start round. Its first sharp touch rings the tonebar's chime (Bell), mostly in the upper register; play harder and it chimes more. Hammer sets how hard the tip is. Lift makes soft notes louder without changing their tone, so they speak through a mix. Noises: the action you'd hear beside the piano — keys thumping and returning, the pedal, and dampers rattling as they land on ringing tines. The hollow bell tone of a centred pickup is Voicing.";
         Display {
             x: 14px;
             y: 34px;
@@ -390,6 +403,8 @@ export component EpianoWindow inherits Window {
         ParamKnob { x: 20px; y: 264px; name: "Touch"; param: root.params[Controls.dynamics]; default-value: root.defaults[Controls.dynamics]; set(v) => { root.set(Controls.dynamics, v); } }
         ParamKnob { x: 92px; y: 264px; name: "Bell"; param: root.params[Controls.bell]; default-value: root.defaults[Controls.bell]; set(v) => { root.set(Controls.bell, v); } }
         ParamKnob { x: 164px; y: 264px; name: "Hammer"; param: root.params[Controls.hardness]; default-value: root.defaults[Controls.hardness]; set(v) => { root.set(Controls.hardness, v); } }
+        ParamKnob { x: 56px; y: 348px; name: "Lift"; param: root.params[Controls.lift]; default-value: root.defaults[Controls.lift]; set(v) => { root.set(Controls.lift, v); } }
+        ParamKnob { x: 128px; y: 348px; name: "Noises"; param: root.params[Controls.noises]; default-value: root.defaults[Controls.noises]; set(v) => { root.set(Controls.noises, v); } }
     }
 
     // Tine.
@@ -399,7 +414,7 @@ export component EpianoWindow inherits Window {
         width: 240px;
         height: 444px;
         title: "TINE";
-        info: "The tine rings like a tuning fork: a chime that fades fast, then a long, pure tone; low keys ring longer. Sustain is how much the tonebar carries the note on after its first drop. Release is the damper on key-up; Age makes every key a little different.";
+        info: "The tine rings like a tuning fork: a chime that fades fast, then a long, pure tone; low keys ring longer. Sustain is how much the tonebar carries the note on after its first drop. Release is the damper on key-up: let a key up slowly (on a keyboard that sends release velocity) and it fades longer; hold the pedal part-way and the dampers brush the tines, between ringing on and stopping. Age makes every key a little different.";
         Display {
             x: 14px;
             y: 34px;
@@ -524,7 +539,7 @@ export component EpianoWindow inherits Window {
         width: 240px;
         height: 444px;
         title: "AMP";
-        info: "The amp and its speakers. Suitcase: the Rhodes' own, warm and soft. Valve amp: a valve stage amp, scooped mids, breaks up and sags when pushed. Clean amp: flat and stiff, clean until hard. DI: straight to the desk. Drive pushes the preamp, Bright lifts the treble (most at low drive), Width spreads low keys left and high keys right; the cabinet follows the amp unless you pick one.";
+        info: "The amp and its speakers. Suitcase: the Rhodes' own, warm and soft. Valve amp: a valve stage amp, scooped mids, breaks up and sags when pushed. Clean amp: flat and stiff, clean until hard. Dyno: the Dyno-My-Piano's preamp, clean with a lifted presence for the glassy '80s sound. DI: straight to the desk. Drive pushes the preamp, Bright lifts the treble (most at low drive), Width spreads low keys left and high keys right; the cabinet follows the amp unless you pick one.";
         Display {
             x: 14px;
             y: 34px;
@@ -649,14 +664,14 @@ export component EpianoWindow inherits Window {
     Section {
         x: 16px;
         y: 536px;
-        width: 680px;
+        width: 480px;
         height: 140px;
         title: "TREMOLO";
-        info: "The Suitcase's vibrato: Pan swings the sound between the left and right speakers, Trem pulses both at once. The mod wheel adds depth, up to full: the ring round Depth shows where it has it.";
+        info: "The Suitcase's vibrato, its preamp's three generations. Peterson (1970s): pans through a lamp and photocell, both sides dipping together where they cross. Janus (late '70s): swings harder, and the sound drops a little with it on. Mono: both sides at once. The mod wheel adds depth, up to full: the ring round Depth shows where it has it.";
         Display {
             x: 14px;
             y: 34px;
-            width: 380px;
+            width: 190px;
             height: 92px;
             Curve { commands: root.live.lfo-left != "" ? root.live.lfo-left : root.drawing.lfo-left; stroke: Theme.accent; stroke-width: 2px; }
             Curve { commands: root.live.lfo-right != "" ? root.live.lfo-right : root.drawing.lfo-right; stroke: EpianoColours.bell; stroke-width: 2px; }
@@ -664,17 +679,26 @@ export component EpianoWindow inherits Window {
             Dot { cx: 14; cy: 80; size: 4px + 6px * root.live.trem-left; background: Theme.accent; }
             Dot { cx: 30; cy: 80; size: 4px + 6px * root.live.trem-right; background: EpianoColours.bell; }
         }
-        Lever {
-            x: 420px;
+        Text {
+            x: 218px;
             y: 40px;
-            choices: ["Pan", "Trem"];
-            label: "Mode";
-            index: Math.round(root.value(Controls.trem-mode));
-            picked(index) => { root.set(Controls.trem-mode, index); }
+            text: "Type";
+            font-size: Theme.small-font-size;
+            color: Theme.text-muted;
+        }
+        Select {
+            x: 218px;
+            y: 60px;
+            width: 118px;
+            model: root.params[Controls.trem-type].choices;
+            current-index: root.params[Controls.trem-type].choice-index;
+            property <int> source: root.params[Controls.trem-type].choice-index;
+            changed source => { self.current-index = self.source; }
+            selected(index) => { root.set(Controls.trem-type, index); }
         }
         // The mod wheel adds depth: how far it can take it, and where it is now.
         ParamKnob {
-            x: 502px;
+            x: 350px;
             y: 40px;
             name: "Depth";
             param: root.params[Controls.trem-depth];
@@ -685,28 +709,65 @@ export component EpianoWindow inherits Window {
             mod-value: root.live.trem-depth;
             set(v) => { root.set(Controls.trem-depth, v); }
         }
-        ParamKnob { x: 582px; y: 40px; name: "Rate"; param: root.params[Controls.trem-rate]; default-value: root.defaults[Controls.trem-rate]; set(v) => { root.set(Controls.trem-rate, v); } }
+        ParamKnob { x: 410px; y: 40px; name: "Rate"; param: root.params[Controls.trem-rate]; default-value: root.defaults[Controls.trem-rate]; set(v) => { root.set(Controls.trem-rate, v); } }
+    }
+
+    // Compressor.
+    Section {
+        x: 512px;
+        y: 536px;
+        width: 244px;
+        height: 140px;
+        title: "COMP";
+        info: "A compressor before the amp, as a pedal would be: Amount evens out your touch, loud notes come down and soft ones up. A slow Attack lets each strike through before it bites, for more snap. The curve is input against output, the dot where you're playing on it now; the bar beside it how much it is taking off.";
+        Display {
+            x: 14px;
+            y: 34px;
+            width: 92px;
+            height: 92px;
+            Curve { commands: "M 4 88 L 88 4"; stroke: EpianoColours.grid; stroke-width: 1px; }
+            Curve { commands: root.drawing.comp; stroke: Theme.accent; stroke-width: 2px; }
+            if root.live.comp : Dot { cx: root.live.comp-x; cy: root.live.comp-y; size: 7px; background: white; }
+            Note { x: 4px; y: 2px; text: "in → out"; }
+        }
+        // The gain reduction, falling from the top.
+        Rectangle {
+            x: 112px;
+            y: 34px;
+            width: 8px;
+            height: 92px;
+            border-radius: 2px;
+            background: EpianoColours.display;
+            clip: true;
+            Rectangle {
+                y: 0;
+                height: parent.height * root.live.comp-reduction;
+                background: EpianoColours.bell;
+            }
+        }
+        ParamKnob { x: 128px; y: 40px; name: "Amount"; param: root.params[Controls.comp]; default-value: root.defaults[Controls.comp]; set(v) => { root.set(Controls.comp, v); } }
+        ParamKnob { x: 186px; y: 40px; name: "Attack"; param: root.params[Controls.comp-attack]; default-value: root.defaults[Controls.comp-attack]; set(v) => { root.set(Controls.comp-attack, v); } }
     }
 
     // Sweep.
     Section {
-        x: 712px;
+        x: 772px;
         y: 536px;
-        width: 312px;
+        width: 252px;
         height: 140px;
         title: "SWEEP";
         info: "Not on a real Rhodes: slowly moves the pickup's voicing, so the tone sweeps between round and hollow.";
         Display {
             x: 14px;
             y: 34px;
-            width: 140px;
+            width: 110px;
             height: 92px;
             Curve { commands: root.drawing.sweep; stroke: Theme.accent; stroke-width: 2px; }
-            Dot { cx: 132; cy: root.live.sweep-y; size: 8px; background: white; }
+            Dot { cx: 102; cy: root.live.sweep-y; size: 8px; background: white; }
             Note { x: 4px; y: 2px; text: "hollow"; }
             Note { x: 4px; y: 78px; text: "round"; }
         }
-        ParamKnob { x: 170px; y: 40px; name: "Depth"; param: root.params[Controls.sweep-depth]; default-value: root.defaults[Controls.sweep-depth]; set(v) => { root.set(Controls.sweep-depth, v); } }
-        ParamKnob { x: 240px; y: 40px; name: "Rate"; param: root.params[Controls.sweep-rate]; default-value: root.defaults[Controls.sweep-rate]; set(v) => { root.set(Controls.sweep-rate, v); } }
+        ParamKnob { x: 134px; y: 40px; name: "Depth"; param: root.params[Controls.sweep-depth]; default-value: root.defaults[Controls.sweep-depth]; set(v) => { root.set(Controls.sweep-depth, v); } }
+        ParamKnob { x: 192px; y: 40px; name: "Rate"; param: root.params[Controls.sweep-rate]; default-value: root.defaults[Controls.sweep-rate]; set(v) => { root.set(Controls.sweep-rate, v); } }
     }
 }

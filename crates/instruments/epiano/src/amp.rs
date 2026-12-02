@@ -11,13 +11,18 @@
 //! - **Clean amp**: a solid-state clean amp — flat, stiff, clipping only
 //!   when pushed hard — into two 12″ speakers.
 //! - **DI**: straight into the desk — the gentlest preamp, no speaker.
+//! - **Dyno**: Dyno-My-Piano's replacement preamp (Chuck Monte, from 1974):
+//!   clean and solid-state, its Overtone control lifting the upper
+//!   harmonics (a presence lift here), its Bass Boost a low shelf (Bass);
+//!   no speaker — the 80s sound went to the desk. The rest of the Dyno sound
+//!   is the setup: pickups close, tines voiced for overtones (the Dyno preset).
 //!
 //! The preamp runs at the oversampled rate (it bends the signal); the tone
 //! stack and the cabinet run after the decimator.
 
 use live_keys_dsp::{Filter, FilterMode};
 
-pub const AMP_TYPES: [&str; 4] = ["Suitcase", "Valve amp", "Clean amp", "DI"];
+pub const AMP_TYPES: [&str; 5] = ["Suitcase", "Valve amp", "Clean amp", "DI", "Dyno"];
 pub const CABINETS: [&str; 5] = ["Auto", "4×12", "2×12", "1×12", "None"];
 
 /// What an amp type does.
@@ -36,15 +41,19 @@ struct Voicing {
     mid_hz: f32,
     treble_hz: f32,
     scoop_db: f32,
+    /// A built-in presence lift (Hz, dB).
+    presence_hz: f32,
+    presence_db: f32,
     /// The cabinet "Auto" picks (an index into [`CABINETS`]).
     cabinet: usize,
 }
 
-const VOICINGS: [Voicing; 4] = [
-    Voicing { stiff: false, bias: 0.15, sag: 0.0, drive: 1.0, bass_hz: 150.0, mid_hz: 600.0, treble_hz: 2000.0, scoop_db: 0.0, cabinet: 1 },
-    Voicing { stiff: false, bias: 0.35, sag: 1.5, drive: 1.3, bass_hz: 120.0, mid_hz: 500.0, treble_hz: 2500.0, scoop_db: -5.0, cabinet: 2 },
-    Voicing { stiff: true, bias: 0.02, sag: 0.0, drive: 0.8, bass_hz: 100.0, mid_hz: 800.0, treble_hz: 3000.0, scoop_db: 0.0, cabinet: 2 },
-    Voicing { stiff: false, bias: 0.0, sag: 0.0, drive: 0.5, bass_hz: 150.0, mid_hz: 600.0, treble_hz: 2000.0, scoop_db: 0.0, cabinet: 4 },
+const VOICINGS: [Voicing; 5] = [
+    Voicing { stiff: false, bias: 0.15, sag: 0.0, drive: 1.0, bass_hz: 150.0, mid_hz: 600.0, treble_hz: 2000.0, scoop_db: 0.0, presence_hz: 3500.0, presence_db: 0.0, cabinet: 1 },
+    Voicing { stiff: false, bias: 0.35, sag: 1.5, drive: 1.3, bass_hz: 120.0, mid_hz: 500.0, treble_hz: 2500.0, scoop_db: -5.0, presence_hz: 3500.0, presence_db: 0.0, cabinet: 2 },
+    Voicing { stiff: true, bias: 0.02, sag: 0.0, drive: 0.8, bass_hz: 100.0, mid_hz: 800.0, treble_hz: 3000.0, scoop_db: 0.0, presence_hz: 3500.0, presence_db: 0.0, cabinet: 2 },
+    Voicing { stiff: false, bias: 0.0, sag: 0.0, drive: 0.5, bass_hz: 150.0, mid_hz: 600.0, treble_hz: 2000.0, scoop_db: 0.0, presence_hz: 3500.0, presence_db: 0.0, cabinet: 4 },
+    Voicing { stiff: true, bias: 0.01, sag: 0.0, drive: 0.6, bass_hz: 110.0, mid_hz: 700.0, treble_hz: 4000.0, scoop_db: -1.5, presence_hz: 3200.0, presence_db: 5.0, cabinet: 4 },
 ];
 
 /// A cabinet's filters, as (mode, Hz, resonance dB, gain dB).
@@ -191,6 +200,7 @@ pub struct ToneAndCabinet {
     mid: Filter,
     treble: Filter,
     bright: Filter,
+    presence: Filter,
     cabinet: [Filter; MAX_STAGES],
     stages: usize,
 }
@@ -202,6 +212,7 @@ impl Default for ToneAndCabinet {
             mid: Filter::new(FilterMode::Bell),
             treble: Filter::new(FilterMode::HighShelf),
             bright: Filter::new(FilterMode::HighShelf),
+            presence: Filter::new(FilterMode::Bell),
             cabinet: [Filter::new(FilterMode::Bell); MAX_STAGES],
             stages: 0,
         }
@@ -215,6 +226,7 @@ impl ToneAndCabinet {
         self.mid.set(v.mid_hz, 0.0, settings.mid + v.scoop_db, rate);
         self.treble.set(v.treble_hz, 0.0, settings.treble, rate);
         self.bright.set(BRIGHT_HZ, 0.0, settings.bright_db(), rate);
+        self.presence.set(v.presence_hz, 0.0, v.presence_db, rate);
         let stages = CABINET_STAGES[settings.cabinet()];
         for (filter, &(mode, hz, resonance, gain)) in self.cabinet.iter_mut().zip(stages) {
             if filter.mode() != mode {
@@ -227,7 +239,7 @@ impl ToneAndCabinet {
 
     /// Filters a block of both channels in place.
     pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
-        for filter in [&mut self.bass, &mut self.mid, &mut self.treble, &mut self.bright] {
+        for filter in [&mut self.bass, &mut self.mid, &mut self.treble, &mut self.bright, &mut self.presence] {
             if filter.is_identity() {
                 continue;
             }
@@ -252,6 +264,7 @@ pub fn tone_db(settings: &Settings, f: f32) -> f32 {
         + bell_db(f, v.mid_hz, settings.mid + v.scoop_db)
         + shelf_db(f, v.treble_hz, settings.treble, true)
         + shelf_db(f, BRIGHT_HZ, settings.bright_db(), true)
+        + bell_db(f, v.presence_hz, v.presence_db)
 }
 
 /// The tone stack's middle: where the Mid band sits (Hz).

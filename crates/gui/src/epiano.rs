@@ -9,7 +9,7 @@
 use crate::{EpianoDrawing, EpianoWindow, ParamRow};
 use live_keys_builtin::Monitor;
 use live_keys_epiano::display::{self, SHOWN_KEY, Values};
-use live_keys_epiano::{RELEASE, TREM_DEPTH, TREM_MODE, TREM_RATE, live};
+use live_keys_epiano::{COMP, CONTROLS, RELEASE, TREM_DEPTH, TREM_RATE, TREM_TYPE, effects, live};
 use slint::{Model, SharedString};
 use std::fmt::Write;
 use std::sync::Arc;
@@ -89,7 +89,7 @@ impl EpianoView {
         live.playhead = false;
         if let Some(note) = &mut self.note {
             let t = note.struck.elapsed().as_secs_f32();
-            if note.released.is_none() && get(live::HELD) == 0.0 {
+            if note.released.is_none() && get(live::HELD) < 0.5 {
                 note.released = Some(t);
                 note_changed = true;
             }
@@ -151,6 +151,12 @@ impl EpianoView {
         live.sweep_y = SWEEP.y(get(live::VOICING).abs());
         let depth = get(live::TREMOLO_DEPTH);
         live.trem_depth = depth;
+        live.comp_reduction = (get(live::COMPRESSION) / REDUCTION_DB).min(1.0);
+        let input = get(live::COMP_INPUT);
+        let amount = v[COMP] / 100.0;
+        live.comp = amount > 0.0 && input > COMPRESSOR.min;
+        live.comp_x = COMPRESSOR.x(input);
+        live.comp_y = COMPRESSOR.y(input + effects::compressor_gain_db(amount, input));
         if redraw || (depth - self.trem_depth).abs() > 0.004 {
             self.trem_depth = depth;
             live.lfo_left = lfo_curve(v, depth, 0);
@@ -214,11 +220,16 @@ const FLUX: Plot = Plot { min: -2.5, max: 2.5, log: false, left: 6.0, right: 206
 const DRIVE: Plot = Plot { min: -0.6, max: 0.6, log: false, left: 4.0, right: 100.0, low: -0.6, high: 0.6, bottom: 100.0, top: 4.0 };
 /// Frequency against dB (Amp, 104×104): 3 px per dB, as the handles drag.
 const TONE: Plot = Plot { min: 30.0, max: 16000.0, log: true, left: 4.0, right: 100.0, low: -16.0, high: 16.0, bottom: 100.0, top: 4.0 };
-/// A second of the tremolo's gains (Tremolo, 380×92).
-/// Two seconds of the voicing's distance off-centre (Sweep, 140×92): centred
+/// Two seconds of the voicing's distance off-centre (Sweep, 110×92): centred
 /// (hollow) at the top.
-const SWEEP: Plot = Plot { min: 0.0, max: 2.0, log: false, left: 4.0, right: 124.0, low: 0.0, high: 1.6, bottom: 14.0, top: 82.0 };
-const LFO: Plot = Plot { min: 0.0, max: 1.0, log: false, left: 6.0, right: 374.0, low: 0.0, high: 1.0, bottom: 82.0, top: 10.0 };
+const SWEEP: Plot = Plot { min: 0.0, max: 2.0, log: false, left: 4.0, right: 94.0, low: 0.0, high: 1.6, bottom: 14.0, top: 82.0 };
+/// A second of the tremolo's gains (Tremolo, 190×92).
+const LFO: Plot = Plot { min: 0.0, max: 1.0, log: false, left: 6.0, right: 184.0, low: 0.0, high: 1.0, bottom: 82.0, top: 10.0 };
+/// The compressor's input against its output, dB (Compressor, 92×92; the
+/// same scale both ways, so unity is the diagonal).
+const COMPRESSOR: Plot = Plot { min: -42.0, max: 6.0, log: false, left: 4.0, right: 88.0, low: -42.0, high: 6.0, bottom: 88.0, top: 4.0 };
+/// The gain-reduction meter's full scale, dB.
+const REDUCTION_DB: f32 = 24.0;
 
 /// Everything drawn from the controls' values.
 fn drawing(v: &Values) -> EpianoDrawing {
@@ -338,6 +349,7 @@ fn drawing(v: &Values) -> EpianoDrawing {
         treble_x: TONE.x(8000.0),
         treble_y: TONE.y(display::tone(v, 8000.0)),
         fan: fan.into(),
+        comp: curve(COMPRESSOR.points(96).map(|(l, x)| (x, COMPRESSOR.y(l + effects::compressor_gain_db(v[COMP] / 100.0, l))))),
         lfo_left: lfo_curve(v, v[TREM_DEPTH] / 100.0, 0),
         sweep: curve(SWEEP.points(140).map(|(t, x)| (x, SWEEP.y(display::sweep(v, t).abs())))),
         lfo_right: lfo_curve(v, v[TREM_DEPTH] / 100.0, 1),
@@ -347,13 +359,7 @@ fn drawing(v: &Values) -> EpianoDrawing {
 /// The tremolo's left and right gains at `depth` (0..=1) and `phase` (0..1),
 /// as the model applies them.
 fn tremolo_gains(v: &Values, depth: f32, phase: f32) -> [f32; 2] {
-    let lfo = (std::f32::consts::TAU * phase).sin();
-    if v[TREM_MODE].round() == 0.0 {
-        [1.0 - depth * (1.0 + lfo) / 2.0, 1.0 - depth * (1.0 - lfo) / 2.0]
-    } else {
-        let gain = 1.0 - depth * (1.0 + lfo) / 2.0;
-        [gain, gain]
-    }
+    effects::tremolo_gains(CONTROLS[TREM_TYPE].choice_index(v[TREM_TYPE]), depth, phase)
 }
 
 /// An amplitude in dB, floored.

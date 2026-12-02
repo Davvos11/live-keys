@@ -98,8 +98,8 @@ cents, note ↔ Hz. Unit-tested (filter responses measured on sines, LFO timing,
 ## crates/instruments/epiano (live-keys-epiano)
 
 The modelled electric piano (design: `docs/design/own-plugins.md` §2): Rhodes so far, nothing
-sampled. `EPiano::new(rate)` is an `Engine`; `CONTROLS` (23, in groups Hammer, Tine, Pickup, Amp,
-Tremolo, Sweep) and `PRESETS` as the piano's. **One voice per key** (128, pre-allocated; `voice.rs`): a
+sampled. `EPiano::new(rate)` is an `Engine`; `CONTROLS` (27, in groups Hammer, Tine, Pickup, Amp,
+Tremolo, Compressor, Sweep) and `PRESETS` as the piano's. **One voice per key** (128, pre-allocated; `voice.rs`): a
 key struck again re-strikes its moving tine, as on the instrument, so there is no stealing.
 A voice is four **modes** — complex one-pole resonators `z ← p·z + g·force` (displacement = the
 imaginary parts' sum; changing `|p|` when the damper falls changes the decay without a click):
@@ -136,16 +136,39 @@ between bass and treble, −1 makes every key swing like middle C and halves the
 the bass keys is the knock). Centred gives the octave, off-centre the fundamental, large swings the bark.
 The **sweep** (Sweep depth/rate, its own group — no real Rhodes does it): a sine LFO (once per block, the voices ramping to it) moves the pickup's offset
 by up to ±0.4 widths, so the tone sweeps between octave and fundamental. Velocity scales
-the swing over Dynamics' range in dB. **Age** gives each key a fixed detune, decay, voicing and
-sideways swing (`key_character`, a hash of the key). Sustain pedal (keys up while it's down ring on),
+the swing over Dynamics' range in dB; **Lift** scales a note's level the other way (a
+fraction of the same range, pivoting at velocity 100, so the hardest notes come down a
+little and keep the headroom): soft notes louder with their tone — their swing — unchanged. **Age** gives each key a fixed detune, decay, voicing and
+sideways swing (`key_character`, a hash of the key). The **damper** (`voice.rs`) is continuous: how hard its felt rests on the tine (0..=1), the
+decay blended geometrically between free ringing and Release by it, seated over a few
+milliseconds. The **sustain pedal** (CC 64) is read as a position: past 3/4 the dampers of keys
+that are up are lifted, below 1/4 they rest, in between they brush the tines (half-pedal, a
+tail between the two; an on/off pedal is unchanged). **Release velocity** (note-off velocity; 0
+and 64 mean none sent): a fast key-up seats the damper in 4 ms and shortens Release to 0.66×,
+a slow one takes 40 ms and 1.5×. **Noises** (`noises.rs`, Hammer group; band-passed noise
+bursts from a fixed pool of 24): the keybed's thud and the hammer's tick on a strike (as
+velocity²), the key's return (more for a fast release), the pedal rod's thump going down and
+up — acoustic, so added after the tremolo — and a damper landing on a ringing tine, a short
+rattle in the tine's register as loud as it still rings (`Voice::ringing`), mixed with the tines
+before the amp since the pickup hears it; letting the pedal up rattles every ringing tine's.
 CC 120/121/123, pitch bend ±2 (the only pitch control: no Tune), the mod wheel (CC 1) adding to the tremolo's depth (up to
 full; CC 121 resets it). The **signal path** (`lib.rs`): voices panned by key (Stereo width, 20 % by default: a Rhodes is mono up to the Suitcase's
 vibrato)
 at **2×** the rate → the preamp → `oversample.rs`'s halfband decimator (63-tap Kaiser FIR,
 80 dB from 0.29 × the oversampled rate, unit-tested) → 20 Hz high-pass (AC coupling) → the
-tone stack and cabinet → the Suitcase's auto-pan or tremolo. **The amp** (`amp.rs`; controls
+tone stack and cabinet → the tremolo. The voices' mix passes the **compressor** first
+(`effects.rs`, at the oversampled rate, as a pedal before the amp would be): stereo-linked,
+feed-forward, a 6 dB soft knee, a 150 ms release; Compression lowers the threshold (to
+−24 dB) and raises the ratio (to 6:1) together, and make-up gain gives back half what a
+mezzo-forte note loses (more, and the strikes a slow Compressor attack lets through
+overshoot by as much); `compressor_gain_db` is its static curve for a window. The
+**tremolo** (`tremolo_gains`, `TREMOLO_TYPES`): Peterson (the early Suitcase's optical cell —
+each side's gain through a power-law photoresistor curve, so both dip together where they
+cross), Janus (the late one: a harder, `tanh`-shaped swing and about 1.5 dB quieter at full
+depth, as players note), Mono (both sides at once). **The amp** (`amp.rs`; controls
 Amp, Cabinet, Drive, Bright, Bass, Mid, Treble): each type (`AMP_TYPES`: Suitcase, Valve amp,
-Clean amp, DI) voices the preamp — a soft (`tanh`) or stiff (flat, then a knee) curve, its
+Clean amp, Dyno — the Dyno-My-Piano's clean, stiff preamp with a +5 dB presence bell at
+3.2 kHz —, DI) voices the preamp — a soft (`tanh`) or stiff (flat, then a knee) curve, its
 bias (asymmetry; it grows with the gain only up to 1.5× so high drive can't push the input
 into the flat top), Drive's gain, sag (the valve amp: an envelope of the curve's input past
 its linear part lowers the gain) — and the tone stack (shelf and bell corners, the valve
@@ -158,10 +181,10 @@ for tuning by numbers. Cost: ~0.2% of a core per sounding voice at 48 kHz (all 8
 `Monitor` (indices in `live`: the last struck key and velocity and a strike count, that key's
 swing and rest offset against the pickup, whether it's still undamped, the preamp's input
 peak, the tremolo's phase and depth now (with the wheel), the pickup's offset now (with
-the voicing LFO) — written once per `render`), and `display`: the model's own
+the voicing LFO), the compressor's gain reduction and the level its detector hears — written once per `render`), and `display`: the model's own
 formulas as a window draws them (the hammer's excitation, a note's envelope, decay and detune
 per key, the flux curve and pickup output, the drive curve, the tone stack's and the cabinet's
-responses, the Mid band's place, pan by key). The control indices (`DYNAMICS`…`TREM_MODE`)
+responses, the Mid band's place, pan by key). The control indices (`DYNAMICS`…`SWEEP_RATE`)
 are public.
 
 
