@@ -257,6 +257,8 @@ exists.
    length) and a **Noises** knob in Hammer (keybed thud and hammer tick, key return, pedal
    rod, and the dampers' rattle on ringing tines — through the pickup, so through the amp).
    No display shows them; the Tine and Hammer tooltips explain them.
+   Presets reworked with all of it (each a recognisable use of the instrument): Classic,
+   Suitcase, Stage Bright, Ballad, Jazz Club, Neo Soul, Funk, Barky, Vintage, Dyno, Swirl.
    Later: an era choice (Mark I / II / V) in the Model dropdown.
 6. Later: chorus and phaser as built-in effects, the CP, the standalone build (with the piano's).
 

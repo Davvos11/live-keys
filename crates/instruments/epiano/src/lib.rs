@@ -149,16 +149,63 @@ const SWEEP_RANGE: f32 = 0.4;
 
 /// Shipped presets: a name and the controls that differ from their defaults.
 pub const PRESETS: &[(&str, &[(&str, f32)])] = &[
+    // A Mark I stage piano into a clean Suitcase: the reference.
     ("Classic", &[]),
-    ("Stage Bright", &[("bell", 140.0), ("hardness", 130.0), ("treble", 4.0), ("voicing", 30.0), ("amp", 1.0), ("bright", 1.0)]),
-    ("Ballad", &[("bell", 50.0), ("hardness", 75.0), ("bark", 60.0), ("treble", -4.0), ("dynamics", 65.0), ("decay", 130.0), ("amp", 3.0)]),
-    ("Barky", &[("bark", 180.0), ("voicing", 55.0), ("drive", 45.0), ("dynamics", 60.0), ("amp", 1.0), ("mid", 3.0)]),
-    ("Suitcase", &[("trem_depth", 60.0), ("trem_rate", 5.0), ("bass", 3.0), ("drive", 25.0)]),
+    // The Suitcase's own stereo vibrato: the Peterson's lamp-and-cell pan,
+    // spread wide, a little warmth from its preamp.
+    ("Suitcase", &[("trem_depth", 55.0), ("trem_rate", 4.5), ("width", 40.0), ("bass", 3.0), ("drive", 20.0), ("noises", 30.0)]),
+    // Hard hammers and voiced close into a stage valve amp with Bright: cuts
+    // through a band.
+    (
+        "Stage Bright",
+        &[("bell", 135.0), ("hardness", 125.0), ("voicing", 30.0), ("bark", 115.0), ("amp", 1.0), ("bright", 1.0), ("drive", 25.0), ("treble", 3.0), ("lift", 20.0)],
+    ),
+    // Soft hammers, little bell, a long bloom and a slow, gentle pan; Lift
+    // keeps the quiet playing present.
+    (
+        "Ballad",
+        &[("bell", 50.0), ("hardness", 75.0), ("bark", 60.0), ("dynamics", 65.0), ("decay", 130.0), ("sustain", 70.0), ("release", 0.25), ("lift", 25.0), ("noises", 15.0), ("amp", 3.0), ("treble", -4.0), ("width", 40.0), ("trem_depth", 25.0), ("trem_rate", 3.5)],
+    ),
+    // Dark and dry, the bell nearly gone: a small club's combo, close-miked.
+    (
+        "Jazz Club",
+        &[("bell", 40.0), ("hardness", 70.0), ("bark", 50.0), ("voicing", 45.0), ("decay", 120.0), ("lift", 15.0), ("noises", 30.0), ("amp", 2.0), ("cabinet", 3.0), ("bass", 2.0), ("treble", -6.0)],
+    ),
+    // Warm, a little worn, evened out by the compressor, a slow vibrato and
+    // the action audible: the modern R&B sound.
+    (
+        "Neo Soul",
+        &[("bark", 120.0), ("voicing", 45.0), ("bell", 70.0), ("hardness", 90.0), ("sustain", 60.0), ("age", 40.0), ("lift", 40.0), ("noises", 40.0), ("drive", 20.0), ("bass", 2.0), ("treble", -2.0), ("comp", 40.0), ("comp_attack", 20.0), ("trem_depth", 30.0), ("trem_rate", 3.2)],
+    ),
+    // Short, percussive and barking, straight to the desk; a slow compressor
+    // attack lets each strike snap through.
+    (
+        "Funk",
+        &[("bark", 160.0), ("voicing", 50.0), ("hardness", 130.0), ("decay", 70.0), ("sustain", 30.0), ("release", 0.06), ("noises", 35.0), ("amp", 3.0), ("mid", 2.0), ("treble", 3.0), ("comp", 45.0), ("comp_attack", 15.0)],
+    ),
+    // Voiced off-centre and pushed into a valve amp: the bass growls, the
+    // whole keyboard more so (Register).
+    (
+        "Barky",
+        &[("bark", 180.0), ("voicing", 55.0), ("hardness", 110.0), ("dynamics", 60.0), ("register", 40.0), ("noises", 35.0), ("amp", 1.0), ("drive", 45.0), ("mid", 3.0), ("comp", 20.0), ("comp_attack", 25.0)],
+    ),
+    // A well-played '70s instrument: keys unevenly voiced, shorter tines,
+    // a noisy action, the Suitcase's vibrato.
+    (
+        "Vintage",
+        &[("age", 70.0), ("noises", 50.0), ("decay", 85.0), ("sustain", 45.0), ("voicing", 50.0), ("register", 20.0), ("drive", 30.0), ("trem_depth", 40.0), ("trem_rate", 5.0)],
+    ),
     // Dyno-My-Piano: pickups as close as they go, tines set for overtones, its
-    // own preamp; the 80s ballad sound, evened out.
+    // own preamp; the '80s ballad sound, evened out.
     (
         "Dyno",
-        &[("bark", 150.0), ("voicing", 18.0), ("hardness", 120.0), ("bell", 130.0), ("amp", 4.0), ("trem_type", 1.0), ("trem_depth", 35.0), ("trem_rate", 4.0), ("comp", 35.0), ("lift", 30.0)],
+        &[("bark", 150.0), ("voicing", 18.0), ("hardness", 120.0), ("bell", 130.0), ("lift", 30.0), ("noises", 15.0), ("amp", 4.0), ("width", 40.0), ("trem_type", 1.0), ("trem_depth", 35.0), ("trem_rate", 4.0), ("comp", 35.0)],
+    ),
+    // Not a real Rhodes: the voicing sweeping slowly under a fast, hard
+    // tremolo, through a driven valve amp.
+    (
+        "Swirl",
+        &[("sweep_depth", 55.0), ("sweep_rate", 0.4), ("amp", 1.0), ("drive", 45.0), ("trem_type", 1.0), ("trem_depth", 45.0), ("trem_rate", 7.0), ("width", 50.0)],
     ),
 ];
 

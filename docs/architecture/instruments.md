@@ -167,8 +167,8 @@ each side's gain through a power-law photoresistor curve, so both dip together w
 cross), Janus (the late one: a harder, `tanh`-shaped swing and about 1.5 dB quieter at full
 depth, as players note), Mono (both sides at once). **The amp** (`amp.rs`; controls
 Amp, Cabinet, Drive, Bright, Bass, Mid, Treble): each type (`AMP_TYPES`: Suitcase, Valve amp,
-Clean amp, Dyno — the Dyno-My-Piano's clean, stiff preamp with a +5 dB presence bell at
-3.2 kHz —, DI) voices the preamp — a soft (`tanh`) or stiff (flat, then a knee) curve, its
+Clean amp, DI, Dyno — the Dyno-My-Piano's clean, stiff preamp with a +5 dB presence bell at
+3.2 kHz) voices the preamp — a soft (`tanh`) or stiff (flat, then a knee) curve, its
 bias (asymmetry; it grows with the gain only up to 1.5× so high drive can't push the input
 into the flat top), Drive's gain, sag (the valve amp: an envelope of the curve's input past
 its linear part lowers the gain) — and the tone stack (shelf and bell corners, the valve
