@@ -468,16 +468,23 @@ gets **its own window** instead (`EpianoWindow` in `ui/epiano_window.slint`, `sr
 window" — a header (preset `Select`, the Model dropdown — "Tine" only so far), the Hammer,
 Tine, Pickup and Amp sections (each a display over its knobs, `ParamKnob`s on the same
 `ParamRow` model in the core's control order, so `show_param_value`/`refresh_param_rows`
-keep it current) and the tremolo; each section's explanation is the tooltip of an (i) by its
+keep it current; a second row under Hammer (Ring = Bell decay), Tine (Age), Pickup
+(Mod, Rate: the voicing LFO); the Amp card has the amp type and cabinet `Select`s under its
+displays, then Drive, Width and a Bright `Toggle`, then Bass, Mid, Treble) and the
+tremolo; each section's explanation is the tooltip of an (i) by its
 title. Rust draws the displays (`EpianoDrawing`: SVG path commands in each display's pixels,
 from `live_keys_epiano::display`, redrawn by `EpianoView::tick` when a value changes) and
 their live parts (`EpianoLive`, every poll, from the instrument's `Monitor` —
 `Engine::monitor`: the last strike's excitation and envelope with a playhead, the tine's swing
-on the pickup curve, the preamp's level, the tremolo's phase and gains), through
+on the pickup curve, its rest point and swing band moving with the voicing LFO, the
+preamp's level, the tremolo's gains at its depth now — wheel included — and a cursor that
+sweeps the tremolo display's whole second in step with its curves, counting phase wraps
+in `EpianoView` and starting over at the left past the second), through
 `Rack::tick_instrument_windows` on the poll timer, which also points its preset dropdown at
 the current preset; picking one is `AppLogic.load-plugin-preset(key, index)`
 (`load_plugin_preset`). The envelope's Decay (up/down) and Release (sideways) handles and
-the tone's Bass/Treble handles (up/down, 3 px per dB) are dragged by a `TouchArea` over
+the tone's Bass/Mid/Treble handles (up/down, 3 px per dB; the tone curve is the tone stack
+with Bright, the cabinet's response drawn faint beside it) are dragged by a `TouchArea` over
 their display, relative to where the drag began. Every Slint window has its own
 instance of each global, so it can't call `AppLogic` itself: its `set-param` is forwarded by
 Rust (`with_logic`) to the main window's `AppLogic`. Loading a preset rebuilds every row of

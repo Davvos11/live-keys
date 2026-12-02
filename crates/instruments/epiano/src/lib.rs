@@ -12,6 +12,7 @@
 //! ([`oversample`]), treble and bass shelves, and the Suitcase's tremolo or
 //! auto-pan.
 
+pub mod amp;
 pub mod display;
 mod oversample;
 mod voice;
@@ -50,6 +51,10 @@ pub mod live {
     pub const LEVEL: usize = 6;
     /// The tremolo's phase, 0..1.
     pub const TREMOLO: usize = 7;
+    /// The pickup's offset from the tines now (Voicing, modulated), pickup widths.
+    pub const VOICING: usize = 8;
+    /// The tremolo's depth now (the knob plus the mod wheel), 0..=1.
+    pub const TREMOLO_DEPTH: usize = 9;
 }
 
 const HAMMER: &str = "Hammer";
@@ -62,49 +67,62 @@ const TREMOLO: &str = "Tremolo";
 pub const DYNAMICS: usize = 0;
 pub const BELL: usize = 1;
 pub const HARDNESS: usize = 2;
-pub const DECAY: usize = 3;
-pub const RELEASE: usize = 4;
-pub const TUNE: usize = 5;
-pub const AGE: usize = 6;
-pub const BARK: usize = 7;
-pub const VOICING: usize = 8;
-pub const DRIVE: usize = 9;
-pub const TREBLE: usize = 10;
-pub const BASS: usize = 11;
-pub const WIDTH: usize = 12;
-pub const TREM_DEPTH: usize = 13;
-pub const TREM_RATE: usize = 14;
-pub const TREM_MODE: usize = 15;
+pub const BELL_DECAY: usize = 3;
+pub const DECAY: usize = 4;
+pub const RELEASE: usize = 5;
+pub const TUNE: usize = 6;
+pub const AGE: usize = 7;
+pub const BARK: usize = 8;
+pub const VOICING: usize = 9;
+pub const VOICING_MOD: usize = 10;
+pub const VOICING_RATE: usize = 11;
+pub const AMP_TYPE: usize = 12;
+pub const CABINET: usize = 13;
+pub const DRIVE: usize = 14;
+pub const WIDTH: usize = 15;
+pub const BRIGHT: usize = 16;
+pub const BASS: usize = 17;
+pub const MID: usize = 18;
+pub const TREBLE: usize = 19;
+pub const TREM_DEPTH: usize = 20;
+pub const TREM_RATE: usize = 21;
+pub const TREM_MODE: usize = 22;
 
-pub const CONTROLS: [Control; 16] = [
+pub const CONTROLS: [Control; 23] = [
     Control::new("dynamics", "Dynamics", (0.0, 100.0, 50.0), "%").in_group(HAMMER),
     Control::new("bell", "Bell", (0.0, 200.0, 100.0), "%").in_group(HAMMER),
     Control::new("hardness", "Hammer hardness", (50.0, 200.0, 100.0), "%").in_group(HAMMER),
+    Control::new("bell_decay", "Bell decay", (25.0, 400.0, 100.0), "%").in_group(HAMMER),
     Control::new("decay", "Decay", (25.0, 400.0, 100.0), "%").in_group(TINE),
     Control::new("release", "Release", (0.02, 1.0, 0.12), "s").in_group(TINE),
     Control::new("tune", "Tune", (-100.0, 100.0, 0.0), "ct").in_group(TINE),
     Control::new("age", "Age", (0.0, 100.0, 25.0), "%").in_group(TINE),
     Control::new("bark", "Bark", (0.0, 200.0, 100.0), "%").in_group(PICKUP),
     Control::new("voicing", "Voicing", (0.0, 100.0, 40.0), "%").in_group(PICKUP),
+    Control::new("voicing_mod", "Voicing mod depth", (0.0, 100.0, 0.0), "%").in_group(PICKUP),
+    Control::new("voicing_rate", "Voicing mod rate", (0.1, 8.0, 0.6), "Hz").in_group(PICKUP),
+    Control::choice("amp", "Amp", &amp::AMP_TYPES, 0).in_group(AMP),
+    Control::choice("cabinet", "Cabinet", &amp::CABINETS, 0).in_group(AMP),
     Control::new("drive", "Drive", (0.0, 100.0, 15.0), "%").in_group(AMP),
-    Control::new("treble", "Treble", (-12.0, 12.0, 0.0), "dB").in_group(AMP),
-    Control::new("bass", "Bass", (-12.0, 12.0, 0.0), "dB").in_group(AMP),
     Control::new("width", "Stereo width", (0.0, 100.0, 40.0), "%").in_group(AMP),
+    Control::choice("bright", "Bright", &["Off", "On"], 0).in_group(AMP),
+    Control::new("bass", "Bass", (-12.0, 12.0, 0.0), "dB").in_group(AMP),
+    Control::new("mid", "Mid", (-12.0, 12.0, 0.0), "dB").in_group(AMP),
+    Control::new("treble", "Treble", (-12.0, 12.0, 0.0), "dB").in_group(AMP),
     Control::new("trem_depth", "Tremolo depth", (0.0, 100.0, 0.0), "%").in_group(TREMOLO),
     Control::new("trem_rate", "Tremolo rate", (1.0, 10.0, 4.5), "Hz").in_group(TREMOLO),
     Control::choice("trem_mode", "Tremolo mode", &["Auto-pan", "Tremolo"], 0).in_group(TREMOLO),
 ];
 
-/// The tone shelves' corners, Hz.
-const BASS_HZ: f32 = 150.0;
-const TREBLE_HZ: f32 = 2000.0;
+/// The voicing LFO's swing at full depth, pickup widths either side.
+const VOICING_MOD_RANGE: f32 = 0.4;
 
 /// Shipped presets: a name and the controls that differ from their defaults.
 pub const PRESETS: &[(&str, &[(&str, f32)])] = &[
     ("Classic", &[]),
-    ("Stage Bright", &[("bell", 140.0), ("hardness", 130.0), ("treble", 4.0), ("voicing", 30.0)]),
-    ("Ballad", &[("bell", 50.0), ("hardness", 75.0), ("bark", 60.0), ("treble", -4.0), ("dynamics", 65.0), ("decay", 130.0)]),
-    ("Barky", &[("bark", 180.0), ("voicing", 55.0), ("drive", 45.0), ("dynamics", 60.0)]),
+    ("Stage Bright", &[("bell", 140.0), ("hardness", 130.0), ("treble", 4.0), ("voicing", 30.0), ("amp", 1.0), ("bright", 1.0)]),
+    ("Ballad", &[("bell", 50.0), ("hardness", 75.0), ("bark", 60.0), ("treble", -4.0), ("dynamics", 65.0), ("decay", 130.0), ("amp", 3.0)]),
+    ("Barky", &[("bark", 180.0), ("voicing", 55.0), ("drive", 45.0), ("dynamics", 60.0), ("amp", 1.0), ("mid", 3.0)]),
     ("Suitcase", &[("trem_depth", 60.0), ("trem_rate", 5.0), ("width", 20.0), ("bass", 3.0), ("drive", 25.0)]),
 ];
 
@@ -115,6 +133,7 @@ struct Settings {
     range_db: f32,
     bell: f32,
     hardness: f32,
+    bell_decay: f32,
     decay: f32,
     release: f32,
     tune: f32,
@@ -122,8 +141,10 @@ struct Settings {
     /// Full-velocity swing, pickup widths.
     swing: f32,
     voicing: f32,
-    /// The preamp's gain into its saturation.
-    drive: f32,
+    /// The voicing LFO's depth (pickup widths either side) and rate.
+    voicing_mod: f32,
+    voicing_rate: f32,
+    amp: amp::Settings,
     width: f32,
     trem_depth: f32,
     trem_rate: f32,
@@ -137,13 +158,24 @@ impl Settings {
             range_db: 12.0 + 0.36 * v(DYNAMICS),
             bell: v(BELL) / 100.0,
             hardness: v(HARDNESS) / 100.0,
+            bell_decay: v(BELL_DECAY) / 100.0,
             decay: v(DECAY) / 100.0,
             release: v(RELEASE),
             tune: v(TUNE),
             age: v(AGE) / 100.0,
             swing: 0.05 + 1.0 * v(BARK) / 100.0,
             voicing: 1.2 * v(VOICING) / 100.0,
-            drive: 0.2 + 12.0 * (v(DRIVE) / 100.0).powi(2),
+            voicing_mod: VOICING_MOD_RANGE * v(VOICING_MOD) / 100.0,
+            voicing_rate: v(VOICING_RATE),
+            amp: amp::Settings {
+                kind: CONTROLS[AMP_TYPE].choice_index(v(AMP_TYPE)),
+                cabinet: CONTROLS[CABINET].choice_index(v(CABINET)),
+                drive: v(DRIVE) / 100.0,
+                bright: CONTROLS[BRIGHT].choice_index(v(BRIGHT)) == 1,
+                bass: v(BASS),
+                mid: v(MID),
+                treble: v(TREBLE),
+            },
             width: v(WIDTH) / 100.0,
             trem_depth: v(TREM_DEPTH) / 100.0,
             trem_rate: v(TREM_RATE),
@@ -178,16 +210,6 @@ fn pan(key: u8, width: f32) -> f32 {
     ((key as f32 - 64.0) / 40.0 * width).clamp(-1.0, 1.0)
 }
 
-/// The preamp: a soft, slightly asymmetric saturation (some even harmonics),
-/// normalised so a loud single note keeps its level whatever the drive.
-#[inline]
-fn preamp(x: f32, drive: f32) -> f32 {
-    const BIAS: f32 = 0.15;
-    const LOUD: f32 = 0.3;
-    let norm = LOUD / (drive * LOUD).tanh();
-    ((drive * (x + BIAS)).tanh() - (drive * BIAS).tanh()) * norm
-}
-
 /// The electric piano: an [`Engine`] whose control `i` is [`CONTROLS`]`[i]`.
 pub struct EPiano {
     rate: f32,
@@ -200,12 +222,18 @@ pub struct EPiano {
     /// Oversampled mix, per channel.
     mix: [Vec<f32>; 2],
     decimators: [Decimator; 2],
+    /// Per channel, at the oversampled rate.
+    preamps: [amp::Preamp; 2],
     /// The amp's AC coupling (the preamp's asymmetry leaves DC).
     dc: Filter,
-    treble: Filter,
-    bass: Filter,
+    tone: amp::ToneAndCabinet,
     /// The tremolo's phase, 0..1.
     trem_phase: f32,
+    /// The mod wheel (adds to the tremolo's depth), 0..=1.
+    wheel: f32,
+    /// The voicing LFO's phase (0..1), and the voicing it gives now.
+    voicing_phase: f32,
+    voicing: f32,
     monitor: Arc<Monitor>,
     /// The last struck key, and how many strikes so far.
     last_key: u8,
@@ -227,17 +255,27 @@ impl EPiano {
             bend: 0.0,
             mix: [vec![0.0; BLOCK * OVERSAMPLE], vec![0.0; BLOCK * OVERSAMPLE]],
             decimators: [Decimator::new(BLOCK), Decimator::new(BLOCK)],
+            preamps: [amp::Preamp::new(sample_rate * OVERSAMPLE as f32); 2],
             dc: Filter::new(FilterMode::HighPass1),
-            treble: Filter::new(FilterMode::HighShelf),
-            bass: Filter::new(FilterMode::LowShelf),
+            tone: amp::ToneAndCabinet::default(),
             trem_phase: 0.0,
+            wheel: 0.0,
+            voicing_phase: 0.0,
+            voicing: 0.0,
             monitor: Arc::new(Monitor::default()),
             last_key: 0,
             strikes: 0,
             level: 0.0,
         };
-        piano.update_tone();
+        piano.dc.set(20.0, 0.0, 0.0, sample_rate);
+        piano.update_amp();
+        piano.voicing = piano.settings.voicing;
         piano
+    }
+
+    /// The tremolo's depth now: the knob's plus the mod wheel's.
+    fn trem_depth(&self) -> f32 {
+        (self.settings.trem_depth + self.wheel).clamp(0.0, 1.0)
     }
 
     /// The voices sounding (for tests and examples).
@@ -245,10 +283,12 @@ impl EPiano {
         self.voices.iter().filter(|v| v.active).count()
     }
 
-    fn update_tone(&mut self) {
-        self.dc.set(20.0, 0.0, 0.0, self.rate);
-        self.treble.set(TREBLE_HZ, 0.0, self.values[TREBLE], self.rate);
-        self.bass.set(BASS_HZ, 0.0, self.values[BASS], self.rate);
+    fn update_amp(&mut self) {
+        let amp = self.settings.amp;
+        for preamp in &mut self.preamps {
+            preamp.set(&amp);
+        }
+        self.tone.set(&amp, self.rate);
     }
 
     fn live(&self) -> Live {
@@ -256,7 +296,7 @@ impl EPiano {
             rate: self.rate * OVERSAMPLE as f32,
             pitch: cents_to_ratio(self.settings.tune + 100.0 * self.bend),
             release: self.settings.release,
-            voicing: self.settings.voicing,
+            voicing: self.voicing,
         }
     }
 
@@ -272,6 +312,7 @@ impl EPiano {
             velocity_gain: db_to_gain(-s.range_db * (1.0 - velocity)),
             contact: voice::contact_time(f0, velocity, s.hardness),
             bell: s.bell,
+            bell_decay: s.bell_decay,
             decay: decay_time(key as f32) * s.decay * (1.0 + 0.3 * s.age * decay),
             voicing_offset: 0.25 * s.age * voicing,
             beat: cents_to_ratio(0.4 + 0.4 * (1.0 + decay)),
@@ -295,6 +336,8 @@ impl EPiano {
         self.monitor.set(live::HELD, if voice.active && !voice.is_damped() { 1.0 } else { 0.0 });
         self.monitor.set(live::LEVEL, self.level);
         self.monitor.set(live::TREMOLO, self.trem_phase);
+        self.monitor.set(live::VOICING, self.voicing);
+        self.monitor.set(live::TREMOLO_DEPTH, self.trem_depth());
         self.level = 0.0;
     }
 
@@ -323,9 +366,12 @@ impl EPiano {
             }
             // All sound off: silence now.
             120 => self.voices.iter_mut().for_each(Voice::silence),
+            // The mod wheel: more tremolo.
+            1 => self.wheel = value as f32 / 127.0,
             // Reset controllers.
             121 => {
                 self.bend = 0.0;
+                self.wheel = 0.0;
                 self.control_change(64, 0);
             }
             // All notes off: as if every key went up.
@@ -340,6 +386,10 @@ impl EPiano {
 
     fn render_block(&mut self, left: &mut [f32], right: &mut [f32]) {
         let frames = left.len();
+        // The voicing LFO, once a block (the voices ramp to it).
+        let s = &self.settings;
+        self.voicing = s.voicing + s.voicing_mod * (TAU * self.voicing_phase).sin();
+        self.voicing_phase = (self.voicing_phase + s.voicing_rate * frames as f32 / self.rate).fract();
         let os = frames * OVERSAMPLE;
         let live = self.live();
         let [mix_l, mix_r] = &mut self.mix;
@@ -349,38 +399,33 @@ impl EPiano {
         for voice in self.voices.iter_mut().filter(|v| v.active) {
             voice.render(mix_l, mix_r, &live);
         }
-        let drive = self.settings.drive;
         let mut level = self.level;
-        for x in mix_l.iter_mut().chain(mix_r.iter_mut()) {
-            let input = *x * 0.3;
-            level = level.max(input.abs());
-            *x = preamp(input, drive);
+        for (mix, preamp) in [&mut *mix_l, &mut *mix_r].into_iter().zip(&mut self.preamps) {
+            for x in mix.iter_mut() {
+                let input = *x * 0.3;
+                level = level.max(input.abs());
+                *x = preamp.process(input);
+            }
         }
         self.level = level;
         self.decimators[0].process(mix_l, left);
         self.decimators[1].process(mix_r, right);
-
-        let treble = !self.treble.is_identity();
-        let bass = !self.bass.is_identity();
-        let s = &self.settings;
-        let step = s.trem_rate / self.rate;
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             *l = self.dc.process(0, *l);
             *r = self.dc.process(1, *r);
-            if treble {
-                *l = self.treble.process(0, *l);
-                *r = self.treble.process(1, *r);
-            }
-            if bass {
-                *l = self.bass.process(0, *l);
-                *r = self.bass.process(1, *r);
-            }
-            if s.trem_depth > 0.0 {
+        }
+        self.tone.process(left, right);
+
+        let s = &self.settings;
+        let step = s.trem_rate / self.rate;
+        let depth = self.trem_depth();
+        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+            if depth > 0.0 {
                 let lfo = (TAU * self.trem_phase).sin();
                 let (gl, gr) = if s.autopan {
-                    (1.0 - s.trem_depth * (1.0 + lfo) / 2.0, 1.0 - s.trem_depth * (1.0 - lfo) / 2.0)
+                    (1.0 - depth * (1.0 + lfo) / 2.0, 1.0 - depth * (1.0 - lfo) / 2.0)
                 } else {
-                    let g = 1.0 - s.trem_depth * (1.0 + lfo) / 2.0;
+                    let g = 1.0 - depth * (1.0 + lfo) / 2.0;
                     (g, g)
                 };
                 *l *= gl;
@@ -419,8 +464,8 @@ impl Engine for EPiano {
         };
         self.values[index] = value.clamp(control.min, control.max);
         self.settings = Settings::new(&self.values);
-        if index == TREBLE || index == BASS {
-            self.update_tone();
+        if (AMP_TYPE..=TREBLE).contains(&index) && index != WIDTH {
+            self.update_amp();
         }
     }
 
@@ -444,6 +489,8 @@ mod tests {
         // The index constants name the controls they mean.
         assert_eq!(CONTROLS[TREM_MODE].symbol, "trem_mode");
         assert_eq!(CONTROLS[VOICING].symbol, "voicing");
+        assert_eq!(CONTROLS[BELL_DECAY].symbol, "bell_decay");
+        assert_eq!(CONTROLS[VOICING_RATE].symbol, "voicing_rate");
     }
 
     #[test]

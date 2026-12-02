@@ -35,6 +35,10 @@ pub struct EpianoView {
     values: Values,
     strikes: f32,
     note: Option<Note>,
+    /// The tremolo's phase last seen, and how often it wrapped since the
+    /// live cursor last started at the left of its display.
+    trem_phase: f32,
+    trem_wraps: u32,
 }
 
 /// The note the live drawing follows.
@@ -51,7 +55,7 @@ impl EpianoView {
         let defaults: Vec<f32> = live_keys_epiano::CONTROLS.iter().map(|c| c.default).collect();
         window.set_defaults(slint::ModelRc::new(slint::VecModel::from(defaults)));
         let strikes = monitor.as_ref().map_or(0.0, |m| m.get(live::STRIKES));
-        Self { window, monitor, drawn: Vec::new(), values: display::values(&[]), strikes, note: None }
+        Self { window, monitor, drawn: Vec::new(), values: display::values(&[]), strikes, note: None, trem_phase: 0.0, trem_wraps: 0 }
     }
 
     /// Redraws the displays if a value changed, and the live parts.
@@ -110,6 +114,15 @@ impl EpianoView {
         }
         live.fade = fade;
 
+        // The rest point as the voicing LFO moves it, with its swing band.
+        let voicing = get(live::VOICING);
+        let (_, full_swing) = display::pickup(v);
+        live.rest = true;
+        live.rest_x = FLUX.x(voicing);
+        live.rest_y = FLUX.y(display::flux(voicing));
+        live.band_x0 = FLUX.x(voicing - full_swing);
+        live.band_x1 = FLUX.x(voicing + full_swing);
+
         let (swing, offset) = (get(live::SWING), get(live::OFFSET));
         live.swing = swing > 1e-3;
         live.swing_x0 = FLUX.x(offset - swing);
@@ -120,8 +133,20 @@ impl EpianoView {
         live.level_x = DRIVE.x(level);
         live.level_y = DRIVE.y(display::drive_curve(v, level.min(DRIVE.max)));
 
-        let [left, right] = tremolo_gains(v, get(live::TREMOLO));
-        live.trem_x = LFO.x(get(live::TREMOLO) / v[TREM_RATE].max(0.1));
+        // The cursor sweeps the display's second in step with its curves:
+        // whole periods since it started, plus the phase; back to the left
+        // (at a period's start) once past the second.
+        let phase = get(live::TREMOLO);
+        if phase < self.trem_phase {
+            self.trem_wraps += 1;
+        }
+        self.trem_phase = phase;
+        let rate = v[TREM_RATE].max(0.1);
+        if (self.trem_wraps as f32 + phase) / rate >= LFO.max {
+            self.trem_wraps = 0;
+        }
+        live.trem_x = LFO.x((self.trem_wraps as f32 + phase) / rate);
+        let [left, right] = tremolo_gains(v, get(live::TREMOLO_DEPTH), phase);
         live.trem_left = left;
         live.trem_right = right;
         self.window.set_live(live);
@@ -240,6 +265,8 @@ fn drawing(v: &Values) -> EpianoDrawing {
     // Amp.
     let drive = curve(DRIVE.points(60).map(|(input, x)| (x, DRIVE.y(display::drive_curve(v, input)))));
     let tone = curve(TONE.points(60).map(|(f, x)| (x, TONE.y(display::tone(v, f)))));
+    let cabinet = curve(TONE.points(60).map(|(f, x)| (x, TONE.y(display::cabinet(v, f)))));
+    let mid_hz = display::mid_hz(v);
     let mut fan = String::new();
     for k in (21u8..=108).step_by(4) {
         let bottom = 6.0 + (k - 21) as f32 / 87.0 * 200.0;
@@ -248,7 +275,7 @@ fn drawing(v: &Values) -> EpianoDrawing {
     }
 
     // Tremolo.
-    let lfo = |side: usize| curve(LFO.points(200).map(|(t, x)| (x, LFO.y(tremolo_gains(v, (t * v[TREM_RATE]).fract())[side]))));
+    let lfo = |side: usize| curve(LFO.points(200).map(|(t, x)| (x, LFO.y(tremolo_gains(v, v[TREM_DEPTH] / 100.0, (t * v[TREM_RATE]).fract())[side]))));
 
     EpianoDrawing {
         strike_soft: strike(SOFT),
@@ -277,6 +304,9 @@ fn drawing(v: &Values) -> EpianoDrawing {
         output,
         drive,
         tone,
+        cabinet,
+        mid_x: TONE.x(mid_hz),
+        mid_y: TONE.y(display::tone(v, mid_hz)),
         bass_x: TONE.x(50.0),
         bass_y: TONE.y(display::tone(v, 50.0)),
         treble_x: TONE.x(8000.0),
@@ -287,9 +317,9 @@ fn drawing(v: &Values) -> EpianoDrawing {
     }
 }
 
-/// The tremolo's left and right gains at `phase` (0..1), as the model applies them.
-fn tremolo_gains(v: &Values, phase: f32) -> [f32; 2] {
-    let depth = v[TREM_DEPTH] / 100.0;
+/// The tremolo's left and right gains at `depth` (0..=1) and `phase` (0..1),
+/// as the model applies them.
+fn tremolo_gains(v: &Values, depth: f32, phase: f32) -> [f32; 2] {
     let lfo = (std::f32::consts::TAU * phase).sin();
     if v[TREM_MODE].round() == 0.0 {
         [1.0 - depth * (1.0 + lfo) / 2.0, 1.0 - depth * (1.0 - lfo) / 2.0]

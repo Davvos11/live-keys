@@ -4,7 +4,7 @@
 //! cargo run -p live-keys-epiano --example play --release -- [midi port filter] [symbol=value…]
 //!
 //! `symbol=value` sets a control (e.g. `bark=180 trem_depth=50`). MIDI CCs
-//! 70–79 (and 80–85 after them) drive the controls in order, for tuning by ear.
+//! 70–92 drive the controls in order, for tuning by ear.
 
 use anyhow::{Context, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};

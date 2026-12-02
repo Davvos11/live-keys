@@ -85,7 +85,7 @@ pub trait Engine: Send {
 }
 
 /// How many values a [`Monitor`] holds.
-pub const MONITOR_VALUES: usize = 8;
+pub const MONITOR_VALUES: usize = 16;
 
 /// Values a running core shows a GUI (the last note, levels, an LFO's phase):
 /// written by the core as it renders, read from any thread, lock-free. What

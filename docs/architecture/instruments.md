@@ -66,7 +66,7 @@ default, unit, choices, `group` — a parameter list's heading; `Control::new`/`
 `#` comments, unknown symbols ignored, missing ones at their defaults; unit-tested), and the
 `Engine` trait a front-end drives a running core through — `midi`, `render(left, right)`,
 `set_control(index, value)`, all real-time safe — and optionally `monitor()`: a `Monitor`
-(`MONITOR_VALUES` atomic floats the core writes as it renders and a GUI reads from any thread;
+(`MONITOR_VALUES` (16) atomic floats the core writes as it renders and a GUI reads from any thread;
 what each index means is the core's own), taken before the core starts running. What a control
 drives is the core's own business.
 
@@ -98,35 +98,51 @@ cents, note ↔ Hz. Unit-tested (filter responses measured on sines, LFO timing,
 ## crates/instruments/epiano (live-keys-epiano)
 
 The modelled electric piano (design: `docs/design/own-plugins.md` §2): Rhodes so far, nothing
-sampled. `EPiano::new(rate)` is an `Engine`; `CONTROLS` (16, in groups Hammer, Tine, Pickup, Amp,
+sampled. `EPiano::new(rate)` is an `Engine`; `CONTROLS` (23, in groups Hammer, Tine, Pickup, Amp,
 Tremolo) and `PRESETS` as the piano's. **One voice per key** (128, pre-allocated; `voice.rs`): a
 key struck again re-strikes its moving tine, as on the instrument, so there is no stealing.
 A voice is four **modes** — complex one-pole resonators `z ← p·z + g·force` (displacement = the
 imaginary parts' sum; changing `|p|` when the damper falls changes the decay without a click):
 the fundamental as a tine/tonebar pair a fraction of a cent apart (beat, two-stage decay) and a
 clamped bar's inharmonic bell modes (6.267, 17.547 × f0), modes above 0.45 × the rate left out.
-A struck mode's displacement goes as 1/ω, higher modes decay faster (T60 ∝ ratio^−0.9), the
+A struck mode's displacement goes as 1/ω, higher modes decay faster (T60 ∝ ratio^−0.9, and the
+bell's a short ping — ~0.35 s at middle C, quiet unless struck hard: rung longer or louder its
+inharmonic partials and their pickup sidebands sounded metallic and out of tune; Bell decay
+scales the bell modes' decay only), the
 fundamental's T60 runs from 14 s (E1) to 2 s (E7) × Decay. The **hammer** is a Gaussian force
 pulse over the contact time (`contact_time`: ~0.7 ms at middle C, longer in the bass, shorter
 the harder the strike, ÷ Hammer hardness); its spectrum `exp(−0.79·(fT)²)` has no nulls, so the
 bell grows smoothly with velocity. The **pickup** is `Φ(y) = 1/(1 + y²)` of the tip's offset from
 its axis (Voicing + the key's own) plus the displacement, output `dΦ/dt`, normalised by
 `2π·f0·swing·Φ'max` so pitch and Bark (the swing at full velocity) don't change the level:
-centred gives the octave, off-centre the fundamental, large swings the bark. Velocity scales
+centred gives the octave, off-centre the fundamental, large swings the bark. Voicing mod
+depth/rate: a sine LFO (once per block, the voices ramping to it) moves the pickup's offset
+by up to ±0.4 widths, so the tone sweeps between octave and fundamental. Velocity scales
 the swing over Dynamics' range in dB. **Age** gives each key a fixed detune, decay and voicing
 spread (`key_character`, a hash of the key). Sustain pedal (keys up while it's down ring on),
-CC 120/121/123, pitch bend ±2. The **signal path** (`lib.rs`): voices panned by key (Stereo width)
-at **2×** the rate → the preamp (`preamp`: asymmetric `tanh`, level-compensated, Drive) →
-`oversample.rs`'s halfband decimator (63-tap Kaiser FIR, 80 dB from 0.29 × the oversampled
-rate, unit-tested) → 20 Hz high-pass (AC coupling) → Treble (2 kHz) and Bass (150 Hz) shelves →
-the Suitcase's auto-pan or tremolo. Rendered in 64-frame blocks, nothing allocated after `new`.
-Cost: ~0.2% of a core per sounding voice at 48 kHz (all 88 keys: ~16%). **For a GUI**: its
+CC 120/121/123, pitch bend ±2, the mod wheel (CC 1) adding to the tremolo's depth (up to
+full; CC 121 resets it). The **signal path** (`lib.rs`): voices panned by key (Stereo width)
+at **2×** the rate → the preamp → `oversample.rs`'s halfband decimator (63-tap Kaiser FIR,
+80 dB from 0.29 × the oversampled rate, unit-tested) → 20 Hz high-pass (AC coupling) → the
+tone stack and cabinet → the Suitcase's auto-pan or tremolo. **The amp** (`amp.rs`; controls
+Amp, Cabinet, Drive, Bright, Bass, Mid, Treble): each type (`AMP_TYPES`: Suitcase, Valve amp,
+Clean amp, DI) voices the preamp — a soft (`tanh`) or stiff (flat, then a knee) curve, its
+bias (asymmetry; it grows with the gain only up to 1.5× so high drive can't push the input
+into the flat top), Drive's gain, sag (the valve amp: an envelope of the curve's input past
+its linear part lowers the gain) — and the tone stack (shelf and bell corners, the valve
+amp's −5 dB mid scoop); every curve is normalised so a loud note keeps its level. Bright is a
+3 kHz +6 dB shelf, less as Drive rises. The cabinet (`CABINETS`: Auto — the amp type's own —,
+4×12, 2×12, 1×12, None) is a high-pass with a resonance, presence bells and a 24 dB/oct
+low-pass. `tone_db`/`cabinet_db` give their responses (analog prototypes) for a window. Rendered in 64-frame blocks, nothing allocated after `new`.
+`examples/partials.rs` measures a note's harmonics, bell partials and sidebands over time (dB),
+for tuning by numbers. Cost: ~0.2% of a core per sounding voice at 48 kHz (all 88 keys: ~16%). **For a GUI**: its
 `Monitor` (indices in `live`: the last struck key and velocity and a strike count, that key's
 swing and rest offset against the pickup, whether it's still undamped, the preamp's input
-peak, the tremolo's phase — written once per `render`), and `display`: the model's own
+peak, the tremolo's phase and depth now (with the wheel), the pickup's offset now (with
+the voicing LFO) — written once per `render`), and `display`: the model's own
 formulas as a window draws them (the hammer's excitation, a note's envelope, decay and detune
-per key, the flux curve and pickup output, the drive curve, the tone shelves' response — the
-analog prototype, unit-tested —, pan by key). The control indices (`DYNAMICS`…`TREM_MODE`)
+per key, the flux curve and pickup output, the drive curve, the tone stack's and the cabinet's
+responses, the Mid band's place, pan by key). The control indices (`DYNAMICS`…`TREM_MODE`)
 are public.
 
 

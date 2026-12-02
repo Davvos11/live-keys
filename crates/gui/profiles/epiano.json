@@ -16,6 +16,13 @@
     { "id": "bass", "label": "Bass", "target": { "param": "bass" } },
     { "id": "age", "label": "Age", "target": { "param": "age" } },
     { "id": "tune", "label": "Tune", "target": { "param": "tune" } },
+    { "id": "bell-decay", "label": "Ring", "name": "Bell decay", "target": { "param": "bell_decay" } },
+    { "id": "voicing-mod", "label": "Mod", "name": "Voicing mod depth", "target": { "param": "voicing_mod" } },
+    { "id": "voicing-rate", "label": "Mod rate", "name": "Voicing mod rate", "target": { "param": "voicing_rate" } },
+    { "id": "amp", "label": "Amp", "target": { "param": "amp" } },
+    { "id": "cabinet", "label": "Cab", "name": "Cabinet", "target": { "param": "cabinet" } },
+    { "id": "mid", "label": "Mid", "target": { "param": "mid" } },
+    { "id": "bright", "label": "Bright", "widget": "switch", "target": { "param": "bright" } },
     { "id": "trem-mode", "label": "Mode", "name": "Tremolo mode", "widget": "lever", "choices": ["Pan", "Trem"],
       "target": { "param": "trem_mode" } }
   ],

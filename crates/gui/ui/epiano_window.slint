@@ -11,7 +11,7 @@
 import { ParamRow } from "globals.slint";
 import { Theme, Select } from "widgets.slint";
 import { LabelledKnob } from "knob.slint";
-import { Lever } from "panel.slint";
+import { Lever, Toggle } from "panel.slint";
 
 // What Rust draws from the controls' values; redrawn when one changes.
 export struct EpianoDrawing {
@@ -47,9 +47,13 @@ export struct EpianoDrawing {
     rest-y: float,
     axis-x: float,
     output: string,
-    // Amp: the drive curve, the tone curve and its handles, the stereo fan.
+    // Amp: the drive curve, the tone stack's curve and its handles, the
+    // cabinet's response, the stereo fan.
     drive: string,
     tone: string,
+    cabinet: string,
+    mid-x: float,
+    mid-y: float,
     bass-x: float,
     bass-y: float,
     treble-x: float,
@@ -70,6 +74,13 @@ export struct EpianoLive {
     playhead: bool,
     playhead-x: float,
     playhead-y: float,
+    // The tine's rest point on the pickup curve as the voicing LFO moves it,
+    // and its full-velocity swing band around it.
+    rest: bool,
+    rest-x: float,
+    rest-y: float,
+    band-x0: float,
+    band-x1: float,
     // That key's tine on the pickup curve: its swing now.
     swing: bool,
     swing-x0: float,
@@ -100,19 +111,26 @@ global Controls {
     out property <int> dynamics: 0;
     out property <int> bell: 1;
     out property <int> hardness: 2;
-    out property <int> decay: 3;
-    out property <int> release: 4;
-    out property <int> tune: 5;
-    out property <int> age: 6;
-    out property <int> bark: 7;
-    out property <int> voicing: 8;
-    out property <int> drive: 9;
-    out property <int> treble: 10;
-    out property <int> bass: 11;
-    out property <int> width: 12;
-    out property <int> trem-depth: 13;
-    out property <int> trem-rate: 14;
-    out property <int> trem-mode: 15;
+    out property <int> bell-decay: 3;
+    out property <int> decay: 4;
+    out property <int> release: 5;
+    out property <int> tune: 6;
+    out property <int> age: 7;
+    out property <int> bark: 8;
+    out property <int> voicing: 9;
+    out property <int> voicing-mod: 10;
+    out property <int> voicing-rate: 11;
+    out property <int> amp: 12;
+    out property <int> cabinet: 13;
+    out property <int> drive: 14;
+    out property <int> width: 15;
+    out property <int> bright: 16;
+    out property <int> bass: 17;
+    out property <int> mid: 18;
+    out property <int> treble: 19;
+    out property <int> trem-depth: 20;
+    out property <int> trem-rate: 21;
+    out property <int> trem-mode: 22;
 }
 
 // An (i) whose tooltip explains a section.
@@ -325,7 +343,7 @@ export component EpianoWindow inherits Window {
         width: 240px;
         height: 444px;
         title: "HAMMER";
-        info: "A felt hammer strikes the tine. Play harder and it hits shorter and sharper, waking the high partials: the bell. Hammer sets how hard the felt is.";
+        info: "A felt hammer strikes the tine. Play harder and it hits shorter and sharper, waking the high partials: the bell. Hammer sets how hard the felt is, Ring how long the bell rings.";
         Display {
             x: 14px;
             y: 34px;
@@ -361,6 +379,7 @@ export component EpianoWindow inherits Window {
         ParamKnob { x: 20px; y: 264px; name: "Touch"; param: root.params[Controls.dynamics]; default-value: root.defaults[Controls.dynamics]; set(v) => { root.set(Controls.dynamics, v); } }
         ParamKnob { x: 92px; y: 264px; name: "Bell"; param: root.params[Controls.bell]; default-value: root.defaults[Controls.bell]; set(v) => { root.set(Controls.bell, v); } }
         ParamKnob { x: 164px; y: 264px; name: "Hammer"; param: root.params[Controls.hardness]; default-value: root.defaults[Controls.hardness]; set(v) => { root.set(Controls.hardness, v); } }
+        ParamKnob { x: 92px; y: 348px; name: "Ring"; param: root.params[Controls.bell-decay]; default-value: root.defaults[Controls.bell-decay]; set(v) => { root.set(Controls.bell-decay, v); } }
     }
 
     // Tine.
@@ -447,15 +466,15 @@ export component EpianoWindow inherits Window {
         width: 240px;
         height: 444px;
         title: "PICKUP";
-        info: "A magnetic pickup hears the tine swing past it. Off-centre gives the round fundamental, centred the hollow octave (Voicing); swinging hard past it gives the growl (Bark).";
+        info: "A magnetic pickup hears the tine swing past it. Off-centre gives the round fundamental, centred the hollow octave (Voicing); swinging hard past it gives the growl (Bark). Mod sweeps the voicing slowly, for a moving tone.";
         Display {
             x: 14px;
             y: 34px;
             width: 212px;
             height: 150px;
             Rectangle {
-                x: root.drawing.band-x0 * 1px;
-                width: (root.drawing.band-x1 - root.drawing.band-x0) * 1px;
+                x: (root.live.rest ? root.live.band-x0 : root.drawing.band-x0) * 1px;
+                width: (root.live.rest ? root.live.band-x1 - root.live.band-x0 : root.drawing.band-x1 - root.drawing.band-x0) * 1px;
                 y: 12px;
                 height: 120px;
                 background: Theme.accent.with-alpha(0.15);
@@ -470,7 +489,7 @@ export component EpianoWindow inherits Window {
             Rectangle { x: root.drawing.axis-x * 1px; y: 0; width: 1px; height: 100%; background: EpianoColours.grid; }
             Note { x: root.drawing.axis-x * 1px - 26px; y: 2px; text: "pickup axis"; }
             Curve { commands: root.drawing.flux; stroke: Theme.text-muted; stroke-width: 2px; }
-            Dot { cx: root.drawing.rest-x; cy: root.drawing.rest-y; size: 10px; background: white; border-width: 2px; border-color: Theme.accent; }
+            Dot { cx: root.live.rest ? root.live.rest-x : root.drawing.rest-x; cy: root.live.rest ? root.live.rest-y : root.drawing.rest-y; size: 10px; background: white; border-width: 2px; border-color: Theme.accent; }
             Note { x: 6px; y: 134px; text: "tine offset →"; }
         }
         Display {
@@ -483,6 +502,8 @@ export component EpianoWindow inherits Window {
         }
         ParamKnob { x: 42px; y: 264px; name: "Bark"; param: root.params[Controls.bark]; default-value: root.defaults[Controls.bark]; set(v) => { root.set(Controls.bark, v); } }
         ParamKnob { x: 142px; y: 264px; name: "Voicing"; param: root.params[Controls.voicing]; default-value: root.defaults[Controls.voicing]; set(v) => { root.set(Controls.voicing, v); } }
+        ParamKnob { x: 42px; y: 348px; name: "Mod"; param: root.params[Controls.voicing-mod]; default-value: root.defaults[Controls.voicing-mod]; set(v) => { root.set(Controls.voicing-mod, v); } }
+        ParamKnob { x: 142px; y: 348px; name: "Rate"; param: root.params[Controls.voicing-rate]; default-value: root.defaults[Controls.voicing-rate]; set(v) => { root.set(Controls.voicing-rate, v); } }
     }
 
     // Amp.
@@ -492,7 +513,7 @@ export component EpianoWindow inherits Window {
         width: 240px;
         height: 444px;
         title: "AMP";
-        info: "The preamp and speakers: Drive pushes the preamp into warm saturation, Bass and Treble shape the tone, Width spreads low keys left and high keys right.";
+        info: "The amp and its speakers. Suitcase: the Rhodes' own, warm and soft. Valve amp: a valve stage amp, scooped mids, breaks up and sags when pushed. Clean amp: flat and stiff, clean until hard. DI: straight to the desk. Drive pushes the preamp, Bright lifts the treble (most at low drive), Width spreads low keys left and high keys right; the cabinet follows the amp unless you pick one.";
         Display {
             x: 14px;
             y: 34px;
@@ -519,11 +540,14 @@ export component EpianoWindow inherits Window {
             width: 104px;
             height: 104px;
             Rectangle { x: 0; y: 52px; width: 100%; height: 1px; background: EpianoColours.grid; }
+            Curve { commands: root.drawing.cabinet; stroke: Theme.text-faint; stroke-width: 1px; }
             Curve { commands: root.drawing.tone; stroke: Theme.accent; stroke-width: 2px; }
             Handle { cx: root.drawing.bass-x; cy: root.drawing.bass-y; active: tone-area.dragging == 1; }
+            Handle { cx: root.drawing.mid-x; cy: root.drawing.mid-y; active: tone-area.dragging == 3; }
             Handle { cx: root.drawing.treble-x; cy: root.drawing.treble-y; active: tone-area.dragging == 2; }
-            Note { x: 6px; y: 86px; text: "Bass"; }
-            Note { x: 64px; y: 86px; text: "Treble"; }
+            Note { x: 4px; y: 86px; text: "Bass"; }
+            Note { x: 40px; y: 86px; text: "Mid"; }
+            Note { x: 68px; y: 86px; text: "Treble"; }
             // Drag either handle up and down.
             tone-area := TouchArea {
                 property <int> dragging;
@@ -533,7 +557,7 @@ export component EpianoWindow inherits Window {
                     return abs(self.mouse-x - cx * 1px) < 10px && abs(self.mouse-y - cy * 1px) < 10px;
                 }
                 mouse-cursor: self.dragging != 0 || self.near(root.drawing.bass-x, root.drawing.bass-y) || self.near(root.drawing.treble-x, root.drawing.treble-y)
-                    ? MouseCursor.ns-resize : MouseCursor.default;
+                    || self.near(root.drawing.mid-x, root.drawing.mid-y) ? MouseCursor.ns-resize : MouseCursor.default;
                 pointer-event(event) => {
                     if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
                         self.press-y = self.mouse-y;
@@ -543,6 +567,9 @@ export component EpianoWindow inherits Window {
                         } else if (self.near(root.drawing.treble-x, root.drawing.treble-y)) {
                             self.dragging = 2;
                             self.start = root.value(Controls.treble);
+                        } else if (self.near(root.drawing.mid-x, root.drawing.mid-y)) {
+                            self.dragging = 3;
+                            self.start = root.value(Controls.mid);
                         } else {
                             self.dragging = 0;
                         }
@@ -557,6 +584,8 @@ export component EpianoWindow inherits Window {
                         root.set(Controls.bass, db);
                     } else if (self.dragging == 2) {
                         root.set(Controls.treble, db);
+                    } else if (self.dragging == 3) {
+                        root.set(Controls.mid, db);
                     }
                 }
             }
@@ -570,10 +599,39 @@ export component EpianoWindow inherits Window {
             Note { x: 6px; y: 2px; text: "L"; }
             Note { x: 200px; y: 2px; text: "R"; }
         }
-        ParamKnob { x: 20px; y: 264px; name: "Drive"; param: root.params[Controls.drive]; default-value: root.defaults[Controls.drive]; set(v) => { root.set(Controls.drive, v); } }
-        ParamKnob { x: 92px; y: 264px; name: "Treble"; param: root.params[Controls.treble]; default-value: root.defaults[Controls.treble]; set(v) => { root.set(Controls.treble, v); } }
-        ParamKnob { x: 164px; y: 264px; name: "Bass"; param: root.params[Controls.bass]; default-value: root.defaults[Controls.bass]; set(v) => { root.set(Controls.bass, v); } }
-        ParamKnob { x: 92px; y: 348px; name: "Width"; param: root.params[Controls.width]; default-value: root.defaults[Controls.width]; set(v) => { root.set(Controls.width, v); } }
+        Select {
+            x: 14px;
+            y: 226px;
+            width: 124px;
+            model: root.params[Controls.amp].choices;
+            current-index: root.params[Controls.amp].choice-index;
+            property <int> source: root.params[Controls.amp].choice-index;
+            changed source => { self.current-index = self.source; }
+            selected(index) => { root.set(Controls.amp, index); }
+        }
+        Select {
+            x: 144px;
+            y: 226px;
+            width: 82px;
+            model: root.params[Controls.cabinet].choices;
+            current-index: root.params[Controls.cabinet].choice-index;
+            property <int> source: root.params[Controls.cabinet].choice-index;
+            changed source => { self.current-index = self.source; }
+            selected(index) => { root.set(Controls.cabinet, index); }
+        }
+        ParamKnob { x: 20px; y: 270px; name: "Drive"; param: root.params[Controls.drive]; default-value: root.defaults[Controls.drive]; set(v) => { root.set(Controls.drive, v); } }
+        ParamKnob { x: 92px; y: 270px; name: "Width"; param: root.params[Controls.width]; default-value: root.defaults[Controls.width]; set(v) => { root.set(Controls.width, v); } }
+        Toggle {
+            x: 164px;
+            y: 266px;
+            label: "Bright";
+            text: self.on ? "On" : "Off";
+            on: root.value(Controls.bright) > 0.5;
+            toggled(on) => { root.set(Controls.bright, on ? 1 : 0); }
+        }
+        ParamKnob { x: 20px; y: 354px; name: "Bass"; param: root.params[Controls.bass]; default-value: root.defaults[Controls.bass]; set(v) => { root.set(Controls.bass, v); } }
+        ParamKnob { x: 92px; y: 354px; name: "Mid"; param: root.params[Controls.mid]; default-value: root.defaults[Controls.mid]; set(v) => { root.set(Controls.mid, v); } }
+        ParamKnob { x: 164px; y: 354px; name: "Treble"; param: root.params[Controls.treble]; default-value: root.defaults[Controls.treble]; set(v) => { root.set(Controls.treble, v); } }
     }
 
     // Tremolo.
@@ -583,7 +641,7 @@ export component EpianoWindow inherits Window {
         width: 1008px;
         height: 140px;
         title: "TREMOLO";
-        info: "The Suitcase's vibrato: Pan swings the sound between the left and right speakers, Trem pulses both at once.";
+        info: "The Suitcase's vibrato: Pan swings the sound between the left and right speakers, Trem pulses both at once. The modwheel adds depth.";
         Display {
             x: 14px;
             y: 34px;

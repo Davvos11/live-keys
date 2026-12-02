@@ -22,7 +22,10 @@ use std::f32::consts::TAU;
 /// factor). The fundamental is a pair: the tine and the tonebar coupled to it,
 /// a fraction of a cent apart (their slow beat, and a decay in two stages);
 /// above it a clamped bar's inharmonic modes, the bell.
-pub(crate) const MODES: [(f32, f32, f32); 4] = [(1.0, 0.85, 0.6), (1.0, 0.15, 1.6), (6.267, 0.6, 1.0), (17.547, 0.3, 1.0)];
+/// The bell is a short ping (T60 about a third of a second at middle C), soft
+/// unless the key is hit hard: rung long or loud, its inharmonic partials —
+/// and their sidebands from the pickup — sound metallic and out of tune.
+pub(crate) const MODES: [(f32, f32, f32); 4] = [(1.0, 0.85, 0.9), (1.0, 0.15, 2.0), (6.267, 0.4, 0.3), (17.547, 0.15, 0.25)];
 /// Index of the tonebar's mode in [`MODES`], whose ratio gets the beat.
 const TONEBAR: usize = 1;
 /// The first bell mode in [`MODES`].
@@ -48,6 +51,8 @@ pub struct Strike {
     pub contact: f32,
     /// Bell modes' weight (1 = as the tine has them).
     pub bell: f32,
+    /// Bell modes' decay time factor (1 = as the tine has them).
+    pub bell_decay: f32,
     /// Decay time (T60) of the fundamental, seconds.
     pub decay: f32,
     /// The pickup's offset for this key, pickup widths.
@@ -137,6 +142,7 @@ impl Voice {
             let audible = s.f0 * mode.ratio * live.pitch < nyquist;
             mode.gain = if audible { amplitude * weight / mode.ratio / pulse_area } else { 0.0 };
             // Higher modes ring shorter.
+            let decay = if i >= BELL { decay * s.bell_decay } else { decay };
             mode.decay = s.decay * decay / mode.ratio.powf(0.9);
         }
         self.pulse_at = 0;
@@ -228,7 +234,7 @@ impl Voice {
 /// the harder the key is hit.
 pub fn contact_time(f0: f32, velocity: f32, hardness: f32) -> f32 {
     let base = 0.0007 * (262.0 / f0).sqrt();
-    let velocity = (2.0f32).powf((0.5 - velocity) * 1.6);
+    let velocity = (2.0f32).powf((0.5 - velocity) * 2.4);
     (base * velocity / hardness).clamp(0.000_1, 0.005)
 }
 
@@ -252,6 +258,7 @@ mod tests {
             velocity_gain: velocity,
             contact: contact_time(f0, velocity, 1.0),
             bell: 0.0,
+            bell_decay: 1.0,
             decay: 4.0,
             voicing_offset: 0.0,
             beat: 1.0,

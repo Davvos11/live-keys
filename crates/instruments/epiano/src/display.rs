@@ -5,7 +5,7 @@
 //! [`CONTROLS`]); none allocate except where they return a curve.
 
 use crate::voice::{self, MODES};
-use crate::{AGE, BASS, BELL, CONTROLS, DECAY, HARDNESS, RELEASE, Settings, TREBLE, WIDTH, decay_time, key_character, preamp};
+use crate::{AGE, BELL, BELL_DECAY, CONTROLS, DECAY, HARDNESS, RELEASE, Settings, WIDTH, amp, decay_time, key_character};
 use live_keys_dsp::convert::note_to_hz;
 use std::f32::consts::TAU;
 
@@ -76,7 +76,7 @@ pub fn envelope(values: &Values, key: u8, velocity: f32, key_up: f32, t: f32) ->
     let tine = (mode(MODES[0].1, MODES[0].0, MODES[0].2) + mode(MODES[1].1, MODES[1].0, MODES[1].2)) / fundamental;
     let [_, bell, _] = partial_levels(values, key, velocity);
     let bell_mode = MODES[voice::BELL];
-    let bell = bell * mode(1.0, bell_mode.0, bell_mode.2);
+    let bell = bell * mode(1.0, bell_mode.0, bell_mode.2 * values[BELL_DECAY] / 100.0);
     (tine, bell)
 }
 
@@ -102,33 +102,34 @@ pub fn pickup_output(offset: f32, swing: f32, points: usize) -> Vec<f32> {
     out.into_iter().map(|x| x / peak).collect()
 }
 
-/// The preamp's output for input `x` (the mix into its saturation).
-pub fn drive_curve(values: &Values, x: f32) -> f32 {
-    preamp(x, Settings::new(values).drive)
+/// The amp's settings.
+pub fn amp_settings(values: &Values) -> amp::Settings {
+    Settings::new(values).amp
 }
 
-/// The tone shelves' gain at `f` Hz, dB.
+/// The preamp's output for input `x` (the mix into its saturation).
+pub fn drive_curve(values: &Values, x: f32) -> f32 {
+    amp::curve(&amp_settings(values), x)
+}
+
+/// The tone stack's gain at `f` Hz (Bright included), dB.
 pub fn tone(values: &Values, f: f32) -> f32 {
-    shelf_db(f, crate::BASS_HZ, values[BASS], false) + shelf_db(f, crate::TREBLE_HZ, values[TREBLE], true)
+    amp::tone_db(&amp_settings(values), f)
+}
+
+/// The cabinet's gain at `f` Hz, dB.
+pub fn cabinet(values: &Values, f: f32) -> f32 {
+    amp::cabinet_db(&amp_settings(values), f)
+}
+
+/// Where the Mid band sits, Hz.
+pub fn mid_hz(values: &Values) -> f32 {
+    amp::mid_hz(&amp_settings(values))
 }
 
 /// A key's pan, −1 (left) to 1 (right).
 pub fn pan(values: &Values, key: u8) -> f32 {
     crate::pan(key, values[WIDTH] / 100.0)
-}
-
-/// A second-order shelf's gain at `f` (its analog prototype, Q = 1/√2).
-fn shelf_db(f: f32, corner: f32, gain_db: f32, high: bool) -> f32 {
-    if gain_db == 0.0 {
-        return 0.0;
-    }
-    let a = 10f32.powf(gain_db / 40.0);
-    let w = f / corner;
-    let k = a.sqrt() * std::f32::consts::SQRT_2;
-    // |s² + k·s + c| at s = jw.
-    let mag = |s2: f32, c: f32| ((c - s2 * w * w).powi(2) + (k * w).powi(2)).sqrt();
-    let ratio = if high { a * mag(a, 1.0) / mag(1.0, a) } else { a * mag(1.0, a) / mag(a, 1.0) };
-    20.0 * ratio.log10()
 }
 
 #[cfg(test)]
@@ -138,8 +139,8 @@ mod tests {
     #[test]
     fn shelves_reach_their_gain_and_leave_the_rest() {
         let mut v = values(&[]);
-        v[BASS] = 6.0;
-        v[TREBLE] = -6.0;
+        v[crate::BASS] = 6.0;
+        v[crate::TREBLE] = -6.0;
         assert!((tone(&v, 30.0) - 6.0).abs() < 0.3, "{}", tone(&v, 30.0));
         assert!((tone(&v, 15000.0) + 6.0).abs() < 0.3, "{}", tone(&v, 15000.0));
         assert!(tone(&v, 600.0).abs() < 1.0, "{}", tone(&v, 600.0));

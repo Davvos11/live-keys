@@ -199,7 +199,7 @@ exists.
    Hammer (the strike's spectrum at soft and hard touch, the contact pulse), Tine (one note's
    envelope: two-stage fundamental, the bell's faster decay, the damper at key-up; below it
    decay and Age's detune per key), Pickup (the flux curve, the tine at rest on it, the swing
-   band), Amp (the preamp curve, the tone shelves, the stereo fan) — each a display over its
+   band), Amp (the preamp curve, the tone stack and cabinet, the stereo fan) — each a display over its
    knobs, and the tremolo along the bottom. Decided: no explanation text on the window (an (i)
    beside each section's title holds a terse tooltip: what that part of the instrument does,
    in a keyboard player's terms); the displays react live to what is
@@ -210,6 +210,13 @@ exists.
    `EpianoWindow` (`docs/architecture/gui.md`), the displays drawn from
    `live_keys_epiano::display`, live from the instrument's `Monitor`. The Model dropdown has
    only "Tine" until the Wurlitzer exists.
+   Added after listening (2026-12-02): the bell made a short ping (it rang metallic and out
+   of tune), with Bell decay ("Ring") as a control; the voicing modulated by an LFO (Mod,
+   Rate); the mod wheel adds to the tremolo's depth. Then the amp (brainstormed from
+   e-piano and guitar amps): an amp type (Suitcase, Valve amp — a stage valve combo's
+   scooped, sagging breakup —, Clean amp, DI), a cabinet that follows it or is picked, Mid,
+   Bright. Reverb left to a reverb plugin in the slot; compressor, chorus and phaser stay
+   effects. The tremolo card is to be redesigned later to hold other effect types.
 6. Later: chorus and phaser as built-in effects, the CP, the standalone build (with the piano's).
 
 References to study (check each one's licence before reading code): OpenWurli (a physically

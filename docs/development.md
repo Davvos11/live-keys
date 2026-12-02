@@ -101,5 +101,7 @@ cargo run -p live-keys-epiano --example render --release -- [out.wav] [--preset 
   # a fixed passage (velocity sweep, pedalled chord, run, repeated notes) to a WAV; reports
   # render speed, voices and peak. --stress: all 88 keys at once, pedalled (CPU worst case)
 cargo run -p live-keys-epiano --example play --release -- [midi port filter] [symbol=value…]
-  # live from MIDI; CCs 70–85 drive the controls in order (it prints which), for tuning by ear
+  # live from MIDI; CCs 70–92 drive the controls in order (it prints which), for tuning by ear
+cargo run -p live-keys-epiano --example partials --release -- [key] [velocity] [symbol=value…]
+  # one note's harmonics, bell partials and their sidebands over time, in dB, for tuning by numbers
 ```
