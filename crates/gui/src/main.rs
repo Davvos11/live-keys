@@ -193,7 +193,7 @@ fn gui_supported(meta: &LoadedPluginMeta) -> bool {
         PluginEditor::Vst3(_) => true,
         PluginEditor::Clap(controller) => controller.has_gui(),
         // Our own instruments' UI is the slot's panel and the parameter window.
-        PluginEditor::Builtin => false,
+        PluginEditor::Builtin { .. } => false,
     }
 }
 
@@ -1516,6 +1516,16 @@ fn main() -> anyhow::Result<()> {
     }
     {
         let config = config.clone();
+        logic.on_fullscreen_changed(move |fullscreen| {
+            let mut config = config.borrow_mut();
+            if config.fullscreen != fullscreen {
+                config.fullscreen = fullscreen;
+                log_on_err(config::save(&config));
+            }
+        });
+    }
+    {
+        let config = config.clone();
         let engine = engine.clone();
         let app_weak = app.as_weak();
         let playing = metronome_playing.clone();
@@ -2197,7 +2207,7 @@ fn main() -> anyhow::Result<()> {
                 }
                 // Its edits come through `Engine::idle_plugins`.
                 PluginEditor::Clap(controller) => ClapEditor::open(controller, &meta.name).map(OpenEditor::Clap),
-                PluginEditor::Builtin => Err(anyhow::anyhow!("it has no GUI of its own")),
+                PluginEditor::Builtin { .. } => Err(anyhow::anyhow!("it has no GUI of its own")),
             };
             let error = match opened {
                 Ok(editor) => {
@@ -3151,6 +3161,7 @@ fn main() -> anyhow::Result<()> {
         let _ = slint::quit_event_loop();
         slint::CloseRequestResponse::HideWindow
     });
+    app.window().set_fullscreen(config.borrow().fullscreen);
     app.run()?;
     drop(autosave_timer);
     if let Some(path) = mock_data::requested_path() {

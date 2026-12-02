@@ -5,11 +5,12 @@ import { Sidebar } from "sidebar.slint";
 import { PickerTarget, PluginPicker } from "plugin_picker.slint";
 import { AppState, AppLogic, Category } from "globals.slint";
 import { ParamsWindow } from "params_window.slint";
+import { EpianoWindow, EpianoDrawing, EpianoLive } from "epiano_window.slint";
 import { SettingsWindow } from "settings_window.slint";
 import { Theme } from "theme.slint";
 import { SurfacesPanel, SurfaceSizes, SurfaceEditor } from "surfaces.slint";
 
-export { AppState, AppLogic, ParamsWindow, SettingsWindow }
+export { AppState, AppLogic, ParamsWindow, SettingsWindow, EpianoWindow, EpianoDrawing, EpianoLive }
 
 // The Live view (scenes and slots, 1200×995 in the Penpot design's "MIDI learn
 // 1" window board) with the right sidebar (300 wide) beside it, and the control
@@ -39,6 +40,7 @@ export component AppWindow inherits Window {
     property <float> squeeze: Math.clamp((root.natural-slots + root.panel-height - root.height) / root.squeezable, 0, 1);
     // The panel shown over the slots, when it doesn't fit under them.
     property <bool> overlay-open;
+    changed full-screen => { AppLogic.fullscreen-changed(self.full-screen); }
 
     function choose-plugin(slot: int, category: int) {
         AppLogic.filter-picker(category, "");

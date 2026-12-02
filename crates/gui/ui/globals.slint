@@ -363,6 +363,8 @@ export global AppLogic {
     // The right sidebar: master output, metronome, MIDI panic, Settings.
     callback set-master-volume(/* dB */ float);
     callback toggle-master-mute();
+    // The main window entered or left fullscreen (remembered for the next start).
+    callback fullscreen-changed(bool);
     callback set-master-transpose(/* semitones */ int);
     callback toggle-metronome();
     callback set-metronome-bpm(int);

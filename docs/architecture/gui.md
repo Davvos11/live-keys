@@ -20,7 +20,9 @@ takes beyond the 995 px the slots need, the slots give up as padding: `SlotPanel
 (0..1, through `LiveTab`) shrinks the header by up to 40 px — taken from above the preset
 dropdown (top padding, gaps, a smaller name row and volume knob), so the dropdown keeps a
 margin above the tab bar —, closes the gap between the zigzag knob rows, and the first tab's padding and
-spacing. F11 and the fullscreen icon at the top of the sidebar toggle `full-screen`;
+spacing. F11 and the fullscreen icon at the top of the sidebar toggle `full-screen`, remembered in
+`AppConfig.fullscreen` (`changed full-screen` → `AppLogic.fullscreen-changed`) and applied with
+`Window::set_fullscreen` before `run`, so the app starts as it was left;
 Escape leaves MIDI learn — both in the `key-pressed` of a `FocusScope` around the whole
 window (key events go up from the focused element through its parents; `KeyBinding`s in it
 didn't fire), which gets the focus back when learn mode starts or stops. **The surfaces panel**

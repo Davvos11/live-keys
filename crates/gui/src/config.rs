@@ -39,6 +39,9 @@ pub struct AppConfig {
     /// The selected slot (what "the selected slot" mappings drive).
     #[serde(default)]
     pub selected_slot: usize,
+    /// Whether the main window was fullscreen; it opens that way next time.
+    #[serde(default)]
+    pub fullscreen: bool,
 }
 
 /// The control surfaces panel.

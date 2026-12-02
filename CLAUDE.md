@@ -76,7 +76,8 @@ intermediate edit) and fix what it flags. There is no lint/test CI.
 
 - `~/.config/live-keys/config.json` — settings, saved as they change: audio device, MIDI inputs,
   plugin folders, pinned plugins/presets, master volume/mute/transpose, metronome, surfaces panel,
-  MIDI learn's global mappings and control settings, selected slot, per-slot routing and volume.
+  MIDI learn's global mappings and control settings, selected slot, fullscreen, per-slot routing and
+  volume.
 - `~/.local/share/live-keys/` — `session/` (the rack: every chain, master chain, plugin state,
   current scene, open windows; saved on exit and when quiet, restored on start), `scenes/`,
   `scene-drafts/`, `surfaces/*.json` (user control surfaces), `profiles/` (user panel profiles,
