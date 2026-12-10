@@ -43,7 +43,8 @@ velocity). **Sustain pedal:** a key let go while it's down keeps sounding, and i
 (and its release-trigger regions, with `rt_decay` over the time held) come when the pedal
 lifts — except `trigger=release_key` regions (key-up noises) and `sustain_sw=off` ones, which
 play at key-up regardless. `off_by`, `polyphony` (per group) and `note_polyphony` (per key and group) fade the
-oldest voices (`off_mode`/`off_time`); a full pool steals the oldest fading, then released,
+oldest voices (`off_mode`/`off_time`) — `note_selfmask` (default on) spares voices louder than the
+new note, so a softer re-strike plays alongside a louder one, as on a piano; a full pool steals the oldest fading, then released,
 then sounding voice. Gains: velocity curve with `amp_veltrack` (sfizz's formula), velocity
 crossfades, `amp_keytrack`, then a 2×2 width/pan matrix ramped per block. **Modulation**
 (from `live-keys-dsp`): one filter per voice when `cutoff` is given (`fil_type`, `resonance`,

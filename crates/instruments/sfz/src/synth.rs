@@ -35,6 +35,7 @@ struct Voice {
     region: u32,
     /// `None` for controller-triggered regions.
     key: Option<u8>,
+    velocity: u8,
     /// Note-off seen (or the pedal let it go), envelope releasing.
     released: bool,
     /// Note-off seen while the sustain pedal was down.
@@ -84,6 +85,7 @@ impl Voice {
         id: 0,
         region: 0,
         key: None,
+        velocity: 0,
         released: false,
         sustained: false,
         killed: false,
@@ -464,10 +466,18 @@ impl Synth {
             }
         }
         if let (Some(limit), Some(key)) = (region.note_polyphony, key) {
-            self.limit_voices(instrument, limit, |v, other| v.key == Some(key) && other.group == region.group);
+            // With `note_selfmask` a softer note leaves louder ones sounding, as a
+            // re-struck piano string keeps ringing.
+            let mask = region.note_selfmask;
+            self.limit_voices(
+                instrument,
+                limit,
+                |v, other| v.key == Some(key) && other.group == region.group,
+                |v| !mask || v.velocity <= velocity,
+            );
         }
         if let Some(limit) = region.polyphony {
-            self.limit_voices(instrument, limit, |_, other| other.group == region.group);
+            self.limit_voices(instrument, limit, |_, other| other.group == region.group, |_| true);
         }
 
         let index = self.free_voice();
@@ -523,6 +533,7 @@ impl Synth {
             id: self.next_id,
             region: r,
             key,
+            velocity,
             released: false,
             sustained: false,
             killed: false,
@@ -579,14 +590,22 @@ impl Synth {
     }
 
     /// Fades out the oldest voices that `same` picks until fewer than `limit` are left.
-    fn limit_voices(&mut self, instrument: &Instrument, limit: u32, same: impl Fn(&Voice, &Region) -> bool) {
+    /// Fades the oldest `cuttable` voices counted by `same` until fewer than
+    /// `limit` are left, or no cuttable one is.
+    fn limit_voices(
+        &mut self,
+        instrument: &Instrument,
+        limit: u32,
+        same: impl Fn(&Voice, &Region) -> bool,
+        cuttable: impl Fn(&Voice) -> bool,
+    ) {
         loop {
             let mut count = 0;
             let mut oldest: Option<usize> = None;
             for (i, voice) in self.voices.iter().enumerate() {
                 if voice.active && !voice.killed && same(voice, &instrument.regions[voice.region as usize]) {
                     count += 1;
-                    if oldest.is_none_or(|o| self.voices[o].id > voice.id) {
+                    if cuttable(voice) && oldest.is_none_or(|o| self.voices[o].id > voice.id) {
                         oldest = Some(i);
                     }
                 }
@@ -945,6 +964,24 @@ mod tests {
         s.control_change(0, 1, 100);
         s.note_on(0, 60, 100); // the saw, cutting the sine (note_polyphony=1)
         assert_eq!(playing(&s), [1]);
+    }
+
+    #[test]
+    fn note_selfmask_keeps_louder_notes() {
+        let playing = |s: &Synth| s.voices.iter().filter(|v| v.active && !v.killed).map(|v| v.velocity).collect::<Vec<_>>();
+        let mut s = synth("<region> note_polyphony=1 sample=*sine");
+        s.note_on(0, 60, 120);
+        s.note_on(0, 60, 40); // softer: plays alongside
+        assert_eq!(playing(&s), [120, 40]);
+        s.note_on(0, 60, 80); // cuts the 40, not the 120
+        assert_eq!(playing(&s), [120, 80]);
+        s.note_on(0, 60, 120); // cuts both
+        assert_eq!(playing(&s), [120]);
+
+        let mut s = synth("<region> note_polyphony=1 note_selfmask=off sample=*sine");
+        s.note_on(0, 60, 120);
+        s.note_on(0, 60, 40);
+        assert_eq!(playing(&s), [40]);
     }
 
     #[test]

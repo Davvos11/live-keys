@@ -256,6 +256,9 @@ pub struct Region {
     pub polyphony: Option<u32>,
     /// Voices of one key in this region's group at once.
     pub note_polyphony: Option<u32>,
+    /// `note_selfmask`: a note cuts (by `note_polyphony`) only the voices of its
+    /// key it's at least as loud as; a softer one plays alongside louder ones.
+    pub note_selfmask: bool,
 
     // Pitch.
     pub pitch_keycenter: u8,
@@ -354,6 +357,7 @@ impl Default for Region {
             off_time: 0.006,
             polyphony: None,
             note_polyphony: None,
+            note_selfmask: true,
             pitch_keycenter: 60,
             pitch_keytrack: 100.0,
             pitch_veltrack: 0.0,
@@ -525,6 +529,12 @@ impl Region {
             })),
             ("polyphony", None) => ok(int(value).map(|v| self.polyphony = Some(v.max(1) as u32))),
             ("note_polyphony", None) => ok(int(value).map(|v| self.note_polyphony = Some(v.max(1) as u32))),
+            ("note_selfmask", None) => ok(match value {
+                "on" => Some(true),
+                "off" => Some(false),
+                _ => None,
+            }
+            .map(|on| self.note_selfmask = on)),
 
             ("pitch_keycenter", None) => ok(note(value, ctx).map(|k| self.pitch_keycenter = k)),
             ("pitch_keytrack", None) => ok(float(value).map(|v| self.pitch_keytrack = v)),
