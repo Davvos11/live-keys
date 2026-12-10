@@ -158,9 +158,40 @@ expressive, and nothing to download.
 4. **Damper and release**: damping on key-up, a little damper thud; sustain pedal.
 5. **Preamp and Suitcase**: gentle saturation (Drive), then stereo tremolo (auto-pan).
 
-**The Wurlitzer model**: the same skeleton with other blocks — reed modes (nearer harmonic, fast
-decay), an electrostatic pickup with a strongly asymmetric nonlinearity (the reedy bark), the
-200A's preamp and mono tremolo.
+**The Wurlitzer model**: the same skeleton with other blocks — reed modes, an electrostatic
+pickup with a strongly asymmetric nonlinearity (the reedy bark), the 200A's preamp and mono
+tremolo. Research (2026-12-02; sources: the 200/200A service manual, Pfeifle DAFx 2017 and
+DAGA 2017, Andersen's pickup patent US 2,974,555, Vintage Vibe's reed notes, OpenWurli's prose
+research notes — GPL, its code not read — and the AudioThing Wurly and Cherry Audio manuals):
+- **Reed**: spring steel, clamped at one end, tuned by a solder blob at the tip; it moves
+  nearly as a pure sine (high-speed camera: higher modes small even played hard), so the
+  timbre is the pickup's. Cantilever ratios with a tip mass rise from 6.27/17.5 (bare) to
+  ~7.5/22 (bass). 64 keys, A1–C7. Ringing: T60 ~20 s at F#3, ~5 s at Bb4, ~2 s at Bb6
+  (one 200A's recordings). 200A reeds thicker than the 200's from note 21 up (mellower).
+- **Hammer**: ply maple with felt, a miniature grand action; contact meant to last 0.75–1
+  cycle (a patent's design intent); harder playing, richer tone.
+- **Pickup**: a comb at 147 V (200A; 160–170 V on the 200), each reed centred in a slot
+  between two fingers, its face about level with the plate's; capacitance (2–4 pF a reed) is
+  greatest with the reed in the slot and falls either side. Bass reeds rest just below the
+  fingers, treble just above, so the curve is asymmetric (mostly 2nd harmonic) and flips
+  sign across the keyboard; a big swing passes right through the slot and folds back (3rd,
+  4th, a weaker fundamental: the bark). Treble reeds swing too little: near sine. Andersen:
+  without its raised ears the bass fundamental would lag its octave by up to two seconds.
+  Voicing is centring the reed and bending the pickup's ends up or down. The signal is the
+  bar's current (V·dC/dt) into ~470 kΩ ∥ 220 pF: a high-pass near 900 Hz (bass attenuated).
+- **Preamp**: two direct-coupled transistors, ~15 dB with feedback; clean except at ff
+  (soft, even clipping near 1 V in) — the bark is the pickup's, overdrive comes later.
+- **Vibrato** (a tremolo): a twin-T oscillator at ~5.5–6 Hz (factory: ~6 Hz, R-17 trims it;
+  the 200's 5.75 Hz), driving an LED/LDR that shunts the preamp's feedback: mono amplitude
+  modulation of ~8 dB at full depth, the LDR's fast attack/slow release making it choppy.
+- **Amp and speakers**: ~20 W class AB; two 4×8″ ovals in an open-backed lid (bass from
+  ~90 Hz, breakup ~7–8 kHz); headphone and aux outs.
+- **Models**: 200 (thinner reeds, darker/swampier), 200A (thicker, brighter, quieter),
+  140B (the first transistor one, reeds as the 200's), tube 112/120 (warmer, tight pickups).
+- Emulations expose: model (200/200A, bass), speaker vs direct, pickup height (asymmetry),
+  pickup distance (gain, dynamics), decay/release, per-key randomness, velocity curve,
+  vibrato depth (and rate, aftermarket 1–15 Hz), hammer/key-up/pedal noises, the reed's
+  acoustic "clank", hum.
 
 **Per-key character**: a fixed table per key (small detune, voicing and decay spread), scaled by
 an Age/Character control — real instruments are uneven, and it adds life cheaply.
@@ -259,6 +290,18 @@ exists.
    No display shows them; the Tine and Hammer tooltips explain them.
    Presets reworked with all of it (each a recognisable use of the instrument): Classic,
    Suitcase, Stage Bright, Ballad, Jazz Club, Neo Soul, Funk, Barky, Vintage, Dyno, Swirl.
+   Then the bass, which sounded bad and too soft, measured against MDA ePiano and FluidR3's
+   sampled Rhodes with `live-keys-instrument-compare` (2026-12-10): ours was a near-pure
+   fundamental at E1–C3 (H1 −1…−4 dB, H4 and up below −24), theirs have the fundamental
+   10–20 dB below the octave and H3–H8 at −8…−20; A-weighted our E1 v80 was 4–8 dB under them,
+   v40 14–17, and the bass's loudness spanned 43 dB over v40–v120 against their ~20. Velocity
+   moved the swing over Dynamics' whole range, and the pickup's harmonics go as a power of the
+   swing. Now velocity moves the bass's swing over less of it (`swing_share`), the rest partly
+   as plain level, and the fundamental decays longer (22 s at E1 to 2.5 s at E7, the tine's own
+   stage at 0.75×), so the harmonics last the note as theirs do. Left: above ~1 kHz the bass
+   still has almost nothing (2 kHz band 30–50 dB under theirs) — `1/(1+y²)` is smooth, so its
+   harmonics fall off exponentially; a sharper pickup field is the next thing to try. The
+   treble is 4–6 dB(A) louder than theirs and its early drop (the bell's ping) faster.
    Later: an era choice (Mark I / II / V) in the Model dropdown.
 6. Later: chorus and phaser as built-in effects, the CP, the standalone build (with the piano's).
 

@@ -281,9 +281,11 @@ impl Settings {
 }
 
 /// The fundamental's decay time (T60) at `key` before the Decay control:
-/// long in the bass, short at the top (14 s at E1 to 2 s at E7).
+/// long in the bass, short at the top (22 s at E1 to 2.5 s at E7: shorter, the
+/// bass's harmonics — fading as a power of the swing — were gone within a
+/// second, where a sampled Rhodes holds them through the note).
 fn decay_time(key: f32) -> f32 {
-    (14.0 * (2.0f32 / 14.0).powf((key - 28.0) / 72.0)).clamp(0.8, 20.0)
+    (22.0 * (2.5f32 / 22.0).powf((key - 28.0) / 72.0)).clamp(0.8, 30.0)
 }
 
 /// How far `f0`'s tine swings at full velocity against the instrument's
@@ -299,6 +301,21 @@ fn key_swing(f0: f32, register: f32) -> f32 {
     let up = register.max(0.0);
     (262.0 / f0).powf(0.4 * (1.0 + register)).clamp(0.4 - 0.15 * up, 2.2 + 0.8 * up)
 }
+
+/// The share of Dynamics' range over which velocity moves `f0`'s swing (1 at
+/// middle C and above, less in the bass); the rest, × [`LEVEL_SHARE`], is
+/// plain level. The pickup's harmonics grow as a power of the swing, so with
+/// the whole range a soft bass note shrank to a near-sine — inaudible at
+/// 40–80 Hz — and the bass's loudness spanned twice the middle's. Measured
+/// against MDA ePiano and a sampled Rhodes (`live-keys-instrument-compare`):
+/// both keep the bass's octave and upper harmonics at every velocity, the
+/// fundamental 10–20 dB below the octave.
+fn swing_share(f0: f32) -> f32 {
+    (f0 / 262.0).powf(0.7).clamp(0.3, 1.0)
+}
+
+/// How much of the range [`swing_share`] leaves out becomes level instead.
+const LEVEL_SHARE: f32 = 0.6;
 
 /// The bell's weight at `f0` against middle C's: the tonebar's inharmonic
 /// transient is most prominent in the upper register (Pfeifle & Münster, DAGA
@@ -452,11 +469,12 @@ impl EPiano {
         let strike = Strike {
             f0,
             swing: s.swing * key_swing(f0, s.register),
-            velocity_gain: db_to_gain(-s.range_db * (1.0 - velocity)),
+            velocity_gain: db_to_gain(-s.range_db * swing_share(f0) * (1.0 - velocity)),
             // Lift: soft notes louder (and the hardest a little quieter, so the
             // loudest chords keep their headroom), their tone — their swing —
             // the same.
-            level: db_to_gain(s.lift * s.range_db * (LIFT_PIVOT - velocity)),
+            level: db_to_gain(s.lift * s.range_db * (LIFT_PIVOT - velocity))
+                * db_to_gain(-s.range_db * (1.0 - swing_share(f0)) * LEVEL_SHARE * (1.0 - velocity)),
             contact: voice::contact_time(f0, velocity, s.hardness),
             impact: voice::impact_time(f0, velocity, s.hardness),
             bell: s.bell * key_bell(f0, s.register),

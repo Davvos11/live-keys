@@ -104,4 +104,6 @@ cargo run -p live-keys-epiano --example play --release -- [midi port filter] [sy
   # live from MIDI; CCs 70–92 drive the controls in order (it prints which), for tuning by ear
 cargo run -p live-keys-epiano --example partials --release -- [key] [velocity] [symbol=value…]
   # one note's harmonics, bell partials and their sidebands over time, in dB, for tuning by numbers
+cargo run -p live-keys-instrument-compare --release -- [--out <dir>] [instrument…]
+  # the same MIDI tests on several instruments, compared: see docs/architecture/instrument-compare.md
 ```

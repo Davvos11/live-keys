@@ -105,11 +105,12 @@ key struck again re-strikes its moving tine, as on the instrument, so there is n
 A voice is four **modes** — complex one-pole resonators `z ← p·z + g·force` (displacement = the
 imaginary parts' sum; changing `|p|` when the damper falls changes the decay without a click):
 the fundamental as a tine/tonebar pair a fraction of a cent apart (beat, two-stage decay: the
-tine's own stage at 0.55× the fundamental's T60, the tonebar's at 1.9× — it lengthens the
+tine's own stage at 0.75× the fundamental's T60, the tonebar's at 1.9× — it lengthens the
 sustain, ISMA 2014 — its share 0–0.5 set by **Sustain**, 0.25 by default: plucky to blooming) and a
 clamped bar's inharmonic bell modes (6.267, 17.547 × f0), modes above 0.45 × the rate left out.
 A struck mode's displacement goes as 1/ω; tine modes decay as T60 ∝ ratio^−0.9, the
-fundamental's T60 running from 14 s (E1) to 2 s (E7) × Decay. The **hammer** is two Gaussian
+fundamental's T60 running from 22 s (E1) to 2.5 s (E7) × Decay (shorter, the bass's
+harmonics — fading as a power of the swing — were gone within a second). The **hammer** is two Gaussian
 force pulses (spectrum `exp(−0.79·(fT)²)`, no nulls): the contact (`contact_time`: the tip
 pushes the tine about half a swing — ~7.6 ms at C2, ~1.9 ms at middle C; 6.4 ms measured on
 average by Münster & Pfeifle, ISMA 2014), driving the fundamental pair with its gain
@@ -137,7 +138,10 @@ between bass and treble, −1 makes every key swing like middle C and halves the
 the bass keys is the knock). Centred gives the octave, off-centre the fundamental, large swings the bark.
 The **sweep** (Sweep depth/rate, its own group — no real Rhodes does it): a sine LFO (once per block, the voices ramping to it) moves the pickup's offset
 by up to ±0.4 widths, so the tone sweeps between octave and fundamental. Velocity scales
-the swing over Dynamics' range in dB; **Lift** scales a note's level the other way (a
+the swing over Dynamics' range in dB — all of it from middle C up, less in the bass
+(`swing_share`: ×(f0/262)^0.7, at least 0.3), 0.6 of the rest going to plain level: the
+pickup's harmonics grow as a power of the swing, so with the whole range a soft bass note
+was a near-sine, inaudible at 40–80 Hz (measured with `live-keys-instrument-compare`); **Lift** scales a note's level the other way (a
 fraction of the same range, pivoting at velocity 100, so the hardest notes come down a
 little and keep the headroom): soft notes louder with their tone — their swing — unchanged. **Age** gives each key a fixed detune, decay, voicing and
 sideways swing (`key_character`, a hash of the key). The **damper** (`voice.rs`) is continuous: how hard its felt rests on the tine (0..=1), the

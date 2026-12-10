@@ -43,7 +43,7 @@ use std::f32::consts::TAU;
 /// The bell is a short ping (T60 about a third of a second at middle C), soft
 /// unless the key is hit hard: rung long or loud, its inharmonic partials —
 /// and their sidebands from the pickup — sound metallic and out of tune.
-pub(crate) const MODES: [(f32, f32, f32); 4] = [(1.0, 0.75, 0.55), (1.0, 0.25, 1.9), (6.267, 0.4, 0.3), (17.547, 0.15, 0.25)];
+pub(crate) const MODES: [(f32, f32, f32); 4] = [(1.0, 0.75, 0.75), (1.0, 0.25, 1.9), (6.267, 0.4, 0.3), (17.547, 0.15, 0.25)];
 /// Index of the tonebar's mode in [`MODES`], whose ratio gets the beat.
 const TONEBAR: usize = 1;
 /// The first bell mode in [`MODES`].

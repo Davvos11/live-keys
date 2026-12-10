@@ -3,7 +3,7 @@
 Guidance for Claude Code in this repository. Details live in `docs/`:
 
 - `docs/architecture/*.md` — per-crate reference (core, lv2, vst3, clap, engine, gui, surfaces,
-  instruments, plugin-check) and `known-simplifications.md` (full reasoning).
+  instruments, plugin-check, instrument-compare) and `known-simplifications.md` (full reasoning).
 - `docs/development.md` — manual smoke tests, examples, GUI dev modes.
 - `docs/licensing.md` — licence rules in full.
 - `docs/releases.md` — release workflow, `.deb`s, APT repository, Renovate.
@@ -166,6 +166,9 @@ A Cargo workspace isolating format- and UI-specific unsafe/FFI code behind forma
   safe), DSP blocks, the Salamander piano and its sample download, the modelled electric piano,
   and the `Builtin` plugin format wrapping any core. → `docs/architecture/instruments.md`
 - **`crates/plugin-check`** — end-to-end check against real plugins. → `docs/architecture/plugin-check.md`
+- **`crates/instrument-compare`** — renders fixed MIDI tests (notes, chords) offline on our
+  instruments, LV2 plugins and GM soundfonts; levels, harmonics, decay, spectrograms side by side.
+  → `docs/architecture/instrument-compare.md`
 - **`src/main.rs`** — the headless CLI: loads one `--plugin` into slot 0, then loops on
   `idle_plugins`/`collect_retired`.
 
