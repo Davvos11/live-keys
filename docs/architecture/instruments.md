@@ -117,7 +117,8 @@ average by Münster & Pfeifle, ISMA 2014), driving the fundamental pair with its
 normalised so the swing doesn't depend on it, only the onset does; and the impact
 (`impact_time`: ~0.7 ms at middle C, longer in the bass, shorter the harder the strike,
 ÷ Hammer hardness) driving the bell modes, so the bell grows smoothly with velocity. The bell —
-the tonebar's glockenspiel transient — is weighted by register (`key_bell`: greatest at middle C;
+the tonebar's glockenspiel transient — is weighted by register (`key_bell`: greatest at middle C, × `BELL_WEIGHT` (0.7: its pickup sidebands
+grow with the swing);
 below it ×(f0/262)^(1+r), at least 0.15 (0.1 at r = +1) — in the bass it knocked like a
 xylophone; above it ×(262/f0)^(0.7·(1−max(r,0))), at least 0.2 — rising with pitch, as Pfeifle &
 Münster (DAGA 2017) suggest, it measured 5–10 dB over MDA ePiano's and a sampled Rhodes' inharmonic
@@ -132,8 +133,8 @@ cent or so apart, more with Age — Pfeifle, DAFx 2017, tracked both), so the to
 as the two go in and out of phase; and its tip swings on an arc, the gap `z = 1 + 0.02·d²`
 (`1/2L` for a tine L widths long) widening twice a cycle — a little more even harmonic on big
 swings. Normalised by
-`2π·f0·swing·Φ'max` so pitch and swing don't change the level. The full-velocity swing is Bark ×
-`key_swing` (`(262/f0)^(0.4·(1+r))`, 0.4–2.2 widening to 0.25–3.0 at r = +1): Rhodes' pickup patent (US 4,040,321) gives ~1/8″ an
+`2π·f0·swing·Φ'max` so pitch and swing don't change the level. The full-velocity swing is `SWING` (1.5) ×
+(0.05 + Bark) × `key_swing` (`(262/f0)^(0.4·(1+r))`, 0.4–2.2 widening to 0.25–3.0 at r = +1): Rhodes' pickup patent (US 4,040,321) gives ~1/8″ an
 octave below middle C and ~1/64″ two above, and the service manual sets bass pickups further
 off, so in pickup widths low tines swing furthest — the bass growls when played hard, the
 treble stays clean. `r` is **Register** (−1..=1): 0 as described, +1 doubles the contrast
@@ -141,10 +142,12 @@ between bass and treble, −1 makes every key swing like middle C and halves the
 the bass keys is the knock); going up it also flattens the bell's fall above middle C. Centred gives the octave, off-centre the fundamental, large swings the bark.
 The **sweep** (Sweep depth/rate, its own group — no real Rhodes does it): a sine LFO (once per block, the voices ramping to it) moves the pickup's offset
 by up to ±0.4 widths, so the tone sweeps between octave and fundamental. Velocity scales
-the swing over Dynamics' range in dB — all of it from middle C up, less in the bass
-(`swing_share`: ×(f0/262)^0.7, at least 0.3), 0.6 of the rest going to plain level: the
+the swing over Dynamics' range in dB — all of it from C6 up, less below
+(`swing_share`: ×(f0/1047)^0.5, at least 0.3), 0.6 of the rest going to plain level: the
 pickup's harmonics grow as a power of the swing, so with the whole range a soft bass note
-was a near-sine, inaudible at 40–80 Hz (measured with `live-keys-instrument-compare`); **Lift** scales a note's level the other way (a
+was a near-sine, inaudible at 40–80 Hz, and a middle C at v80 lacked its octave and third
+(measured with `live-keys-instrument-compare`; `SWING` was 1 then, which left chords without
+the references' 1–4 kHz); **Lift** scales a note's level the other way (a
 fraction of the same range, pivoting at velocity 100, so the hardest notes come down a
 little and keep the headroom): soft notes louder with their tone — their swing — unchanged. **Age** gives each key a fixed detune, decay, voicing and
 sideways swing (`key_character`, a hash of the key). The **damper** (`voice.rs`) is continuous: how hard its felt rests on the tine (0..=1), the

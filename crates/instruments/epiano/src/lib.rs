@@ -257,7 +257,7 @@ impl Settings {
             release: v(RELEASE),
             register: v(REGISTER) / 100.0,
             age: v(AGE) / 100.0,
-            swing: 0.05 + 1.0 * v(BARK) / 100.0,
+            swing: SWING * (0.05 + v(BARK) / 100.0),
             voicing: 1.2 * v(VOICING) / 100.0,
             voicing_mod: SWEEP_RANGE * v(SWEEP_DEPTH) / 100.0,
             voicing_rate: v(SWEEP_RATE),
@@ -302,17 +302,24 @@ fn key_swing(f0: f32, register: f32) -> f32 {
     (262.0 / f0).powf(0.4 * (1.0 + register)).clamp(0.4 - 0.15 * up, 2.2 + 0.8 * up)
 }
 
-/// The share of Dynamics' range over which velocity moves `f0`'s swing (1 at
-/// middle C and above, less in the bass); the rest, × [`LEVEL_SHARE`], is
-/// plain level. The pickup's harmonics grow as a power of the swing, so with
-/// the whole range a soft bass note shrank to a near-sine — inaudible at
-/// 40–80 Hz — and the bass's loudness spanned twice the middle's. Measured
-/// against MDA ePiano and a sampled Rhodes (`live-keys-instrument-compare`):
-/// both keep the bass's octave and upper harmonics at every velocity, the
-/// fundamental 10–20 dB below the octave.
+/// The share of Dynamics' range over which velocity moves `f0`'s swing (1
+/// from C6 up, less below it, at least 0.3 in the bass); the rest, ×
+/// [`LEVEL_SHARE`], is plain level. The pickup's harmonics grow as a power of
+/// the swing, so with the whole range a soft bass note shrank to a near-sine —
+/// inaudible at 40–80 Hz — the bass's loudness spanned twice the middle's, and
+/// a middle C at v80 was a sine where a Rhodes has its octave and third.
+/// Measured against MDA ePiano and a sampled Rhodes
+/// (`live-keys-instrument-compare`): both keep those harmonics at every
+/// velocity.
 fn swing_share(f0: f32) -> f32 {
-    (f0 / 262.0).powf(0.7).clamp(0.3, 1.0)
+    (f0 / 1047.0).sqrt().clamp(0.3, 1.0)
 }
+
+/// The tines' swing at Bark 100, middle C, full velocity, in pickup widths
+/// (the pickup's gap). At 1 the swing stayed too near the pickup's linear part:
+/// chords lacked everything above ~1 kHz the references have (the bass's
+/// 1–2 kHz 20–40 dB under), and middle C its octave.
+const SWING: f32 = 1.5;
 
 /// How much of the range [`swing_share`] leaves out becomes level instead.
 const LEVEL_SHARE: f32 = 0.6;
@@ -326,14 +333,20 @@ const LEVEL_SHARE: f32 = 0.6;
 /// up, but only halves it going down (middle C's bell on the bass keys is that
 /// knock); going up it also flattens the fall above middle C (at +1 the treble
 /// chimes as middle C does).
+///
+/// [`BELL_WEIGHT`] scales it all: the bell's pickup sidebands grow with the
+/// swing, so with [`SWING`] at 1.5 the bell went 3 dB down.
 fn key_bell(f0: f32, register: f32) -> f32 {
     let up = register.max(0.0);
     if f0 > 262.0 {
-        return (262.0 / f0).powf(0.7 * (1.0 - up)).max(0.2);
+        return BELL_WEIGHT * (262.0 / f0).powf(0.7 * (1.0 - up)).max(0.2);
     }
     let tilt = if register < 0.0 { 0.5 * register } else { register };
-    (f0 / 262.0).powf(1.0 + tilt).max(0.15 - 0.05 * up)
+    BELL_WEIGHT * (f0 / 262.0).powf(1.0 + tilt).max(0.15 - 0.05 * up)
 }
+
+/// Middle C's bell weight at Bell 100 %.
+const BELL_WEIGHT: f32 = 0.7;
 
 /// The first bell mode's T60 at `f0`, seconds: a short ping (~0.15 s at middle
 /// C), shortest in the bass. Rung longer its inharmonic partials and their

@@ -313,6 +313,19 @@ exists.
    the bell came out louder. Not the hammer's impact curve either (its velocity sensitivity
    changed the bell by 1–3 dB). Left, and where the pickup comes in: from C4 to E4 our sustained
    tone is near a sine (H2 −27…−29 dB at v80, theirs −8…−19), so any inharmonic attack stands out.
+   Then the pickup. A pole of finite width (`atan((w−y)/z) + atan((w+y)/z)`, the point model
+   its w → 0 limit) was tried and dropped: it gave middle C its octave but took away H3 and up
+   and darkened the bass — how fast a pickup's harmonics fall off is set by the swing against
+   the gap, which a wider pole doesn't change, and the bass's 1–4 kHz would need a swing 10–15
+   gaps wide. What the references did show: our tines swung too little against the pickup
+   everywhere, and velocity moved the middle's swing over too much range (a v80 middle C at
+   0.28 of its full swing, near the linear part). So the swing is 1.5× (`SWING`; presets keep
+   their Bark), velocity moves it over its whole range only from C6 up (`swing_share` ∝
+   √f0), the bell 3 dB down for the sidebands that grow with it. Now the chords' octave
+   bands are within a few dB of the references up to 2 kHz (the bass chord's 2 kHz band
+   −56 against −42…−54, from −88), middle C at v80 is −1 −13 −11 −26 (H1–H4; MDA −1 −11 −19
+   −39, the sampled Rhodes −2 −8 −11 −33), and the bass growls a little more. Above 4 kHz ours
+   still falls away faster (the cabinet; the references' samples have noise there).
    Later: an era choice (Mark I / II / V) in the Model dropdown.
 6. Later: chorus and phaser as built-in effects, the CP, the standalone build (with the piano's).
 
