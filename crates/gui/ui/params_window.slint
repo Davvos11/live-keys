@@ -1,6 +1,7 @@
 import { ComboBox, ListView, Palette, Slider, Switch, VerticalBox } from "std-widgets.slint";
 import { ParamRow } from "globals.slint";
 import { MockData } from "mock_data.slint";
+import { Theme } from "theme.slint";
 
 // One parameter, with the control its kind calls for: a switch, a dropdown, a
 // stepped slider (numbers, notes), or a slider — linear or logarithmic. Values
@@ -32,7 +33,7 @@ component ParamControl inherits VerticalLayout {
         // Toggles and choices show their value in the control itself.
         if root.param.kind != 1 && root.param.kind != 3 : Text {
             text: root.param.text;
-            color: gray;
+            color: Theme.text-faint;
             vertical-alignment: center;
         }
         if root.param.kind == 3 : ComboBox {
@@ -96,11 +97,13 @@ export component ParamsWindow inherits Window {
     min-width: 300px;
     min-height: 200px;
     background: Palette.background;
+    default-font-family: Theme.font-family;
+    default-font-size: 16px;
 
     VerticalBox {
         Text {
             text: root.plugin-name;
-            font-size: 15px;
+            font-size: Theme.font-size;
             font-weight: 600;
             overflow: elide;
         }
@@ -110,7 +113,7 @@ export component ParamsWindow inherits Window {
         }
         if root.params.length == 0 : Text {
             text: "This plugin has no parameters to show.";
-            color: gray;
+            color: Theme.text-faint;
         }
         ListView {
             vertical-stretch: 1;
