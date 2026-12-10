@@ -101,7 +101,11 @@ cents, note ↔ Hz. Unit-tested (filter responses measured on sines, LFO timing,
 The modelled electric piano (design: `docs/design/own-plugins.md` §2): Rhodes so far, nothing
 sampled. `EPiano::new(rate)` is an `Engine`; `CONTROLS` (27, in groups Hammer, Tine, Pickup, Amp,
 Tremolo, Compressor, Sweep) and `PRESETS` as the piano's. **One voice per key** (128, pre-allocated; `voice.rs`): a
-key struck again re-strikes its moving tine, as on the instrument, so there is no stealing.
+key struck again re-strikes its moving tine, as on the instrument, so there is no stealing. A
+re-strike's push on the fundamental pair and the sideways swing is turned to the tine's phase
+and scaled so the swings add as power (`Mode::align`; pushed at whatever phase, a soft
+re-strike could cancel a loud bass tine by 15 dB), and its level (Lift, velocity's plain-level
+share) is blended with the ringing one's by power: a softer re-strike never cuts a louder note.
 A voice is four **modes** — complex one-pole resonators `z ← p·z + g·force` (displacement = the
 imaginary parts' sum; changing `|p|` when the damper falls changes the decay without a click):
 the fundamental as a tine/tonebar pair a fraction of a cent apart (beat, two-stage decay: the

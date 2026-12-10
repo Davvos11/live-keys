@@ -281,6 +281,23 @@ pub fn report(out: &mut String, results: &[Results]) -> std::fmt::Result {
         writeln!(out)?;
     }
 
+    let (loud, soft, at) = crate::RESTRIKE;
+    writeln!(
+        out,
+        "## Re-strike: v{loud} with the pedal down, the same key again at v{soft} {at:.1} s later — the level just before, just after (+0–0.1 s) and later (+0.2–0.5 s), each against the loud note left alone (dB; below 0, the soft strike cut the loud note)\n"
+    )?;
+    header(out, "key")?;
+    for (k, &key) in crate::RESTRIKE_KEYS.iter().enumerate() {
+        write!(out, "| {} |", note_name(key))?;
+        for r in results {
+            let (alone, again) = &r.restrikes[k];
+            let change = |from: f32, to: f32| signed(20.0 * (rms(&again.signal, from, to) / rms(&alone.signal, from, to).max(1e-12)).log10());
+            write!(out, " {} / {} / {} |", change(at - 0.1, at - 0.01), change(at, at + 0.1), change(at + 0.2, at + 0.5))?;
+        }
+        writeln!(out)?;
+    }
+    writeln!(out)?;
+
     const BANDS: [f32; 10] = [31.5, 63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0];
     writeln!(
         out,

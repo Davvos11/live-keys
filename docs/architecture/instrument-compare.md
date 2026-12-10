@@ -33,7 +33,10 @@ so levels are each instrument's own balance across the keyboard, not its output 
   away from every harmonic at 0–30, 30–100 and 100–300 ms — how loud a bell or tonebar
   transient is and how long it rings. "Away" means beyond 3 % of a harmonic and beyond the
   window's main lobe (±2/T), so strong harmonics' skirts don't count; in a sample, a level that
-  stays flat over the three windows is its noise floor, not a bell.
+  stays flat over the three windows is its noise floor, not a bell. Last, re-strikes: at C2, C4
+  and C6 a v110 note held by the pedal, the same key at v40 a second later, its level just
+  before, just after and later against the loud note left alone (below 0: the soft strike cut
+  it; a sampler stacking voices gives +1…+4).
 - `notes-v80.png`, `notes-v120.png`, `bass-v80.png`, `bass-v120.png` (E1–E3, 25 Hz–4 kHz, the
   release included), `chords.png` — one strip per instrument, top to bottom in the order given;
   log frequency with a faint line at every C, −80…0 dB on a magma ramp, white lines between takes.

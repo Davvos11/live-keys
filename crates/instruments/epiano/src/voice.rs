@@ -114,10 +114,35 @@ struct Mode {
     ratio: f32,
     /// T60 ringing freely, seconds.
     decay: f32,
-    /// Force to displacement.
+    /// Force to displacement, real and imaginary (a re-strike's push turned
+    /// to the motion's phase, [`Mode::align`]).
     gain: f32,
+    gain_im: f32,
     re: f32,
     im: f32,
+}
+
+impl Mode {
+    /// Re-strikes a mode already moving: its push, `new` from rest, turned to
+    /// the motion's phase and scaled so the two swings add as power. A hammer
+    /// pulse added at whatever phase could cancel a loud ringing tine (a soft
+    /// re-strike on a v110 C2 took it down 15 dB); played as a sampler stacks
+    /// voices — on average a power sum — a soft re-strike leaves a loud note
+    /// ringing and adds a little. `w` is the mode's angle per sample, `centre`
+    /// the pulse's centre (samples from now): a pulse from rest ends at phase
+    /// ω·(N − centre), the motion at arg z + ω·N.
+    fn align(&mut self, new: f32, w: f32, centre: f32) {
+        let old = self.re.hypot(self.im);
+        self.gain_im = 0.0;
+        if old < 1e-9 || new <= 0.0 {
+            return;
+        }
+        let k = ((old * old + new * new).sqrt() - old) / new;
+        let (sin, cos) = (self.im.atan2(self.re) + w * centre).sin_cos();
+        let gain = self.gain * k;
+        self.gain = gain * cos;
+        self.gain_im = gain * sin;
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -184,12 +209,17 @@ impl Voice {
         self.damper_target = 0.0;
         self.release_scale = 1.0;
         self.full_swing = s.swing.max(1e-3);
-        self.level = s.level;
+        // A re-strike's level (Lift, velocity's plain-level share) is blended
+        // by power with the ringing one's, which it would otherwise jump.
+        let old_power: f32 = self.modes[..BELL].iter().map(|m| m.re * m.re + m.im * m.im).sum();
         self.f0 = s.f0;
         self.key_offset = s.voicing_offset;
         let pulse_len = (s.contact * live.rate).round().max(2.0);
         let impact_len = (s.impact * live.rate).round().max(2.0);
         let amplitude = s.swing * s.velocity_gain;
+        let new_power = amplitude * amplitude;
+        self.level = ((self.level * self.level * old_power + s.level * s.level * new_power) / (old_power + new_power)).sqrt();
+        let centre = 0.5 * (pulse_len - 1.0);
         let nyquist = 0.45 * live.rate;
         let bell_t60 = |i: usize| {
             let (ratio, _, factor) = MODES[i];
@@ -218,19 +248,27 @@ impl Voice {
                 amplitude * weight / (pulse_len * PULSE_AREA * response)
             };
             mode.decay = if i >= BELL { bell_t60(i) } else { s.decay * decay / mode.ratio.powf(0.9) };
+            mode.gain_im = 0.0;
+            if i < BELL {
+                mode.align(amplitude * weight, TAU * f / live.rate, centre);
+            }
         }
         let main = self.modes[0];
         self.sideways.ratio = main.ratio * s.sideways_detune;
         self.sideways.decay = main.decay;
-        self.sideways.gain = main.gain * s.sideways;
+        let f = s.f0 * self.sideways.ratio * live.pitch;
+        let response = hammer_response(f / live.pitch, s.contact).max(0.1);
+        let new = amplitude * (1.0 - s.sustain) * s.sideways;
+        self.sideways.gain = if f < nyquist { new / (pulse_len * PULSE_AREA * response) } else { 0.0 };
+        self.sideways.align(new, TAU * f / live.rate, centre);
         self.pulse_at = 0;
         self.pulse_len = pulse_len as u32;
         self.impact_len = impact_len as u32;
         // dΦ/dt of a swing a at f0 peaks at a·2π·f0·MAX_SLOPE.
         self.scale = live.rate / (TAU * s.f0 * s.swing.max(1e-3) * MAX_SLOPE);
-        self.reference = amplitude.max(1e-6);
-        self.left = s.left * s.level;
-        self.right = s.right * s.level;
+        self.reference = (old_power + new_power).sqrt().max(1e-6);
+        self.left = s.left * self.level;
+        self.right = s.right * self.level;
     }
 
     /// The key went up `speed` fast (0..=1, 0.5 as usual), its damper going
@@ -325,7 +363,7 @@ impl Voice {
             for (i, (mode, &(pr, pi))) in self.modes.iter_mut().zip(&poles).enumerate() {
                 let force = if i >= BELL { impact } else { push };
                 let re = pr * mode.re - pi * mode.im + mode.gain * force;
-                let im = pr * mode.im + pi * mode.re;
+                let im = pr * mode.im + pi * mode.re + mode.gain_im * force;
                 mode.re = re;
                 mode.im = im;
                 displacement += im;
@@ -333,7 +371,7 @@ impl Voice {
             let side = &mut self.sideways;
             let (pr, pi) = sideways_pole;
             let re = pr * side.re - pi * side.im + side.gain * push;
-            side.im = pr * side.im + pi * side.re;
+            side.im = pr * side.im + pi * side.re + side.gain_im * push;
             side.re = re;
             self.offset += step;
             let phi = flux_2d(self.offset + displacement, side.im, displacement);

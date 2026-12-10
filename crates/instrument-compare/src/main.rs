@@ -51,6 +51,10 @@ pub const CHORDS: [(&str, &[u8]); 6] = [
     ("high Cmaj7 C5 E5 G5 B5", &[72, 76, 79, 83]),
     ("top C6 E6 G6 C7", &[84, 88, 91, 96]),
 ];
+/// Re-strikes: (loud velocity, soft velocity, seconds to the soft one) and
+/// the keys tried.
+pub const RESTRIKE: (u8, u8, f32) = (110, 40, 1.0);
+pub const RESTRIKE_KEYS: [u8; 3] = [36, 60, 84];
 pub const CHORD_VELOCITY: u8 = 90;
 
 pub struct Take {
@@ -183,6 +187,20 @@ impl Instrument {
 
     /// Plays `notes` together for `hold` seconds, then lets `tail` seconds ring
     /// out; then silences everything, so the next take starts clean.
+    /// A loud note held by the pedal, then the same key struck again softly
+    /// (see [`RESTRIKE`]); with `again` false, the loud note alone.
+    fn restrike(&mut self, key: u8, again: bool) -> Take {
+        let (loud, soft, at) = RESTRIKE;
+        let mut events = vec![(0.0, [0xb0, 64, 127]), (0.0, [0x90, key, loud]), (0.3, [0x80, key, 64])];
+        if again {
+            events.extend([(at, [0x90, key, soft]), (at + 0.3, [0x80, key, 64])]);
+        }
+        events.push((2.5, [0xb0, 64, 0]));
+        let signal = self.render(&events, 3.0);
+        self.render(&[(0.0, [0xb0, 123, 0]), (0.0, [0xb0, 120, 0])], 1.5);
+        Take { signal, hold: 2.5 }
+    }
+
     fn take(&mut self, notes: &[u8], velocity: u8, hold: f32, tail: f32) -> Take {
         let mut events: Vec<(f32, [u8; 3])> = notes.iter().map(|&k| (0.0, [0x90, k, velocity])).collect();
         events.extend(notes.iter().map(|&k| (hold, [0x80, k, 64])));
@@ -209,6 +227,8 @@ pub struct Results {
     pub label: String,
     pub notes: Vec<Vec<Take>>,
     pub chords: Vec<Take>,
+    /// Per [`RESTRIKE_KEYS`]: (the loud note alone, then re-struck softly).
+    pub restrikes: Vec<(Take, Take)>,
     /// Multiplies every take so the reference note's first half-second has
     /// an RMS of 1 (levels are compared against it).
     pub gain: f32,
@@ -251,7 +271,8 @@ fn main() -> Result<()> {
             .map(|&v| KEYS.iter().map(|&k| instrument.take(&[k], v, NOTE_HOLD, NOTE_TAIL)).collect())
             .collect();
         let chords = CHORDS.iter().map(|(_, keys)| instrument.take(keys, CHORD_VELOCITY, CHORD_HOLD, CHORD_TAIL)).collect();
-        let mut result = Results { label: instrument.label, notes, chords, gain: 1.0 };
+        let restrikes = RESTRIKE_KEYS.iter().map(|&k| (instrument.restrike(k, false), instrument.restrike(k, true))).collect();
+        let mut result = Results { label: instrument.label, notes, chords, restrikes, gain: 1.0 };
         let reference = result.note(REFERENCE.0, REFERENCE.1);
         let rms = analysis::rms(&reference.signal, 0.0, 0.5);
         if rms <= 0.0 {

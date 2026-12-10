@@ -326,6 +326,35 @@ exists.
    −56 against −42…−54, from −88), middle C at v80 is −1 −13 −11 −26 (H1–H4; MDA −1 −11 −19
    −39, the sampled Rhodes −2 −8 −11 −33), and the bass growls a little more. Above 4 kHz ours
    still falls away faster (the cabinet; the references' samples have noise there).
+   Then a soft re-strike with the pedal down (the SFZ player's `note_selfmask` problem): it cut
+   a ringing loud note by 18–24 dB at C2 and 5–6 at C4 — the voice's level jumped to the soft
+   strike's, and the hammer's push, added at whatever phase, partly cancelled the tine. Now the
+   push is turned to the tine's phase and the swings add as power (as stacked samples do on
+   average), the level blended by power: −1/0/+2 dB at C2/C4/C6 against MDA's +2/−3/+4.
+   That is a sampler's behaviour, chosen as the predictable one; physically it's the best case.
+   **For later — a re-strike as a collision** (not measured in any source we have: Münster &
+   Pfeifle and the patents only strike a tine at rest, so this is reasoning from the mechanism).
+   The hammer hits near the tine's clamped end, where the tine moves far less than at its tip,
+   so even a soft hammer is usually faster than the tine there and always catches it. A
+   collision changes the tine's velocity, not its displacement, by an impulse proportional to
+   their relative velocity: `v' = v + k·(v_h − v)`, `k` from the hammer's mass against the
+   tine's effective mass at the strike point (and the felt's restitution). Hit near a turning
+   point (v ≈ 0, displacement at its peak), the old swing stays and the hammer's adds in
+   quadrature — what option 1 does every time; hit near the centre (v at its peak), the tine's
+   velocity is largely replaced by the soft hammer's, cutting a loud tine toward the soft
+   level. On average a soft re-strike of a loud tine loses some energy, by a different amount
+   each time, never to silence; and the ~6 ms contact (against a C2 period of 15 ms) damps a
+   little while the felt rests on the moving tine. To model it: at a re-strike, per mode of
+   the fundamental pair (and the sideways swing), split `z` into displacement and velocity
+   (`im`, and `re` × ω as the velocity's phase partner), apply `v' = v + k·(v_h − v)` with
+   `v_h` the strike's own velocity amplitude (what `amplitude` from rest gives), keep the
+   displacement, and spread the change over the contact pulse instead of a step; keep the
+   level blend by power (the old level step was a click no Rhodes makes). `k` is unknown:
+   tune it by ear (0 is option 1's quadrature at best, 1 resets the velocity to the hammer's);
+   `live-keys-instrument-compare`'s re-strike table shows the spread, but its references stack
+   samples, so it can't check the physics. Before this change the push was added at a fixed
+   force whatever the tine's motion — phase-dependent like a collision, but able to cancel the
+   tine almost entirely (−18…−24 dB at C2), which a collision can't.
    Later: an era choice (Mark I / II / V) in the Model dropdown.
 6. Later: chorus and phaser as built-in effects, the CP, the standalone build (with the piano's).
 
