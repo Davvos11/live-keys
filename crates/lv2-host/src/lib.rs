@@ -192,8 +192,11 @@ fn read_params(world: &livi::World, plugin: &livi::Plugin, sample_rate: f64) -> 
                 .scale_points()
                 .iter()
                 .filter_map(|point| {
+                    // lilv's `as_float` is `None` for an integer literal
+                    // (`rdf:value 3`), which most plugins write.
+                    let value = point.value();
                     Some(ParamChoice {
-                        value: point.value().as_float()?,
+                        value: value.as_float().or_else(|| value.as_int().map(|v| v as f32))?,
                         label: point.label().as_str()?.to_string(),
                     })
                 })
