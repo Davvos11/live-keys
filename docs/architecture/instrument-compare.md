@@ -28,7 +28,12 @@ so levels are each instrument's own balance across the keyboard, not its output 
   (0.05–0.45 s, dB against the note's whole level; the peak within a quarter-tone, so detuned or
   stretched samples still count) with the spectral centroid as × f0, decay (seconds to −20 dB
   from the loudest 20 ms; level at 1–2 s), and per chord: level, dB(A), centroid and octave bands
-  31.5 Hz–16 kHz (0.05–1 s).
+  31.5 Hz–16 kHz (0.05–1 s); and from C4 up, the attack's partials (0–60 ms: the six strongest
+  peaks above f0 as ratio × f0 @ dB against the fundamental, harmonic ones in bold) and the energy
+  away from every harmonic at 0–30, 30–100 and 100–300 ms — how loud a bell or tonebar
+  transient is and how long it rings. "Away" means beyond 3 % of a harmonic and beyond the
+  window's main lobe (±2/T), so strong harmonics' skirts don't count; in a sample, a level that
+  stays flat over the three windows is its noise floor, not a bell.
 - `notes-v80.png`, `notes-v120.png`, `bass-v80.png`, `bass-v120.png` (E1–E3, 25 Hz–4 kHz, the
   release included), `chords.png` — one strip per instrument, top to bottom in the order given;
   log frequency with a faint line at every C, −80…0 dB on a magma ramp, white lines between takes.

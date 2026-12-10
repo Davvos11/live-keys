@@ -317,21 +317,30 @@ fn swing_share(f0: f32) -> f32 {
 /// How much of the range [`swing_share`] leaves out becomes level instead.
 const LEVEL_SHARE: f32 = 0.6;
 
-/// The bell's weight at `f0` against middle C's: the tonebar's inharmonic
-/// transient is most prominent in the upper register (Pfeifle & Münster, DAGA
-/// 2017); in the bass it would land in the midrange as a xylophone's knock.
-/// `register` scales the exponent like [`key_swing`]'s going up, but only
-/// halves it going down: middle C's bell on the bass keys is that knock.
+/// The bell's weight at `f0` against middle C's, greatest there: in the bass
+/// it would land in the midrange as a xylophone's knock, and above middle C
+/// it falls again, as ×(262/f0)^0.7 — measured against MDA ePiano and a sampled
+/// Rhodes (`live-keys-instrument-compare`), whose inharmonic attack from E4 up
+/// is 5–10 dB under what a bell rising with pitch gave, and which sounded
+/// metallic. `register` scales the bass's exponent like [`key_swing`]'s going
+/// up, but only halves it going down (middle C's bell on the bass keys is that
+/// knock); going up it also flattens the fall above middle C (at +1 the treble
+/// chimes as middle C does).
 fn key_bell(f0: f32, register: f32) -> f32 {
     let up = register.max(0.0);
+    if f0 > 262.0 {
+        return (262.0 / f0).powf(0.7 * (1.0 - up)).max(0.2);
+    }
     let tilt = if register < 0.0 { 0.5 * register } else { register };
-    (f0 / 262.0).powf(1.0 + tilt).clamp(0.15 - 0.05 * up, 1.25 + 0.35 * up)
+    (f0 / 262.0).powf(1.0 + tilt).max(0.15 - 0.05 * up)
 }
 
-/// The first bell mode's T60 at `f0`, seconds: a short ping, shortest in the
-/// bass (rung longer, its inharmonic partials sound metallic and out of tune).
+/// The first bell mode's T60 at `f0`, seconds: a short ping (~0.15 s at middle
+/// C), shortest in the bass. Rung longer its inharmonic partials and their
+/// pickup sidebands sound metallic and out of tune; the references' inharmonic
+/// attack falls 15–20 dB in its first 50 ms, which this matches.
 fn bell_time(f0: f32) -> f32 {
-    0.34 * (f0 / 262.0).powf(0.15).clamp(0.6, 1.4)
+    0.15 * (f0 / 262.0).powf(0.15).clamp(0.6, 1.4)
 }
 
 /// A key's own character, fixed per key: four values in −1..=1 (detune,

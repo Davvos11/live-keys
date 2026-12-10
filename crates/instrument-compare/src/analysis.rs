@@ -26,8 +26,13 @@ pub struct Spectrum {
 
 impl Spectrum {
     pub fn new(signal: &[f32], gain: f32, from: f32, to: f32) -> Self {
+        Self::padded(signal, gain, from, to, 1024)
+    }
+
+    /// As [`Spectrum::new`], zero-padded to at least `size` (finer peaks).
+    pub fn padded(signal: &[f32], gain: f32, from: f32, to: f32, size: usize) -> Self {
         let part = window(signal, from, to);
-        let n = part.len().next_power_of_two().max(1024);
+        let n = part.len().next_power_of_two().max(size);
         let len = part.len().max(1) as f32;
         let hann = |i: usize| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / len).cos();
         let mut buf: Vec<Complex<f32>> = (0..n)
@@ -83,6 +88,55 @@ fn note_name(key: u8) -> String {
 const EARLY: (f32, f32) = (0.0, 0.5);
 const TONE: (f32, f32) = (0.05, 0.45);
 const LATE: (f32, f32) = (1.0, 2.0);
+/// The strike: where a bell or tonebar transient lives.
+const ATTACK: (f32, f32) = (0.0, 0.06);
+/// Where the inharmonic energy is measured: the strike, just after, later.
+const INHARMONIC_WINDOWS: [(f32, f32); 3] = [(0.0, 0.03), (0.03, 0.1), (0.1, 0.3)];
+
+/// The attack's strongest peaks above the fundamental (ratio × f0 @ dB against
+/// it), harmonic ones in bold, and the energy away from every harmonic.
+fn attack_partials(take: &Take, gain: f32, key: u8) -> String {
+    let s = Spectrum::padded(&take.signal, gain, ATTACK.0, ATTACK.1, 1 << 15);
+    let f0 = f0(key);
+    let fundamental = s.peak(f0).max(1e-20);
+    // Near a harmonic: within 3 %, or within a window's main lobe (a Hann
+    // window of T seconds spreads a sinusoid ±2/T), so a strong harmonic's
+    // skirt doesn't count as inharmonic.
+    let near_harmonic = |f: f32, seconds: f32| {
+        let n = (f / f0).round().max(1.0);
+        (f - n * f0).abs() < (0.03 * n * f0).max(2.0 / seconds)
+    };
+    let harmonic = |f: f32| near_harmonic(f, ATTACK.1 - ATTACK.0);
+    let lo = s.bin(f0 * 1.5).max(1);
+    let hi = s.bin(20000.0f32.min(RATE * 0.45));
+    let mut peaks: Vec<(f32, f32)> = (lo..hi)
+        .filter(|&k| s.power[k] > s.power[k - 1] && s.power[k] >= s.power[k + 1])
+        .map(|k| (k as f32 * s.bin_hz, s.power[k - 1] + s.power[k] + s.power[k + 1]))
+        .filter(|&(_, p)| p > fundamental * 1e-6)
+        .collect();
+    peaks.sort_by(|a, b| b.1.total_cmp(&a.1));
+    peaks.truncate(6);
+    peaks.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let list: Vec<String> = peaks
+        .iter()
+        .map(|&(f, p)| {
+            let text = format!("{:.2}@{:.0}", f / f0, db(p / fundamental));
+            if harmonic(f) { format!("**{text}**") } else { text }
+        })
+        .collect();
+    // The energy away from every harmonic over time, against the attack's
+    // fundamental: how loud the bell is and how long it rings.
+    let inharmonic: Vec<String> = INHARMONIC_WINDOWS
+        .iter()
+        .map(|&(from, to)| {
+            let w = Spectrum::padded(&take.signal, gain, from, to, 1 << 15);
+            let (lo, hi) = (w.bin(f0 * 1.5).max(1), w.bin(20000.0f32.min(RATE * 0.45)));
+            let energy: f32 = (lo..hi).filter(|&k| !near_harmonic(k as f32 * w.bin_hz, to - from)).map(|k| w.power[k]).sum();
+            format!("{:.0}", db(energy / fundamental))
+        })
+        .collect();
+    format!("{} · inh {}", list.join(" "), inharmonic.join("/"))
+}
 
 struct NoteStats {
     rms_db: f32,
@@ -207,6 +261,25 @@ pub fn report(out: &mut String, results: &[Results]) -> std::fmt::Result {
         writeln!(out)?;
     }
     writeln!(out)?;
+
+    writeln!(
+        out,
+        "## Attack partials from C4 up ({:.0}–{:.0} ms): the strongest peaks above f0 as ratio×f0 @ dB against the fundamental; harmonic ones in bold, then the energy away from every harmonic at 0–30 / 30–100 / 100–300 ms (dB against the attack's fundamental)\n",
+        ATTACK.0 * 1000.0,
+        ATTACK.1 * 1000.0
+    )?;
+    for v in [v_ref, VELOCITIES.len() - 1] {
+        writeln!(out, "**v{}**\n", VELOCITIES[v])?;
+        header(out, "key")?;
+        for (k, &key) in KEYS.iter().enumerate().filter(|(_, k)| **k >= 60) {
+            write!(out, "| {} |", note_name(key))?;
+            for r in results {
+                write!(out, " {} |", attack_partials(&r.notes[v][k], r.gain, key))?;
+            }
+            writeln!(out)?;
+        }
+        writeln!(out)?;
+    }
 
     const BANDS: [f32; 10] = [31.5, 63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0];
     writeln!(

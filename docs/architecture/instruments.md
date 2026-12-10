@@ -117,11 +117,14 @@ average by Münster & Pfeifle, ISMA 2014), driving the fundamental pair with its
 normalised so the swing doesn't depend on it, only the onset does; and the impact
 (`impact_time`: ~0.7 ms at middle C, longer in the bass, shorter the harder the strike,
 ÷ Hammer hardness) driving the bell modes, so the bell grows smoothly with velocity. The bell —
-the tonebar's glockenspiel transient — is weighted by register (`key_bell`: ×(f0/262)^(1+r), 0.15–1.25 widening to 0.1–1.6 at r = +1,
-most prominent up high per Pfeifle & Münster, DAGA 2017; in the bass it knocked like a
-xylophone) and is a short ping (`bell_time`: ~0.34 s at middle C, shorter in the bass, fixed: the literature has the transient over in 10–14 ms, and
-rung longer or louder its inharmonic partials and their pickup sidebands sounded metallic and
-out of tune). The **pickup** is `Φ(y) = 1/(1 + y²)` of the tip's offset from
+the tonebar's glockenspiel transient — is weighted by register (`key_bell`: greatest at middle C;
+below it ×(f0/262)^(1+r), at least 0.15 (0.1 at r = +1) — in the bass it knocked like a
+xylophone; above it ×(262/f0)^(0.7·(1−max(r,0))), at least 0.2 — rising with pitch, as Pfeifle &
+Münster (DAGA 2017) suggest, it measured 5–10 dB over MDA ePiano's and a sampled Rhodes' inharmonic
+attack from E4 up and sounded metallic) and is a short ping (`bell_time`: ~0.15 s at middle C,
+shorter in the bass, fixed: the literature has the transient over in 10–14 ms, the references'
+falls 15–20 dB in 50 ms, and rung longer or louder its inharmonic partials and their pickup
+sidebands sounded metallic and out of tune). The **pickup** is `Φ(y) = 1/(1 + y²)` of the tip's offset from
 its axis (Voicing + the key's own) plus the displacement, output `dΦ/dt`; in full
 `Φ(y, x, z) = 1/(z² + y² + (x/2.5)²)` (`flux_2d`): the tine also swings a little along the
 pickup's ridge (`x`, a fifth mode: the fundamental's sideways polarisation, 0.12–0.52 of it and a
@@ -134,8 +137,8 @@ swings. Normalised by
 octave below middle C and ~1/64″ two above, and the service manual sets bass pickups further
 off, so in pickup widths low tines swing furthest — the bass growls when played hard, the
 treble stays clean. `r` is **Register** (−1..=1): 0 as described, +1 doubles the contrast
-between bass and treble, −1 makes every key swing like middle C and halves the bell's tilt (its full weight on
-the bass keys is the knock). Centred gives the octave, off-centre the fundamental, large swings the bark.
+between bass and treble, −1 makes every key swing like middle C and halves the bell's tilt below middle C (its full weight on
+the bass keys is the knock); going up it also flattens the bell's fall above middle C. Centred gives the octave, off-centre the fundamental, large swings the bark.
 The **sweep** (Sweep depth/rate, its own group — no real Rhodes does it): a sine LFO (once per block, the voices ramping to it) moves the pickup's offset
 by up to ±0.4 widths, so the tone sweeps between octave and fundamental. Velocity scales
 the swing over Dynamics' range in dB — all of it from middle C up, less in the bass

@@ -302,6 +302,17 @@ exists.
    still has almost nothing (2 kHz band 30–50 dB under theirs) — `1/(1+y²)` is smooth, so its
    harmonics fall off exponentially; a sharper pickup field is the next thing to try. The
    treble is 4–6 dB(A) louder than theirs and its early drop (the bell's ping) faster.
+   Then the bell on higher notes, metallic by ear, measured the same way (the attack's partials
+   and the energy off the harmonics over 0–30/30–100/100–300 ms): from C4 to G5 ours was the
+   bell at 6.27 × f0 with a comb of pickup sidebands at 4.27, 5.27, 7.27, 8.27 × f0, 5–10 dB
+   louder at the onset than MDA's and falling ~9 dB in 50 ms where theirs falls 15–20; the
+   sampled Rhodes has almost no inharmonic attack from E4 up (its attack brightness is H2/H3).
+   The bell is now a 0.15 s ping (from 0.34) and is greatest at middle C, falling above it
+   (`key_bell`); the sidebands stay (MDA has a comb too). Passing the bell through the pickup
+   linearly (no sidebands) was tried and dropped: physical sidebands are in the references, and
+   the bell came out louder. Not the hammer's impact curve either (its velocity sensitivity
+   changed the bell by 1–3 dB). Left, and where the pickup comes in: from C4 to E4 our sustained
+   tone is near a sine (H2 −27…−29 dB at v80, theirs −8…−19), so any inharmonic attack stands out.
    Later: an era choice (Mark I / II / V) in the Model dropdown.
 6. Later: chorus and phaser as built-in effects, the CP, the standalone build (with the piano's).
 
