@@ -330,6 +330,11 @@ exists.
    No display shows them; the Tine and Hammer tooltips explain them.
    Presets reworked with all of it (each a recognisable use of the instrument): Classic,
    Suitcase, Stage Bright, Ballad, Jazz Club, Neo Soul, Funk, Barky, Vintage, Dyno, Swirl.
+   Pruned once the reed came (2026-12-11), rendered side by side with instrument-compare:
+   Suitcase measured as Classic (only its vibrato differs), Vintage and Stage Bright within a
+   few dB of Classic and Funk, Jazz Club of Ballad, Reed Vibrato is Reed 200A with depth up.
+   Left: Tine Classic, Ballad, Neo Soul, Funk, Barky, Dyno, Swirl; Reed 200A, Bark, Direct,
+   Ballad.
    Then the bass, which sounded bad and too soft, measured against MDA ePiano and FluidR3's
    sampled Rhodes with `live-keys-instrument-compare` (2026-12-10): ours was a near-pure
    fundamental at E1–C3 (H1 −1…−4 dB, H4 and up below −24), theirs have the fundamental

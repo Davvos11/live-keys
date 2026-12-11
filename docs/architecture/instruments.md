@@ -101,8 +101,8 @@ cents, note ↔ Hz. Unit-tested (filter responses measured on sines, LFO timing,
 The modelled electric piano (design: `docs/design/own-plugins.md` §2): a Rhodes-style tine piano
 or a Wurlitzer 200A-style reed piano (**Model**, `MODELS`: Tine, Reed — *the reed* below),
 nothing sampled. `EPiano::new(rate)` is an `Engine`; `CONTROLS` (28, in groups Hammer, Tine,
-Pickup, Amp, Tremolo, Compressor, Sweep, Instrument) and `PRESETS` as the piano's (the Reed ones
-set Model, the rest leave it at Tine). The controls are shared: each means the same part of
+Pickup, Amp, Tremolo, Compressor, Sweep, Instrument) and `PRESETS` as the piano's, named by model (Tine …, Reed …;
+the Reed ones set Model, the Tine ones leave it), one per distinct sound. The controls are shared: each means the same part of
 either model, keeping its value when the model changes. **One voice per key** (128, pre-allocated; `voice.rs`): a
 key struck again re-strikes its moving tine, as on the instrument, so there is no stealing. A
 re-strike's push on the fundamental pair and the sideways swing is turned to the tine's phase
