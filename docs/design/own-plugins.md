@@ -193,6 +193,34 @@ research notes — GPL, its code not read — and the AudioThing Wurly and Cherr
   vibrato depth (and rate, aftermarket 1–15 Hz), hammer/key-up/pedal noises, the reed's
   acoustic "clank", hum.
 
+**Building it, with the tine model's lessons** (2026-12-10; the tine's tuning is in the order of
+work below and `docs/architecture/instruments.md`):
+- **Measure first**: `live-keys-instrument-compare` on every step, variants side by side
+  (a temporary env switch swept, then baked in). Its references are all Rhodes (mda EPiano,
+  FluidR3 program 4; GM 5 is FM), so a sampled 200A is needed. Found so far: Open Samples' 200A
+  (43 Kontakt `.ncw` files, pp/mp/f/ff, sparse; free to play, not to resell, and against AI
+  training) and Midnight Wurli (line out and contact mic; GPL-3.0). Neither may ship; as a local
+  reference only, through an `sfz:` source in the tool, if the developer agrees. Without one,
+  the papers' figures (Pfeifle's spectra and decays) are the yardstick.
+- **Velocity**: mostly level, only part of it the reed's swing. Here that matters more than on
+  the Rhodes: the bark *is* the swing passing through the slot, so a full-range swing would
+  make soft notes sine-like and the bass's dynamic range twice the middle's. Keep each register's
+  character at every velocity (as `swing_share`), barking harder only at the top.
+- **Bass**: the 900 Hz high-pass leaves a weak fundamental by design — judge by A-weighted level
+  and H2–H8, not RMS; a fundamental-heavy bass sounds soft. The pickup's 2nd harmonic and the
+  fold-back must carry it.
+- **The curve's shape**: harmonics fall off by swing against slot width, not by the curve's
+  formula; the slot-overlap curve's asymmetry (rest offset) sets even against odd, the swing sets
+  the top end.
+- **Transients**: the reed's own higher modes (×6.3–7.5) are short and through the pickup become
+  sidebands; keep them brief and not louder up high, and retune them after any swing change.
+- **Decay**: the harmonics fade n times faster than the swing, so the measured T60s (20 s F#3,
+  5 s Bb4, 2 s Bb6) are the reed's, and the bark's length follows from them.
+- **Re-strikes**: the tine's phase-aligned push and power-summed amplitude carry over.
+- **Process**: each tuning step its own commit after a listen; the model's scale constants
+  change, never control defaults (presets store values relative to them); papers checked
+  against recordings.
+
 **Per-key character**: a fixed table per key (small detune, voicing and decay spread), scaled by
 an Age/Character control — real instruments are uneven, and it adds life cheaply.
 
@@ -223,7 +251,19 @@ exists.
    `Core::Modelled` in `crates/builtin`; the profile (`crates/gui/profiles/epiano.json`) shows
    Touch, Bell, Bark, Drive, Treble, Decay, Release, Trem, Rate and Width, with Hammer, Voicing,
    Bass, Age, Tune and the tremolo's Pan/Trem lever in the pool; plugin-check's `builtin-epiano`.
-4. The Wurlitzer model.
+4. The Wurlitzer model. **Built (2026-12-10)** as Model = Reed in the same core (details in
+   `docs/architecture/instruments.md`, "The reed"): modelled from the literature above first
+   (reed modes, felt hammer, the comb's capacitance through the input's high-pass, the 200A's
+   preamp, speakers and light-cell vibrato), then tuned against the Open Samples 200A through
+   `live-keys-instrument-compare`, not to copy it but to correct what was off. What the
+   comparison changed: the high-pass from ~900 Hz to 100 Hz (the bass's fundamental was 17 dB
+   under the sample's), the rest just outside the comb's face (at it, no 2nd harmonic), a
+   bigger middle C swing and a flatter one toward the bass, a steeper one toward the treble,
+   velocity moving more of the swing than on the tine (a 200A's bass changes character from mf
+   to ff), the output normalised only up to the fold-back (the bass was 10 dB quiet), a sharper
+   comb edge (the bass's chords lacked the 2–8 kHz bark), and decay times fitted to the sample
+   (Pfeifle's 20 s at F#3 left the middle ringing far too long). Five Reed presets. Not done:
+   the 200 (thinner reeds, darker), the reed's acoustic clank as its own noise, hum.
 5. The electric piano's own window (designed in Penpot, board "Electric piano 1: its own
    window", 2026-12-02), opened by the header's settings button in place of the parameter
    window: a header (name, preset dropdown, Model dropdown), four sections in signal order —

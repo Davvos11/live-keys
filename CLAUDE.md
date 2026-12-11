@@ -163,11 +163,11 @@ A Cargo workspace isolating format- and UI-specific unsafe/FFI code behind forma
   → `docs/architecture/surfaces.md`
 - **`crates/instruments/{common,sfz,dsp,piano,epiano}`**, **`crates/builtin`** — what cores
   share (`Control`, the state format, the `Engine` trait), our SFZ sampler (streaming, real-time
-  safe), DSP blocks, the Salamander piano and its sample download, the modelled electric piano,
-  and the `Builtin` plugin format wrapping any core. → `docs/architecture/instruments.md`
+  safe), DSP blocks, the Salamander piano and its sample download, the modelled electric piano
+  (tine and reed), and the `Builtin` plugin format wrapping any core. → `docs/architecture/instruments.md`
 - **`crates/plugin-check`** — end-to-end check against real plugins. → `docs/architecture/plugin-check.md`
 - **`crates/instrument-compare`** — renders fixed MIDI tests (notes, chords) offline on our
-  instruments, LV2 plugins and GM soundfonts; levels, harmonics, decay, spectrograms side by side.
+  instruments, LV2 plugins, GM soundfonts and SFZ instruments; levels, harmonics, decay, spectrograms side by side.
   → `docs/architecture/instrument-compare.md`
 - **`src/main.rs`** — the headless CLI: loads one `--plugin` into slot 0, then loops on
   `idle_plugins`/`collect_retired`.

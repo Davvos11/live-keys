@@ -10,7 +10,8 @@ cargo run -p live-keys-instrument-compare --release -- [--out <dir>] [instrument
 
 An instrument is `builtin:<id>[@<preset>]`, an LV2 URI (through `live-keys-lv2-host`), or
 `sf2:<file>[#<program>]` (a General MIDI soundfont, bank 0, rendered by `rustysynth` with reverb
-and chorus off; program 4, Electric Piano 1, by default), each optionally followed by
+and chorus off; program 4, Electric Piano 1, by default), or `sfz:<file>` (an SFZ instrument
+through `live-keys-sfz`, every sample loaded whole), each optionally followed by
 `,symbol=value…` to set parameters (by symbol or name). Without any it runs our electric piano,
 MDA ePiano and FluidR3's Electric Piano 1. Several variants of one instrument in one run
 (`builtin:epiano builtin:epiano,register=100`) are how settings and model changes get compared.
@@ -44,3 +45,11 @@ so levels are each instrument's own balance across the keyboard, not its output 
 
 The whole run takes seconds. No unit tests: it's a measuring instrument, checked by its results
 against what the instruments are known to do.
+
+**References for the reed (Wurlitzer)**: none of the defaults is one (mda EPiano and FluidR3
+#4 are Rhodes, GM #5 an FM piano). The Open Samples 200A (`pumodi/open-samples`, Kontakt `.ncw`
+files: free to play, not to resell, never shipped here) was decoded with the `ncw` crate
+(MIT/Apache) in a scratch project and mapped by an SFZ (pp/mp/f/ff layers, `amp_veltrack=0`:
+the layers carry the dynamics). Its files are normalised one by one, so its levels across
+keys and velocities mean nothing; its harmonics, decay and chords' bands do. Midnight Wurli
+(GPL-3.0, line out and contact mic) would be a second; its samples are a paid download.

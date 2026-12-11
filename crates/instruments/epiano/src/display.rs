@@ -1,11 +1,13 @@
 //! What a GUI draws of the piano, from the same formulas the model plays by:
 //! the hammer's excitation, a note's envelope, decay and detune per key, the
-//! pickup's flux and output, the preamp's curve, the tone shelves and the
-//! stereo spread. Every function takes the controls' values (by index into
-//! [`CONTROLS`]); none allocate except where they return a curve.
+//! pickup's curve (the tine's flux, the reed's capacitance) and output, the
+//! preamp's curve, the tone shelves and the stereo spread — each for the
+//! model the Model control picks. Every function takes the controls' values
+//! (by index into [`CONTROLS`]); none allocate except where they return a
+//! curve.
 
-use crate::voice::{self, MODES};
-use crate::{AGE, BELL, CONTROLS, DECAY, HARDNESS, REGISTER, RELEASE, SUSTAIN, Settings, WIDTH, amp, bell_time, decay_time, key_bell, key_character, key_swing};
+use crate::voice::{self, Model};
+use crate::{AGE, BELL, CONTROLS, DECAY, HARDNESS, REGISTER, RELEASE, SUSTAIN, Settings, WIDTH, amp, bell_decay, bell_weight, full_swing, hammer_times, key_character, modes};
 use live_keys_dsp::convert::note_to_hz;
 use std::f32::consts::TAU;
 
@@ -21,28 +23,39 @@ pub fn values(values: &[f32]) -> Values {
 /// The key the displays show a note of when none was played: middle C.
 pub const SHOWN_KEY: u8 = 60;
 
-/// The frequencies of `key`'s tine modes (fundamental, then the bell's two).
-pub fn partials(key: u8) -> [f32; 3] {
+fn model(values: &Values) -> Model {
+    Settings::new(values).model
+}
+
+/// The reed (a Wurlitzer) is playing, not the tine.
+pub fn is_reed(values: &Values) -> bool {
+    model(values) == Model::Reed
+}
+
+/// The frequencies of `key`'s modes (fundamental, then the bell's two — the
+/// reed's overtones).
+pub fn partials(values: &Values, key: u8) -> [f32; 3] {
     let f0 = note_to_hz(key as f32);
-    [f0 * MODES[0].0, f0 * MODES[voice::BELL].0, f0 * MODES[voice::BELL + 1].0]
+    let modes = modes(model(values), f0);
+    [f0 * modes[0].0, f0 * modes[voice::BELL].0, f0 * modes[voice::BELL + 1].0]
 }
 
 /// The hammer's impact time (its sharp edge, which rings the bell) at `key`
 /// and `velocity` (0..=1), seconds.
 pub fn impact_time(values: &Values, key: u8, velocity: f32) -> f32 {
-    voice::impact_time(note_to_hz(key as f32), velocity, values[HARDNESS] / 100.0)
+    hammer_times(model(values), note_to_hz(key as f32), velocity, values[HARDNESS] / 100.0).1
 }
 
-/// The hammer's contact time (how long its tip pushes the tine) at `key` and
-/// `velocity` (0..=1), seconds.
+/// The hammer's contact time (how long it pushes the tine or reed) at `key`
+/// and `velocity` (0..=1), seconds.
 pub fn contact_time(values: &Values, key: u8, velocity: f32) -> f32 {
-    voice::contact_time(note_to_hz(key as f32), velocity, values[HARDNESS] / 100.0)
+    hammer_times(model(values), note_to_hz(key as f32), velocity, values[HARDNESS] / 100.0).0
 }
 
 /// The bell's weight at `key` against middle C's (Register's tilt; Bell not
 /// included).
 pub fn key_bell_weight(values: &Values, key: u8) -> f32 {
-    key_bell(note_to_hz(key as f32), values[REGISTER] / 100.0)
+    bell_weight(model(values), note_to_hz(key as f32), values[REGISTER] / 100.0)
 }
 
 /// How much the impact of a strike of `key` at `velocity` excites a mode at
@@ -55,16 +68,17 @@ pub fn excitation(values: &Values, key: u8, velocity: f32, f: f32) -> f32 {
 /// partials ([`partials`]) at `velocity`: the bell's weight, scaled by Bell
 /// and the key's register (Register), times how much the impact excites it.
 pub fn partial_levels(values: &Values, key: u8, velocity: f32) -> [f32; 3] {
-    let bell = values[BELL] / 100.0 * key_bell(note_to_hz(key as f32), values[REGISTER] / 100.0);
-    let fundamental = MODES[0].1 + MODES[1].1;
-    let freqs = partials(key);
-    let level = |i: usize, mode: usize| MODES[mode].1 * excitation(values, key, velocity, freqs[i]) / fundamental;
+    let bell = values[BELL] / 100.0 * key_bell_weight(values, key);
+    let modes = modes(model(values), note_to_hz(key as f32));
+    let fundamental = modes[0].1 + modes[1].1;
+    let freqs = partials(values, key);
+    let level = |i: usize, mode: usize| modes[mode].1 * excitation(values, key, velocity, freqs[i]) / fundamental;
     [1.0, bell * level(1, voice::BELL), bell * level(2, voice::BELL + 1)]
 }
 
 /// The fundamental's T60 at `key` (seconds), before the key's own character.
 pub fn key_decay(values: &Values, key: u8) -> f32 {
-    decay_time(key as f32) * values[DECAY] / 100.0
+    crate::key_decay(model(values), key) * values[DECAY] / 100.0
 }
 
 /// A key's own detune from Age, cents.
@@ -86,29 +100,53 @@ pub fn envelope(values: &Values, key: u8, velocity: f32, key_up: f32, t: f32) ->
         let after = (t - key_up).max(0.0);
         weight * (-6.907_755 * (held / free + after / damped)).exp()
     };
-    // The tine and the tonebar's long second stage, shared out by Sustain.
-    let sustain = 0.5 * values[SUSTAIN] / 100.0;
-    let tine = mode(1.0 - sustain, MODES[0].0, MODES[0].2) + mode(sustain, MODES[1].0, MODES[1].2);
+    // The tine and the tonebar's long second stage, shared out by Sustain
+    // (a reed has no tonebar).
+    let model = model(values);
+    let f0 = note_to_hz(key as f32);
+    let modes = modes(model, f0);
+    let sustain = if model == Model::Reed { 0.0 } else { 0.5 * values[SUSTAIN] / 100.0 };
+    let tine = mode(1.0 - sustain, modes[0].0, modes[0].2) + mode(sustain, modes[1].0, modes[1].2);
     let [_, bell, _] = partial_levels(values, key, velocity);
-    let bell_t60 = bell_time(note_to_hz(key as f32));
+    let bell_t60 = bell_decay(model, f0);
     // `mode`'s factor that frees the first bell mode for that T60.
-    let ratio = MODES[voice::BELL].0;
+    let ratio = modes[voice::BELL].0;
     let bell = bell * mode(1.0, ratio, bell_t60 * ratio.powf(0.9) / decay);
     (tine, bell)
 }
 
-/// The pickup's flux through its coil with the tine `y` pickup widths off its
-/// axis (1 on the axis).
-pub fn flux(y: f32) -> f32 {
-    voice::flux(y)
+/// The pickup's curve at offset `y`, 1 at its peak: the flux through the
+/// tine's coil with the tine `y` pickup widths off its axis, or the reed's
+/// capacitance with the reed `y` of the comb's half-thickness off the slot's
+/// middle.
+pub fn pickup_curve(values: &Values, y: f32) -> f32 {
+    match model(values) {
+        Model::Tine => voice::flux(y),
+        Model::Reed => voice::capacitance(y),
+    }
 }
 
-/// The tine's rest position against the pickup's axis (Voicing), and `key`'s
-/// swing either side at full velocity (Bark; larger in the bass, as Register
-/// voices it), pickup widths.
+/// How far either side of the pickup's axis its display reaches, in the
+/// model's units.
+pub fn pickup_span(values: &Values) -> f32 {
+    match model(values) {
+        Model::Tine => 2.5,
+        Model::Reed => 4.0,
+    }
+}
+
+/// `key`'s rest position against its pickup (Voicing; the reed's signed,
+/// below the slot in the bass) and its swing either side at full velocity
+/// (Bark; larger in the bass, as Register voices it), in the model's units.
 pub fn pickup(values: &Values, key: u8) -> (f32, f32) {
     let settings = Settings::new(values);
-    (settings.voicing, settings.swing * key_swing(note_to_hz(key as f32), settings.register))
+    (rest(values, key, settings.voicing), full_swing(&settings, note_to_hz(key as f32)))
+}
+
+/// `key`'s rest for the voicing offset `voicing` (the instrument's live
+/// [`crate::live::VOICING`], the sweep included), in the model's units.
+pub fn rest(values: &Values, key: u8, voicing: f32) -> f32 {
+    crate::rest(model(values), key, voicing)
 }
 
 /// The pickup's voicing (its offset from the tines, pickup widths) `t`
@@ -119,10 +157,19 @@ pub fn sweep(values: &Values, t: f32) -> f32 {
 }
 
 /// One period of the pickup's output (`points` samples, peak 1) for a tine
-/// swinging `swing` pickup widths either side of `offset`.
-pub fn pickup_output(offset: f32, swing: f32, points: usize) -> Vec<f32> {
-    let phi = |n: usize| flux(offset + swing * (TAU * n as f32 / points as f32).sin());
-    let out: Vec<f32> = (0..points).map(|n| phi(n + 1) - phi(n)).collect();
+/// or reed swinging `swing` either side of `offset`: the tine's coil gives
+/// the flux's change; the reed's comb (above its input's corner) the
+/// capacitance itself, less its mean.
+pub fn pickup_output(values: &Values, offset: f32, swing: f32, points: usize) -> Vec<f32> {
+    let at = |n: usize| pickup_curve(values, offset + swing * (TAU * n as f32 / points as f32).sin());
+    let out: Vec<f32> = match model(values) {
+        Model::Tine => (0..points).map(|n| at(n + 1) - at(n)).collect(),
+        Model::Reed => {
+            let c: Vec<f32> = (0..points).map(at).collect();
+            let mean = c.iter().sum::<f32>() / points as f32;
+            c.into_iter().map(|x| x - mean).collect()
+        }
+    };
     let peak = out.iter().fold(1e-9f32, |m, x| m.max(x.abs()));
     out.into_iter().map(|x| x / peak).collect()
 }

@@ -8,7 +8,7 @@
 //!
 //! An instrument is `builtin:<id>[@<preset>]`, an LV2 URI, or
 //! `sf2:<file>[#<program>]` (a General MIDI soundfont, bank 0; program 4 —
-//! "Electric Piano 1" — by default), each optionally followed by
+//! "Electric Piano 1" — by default), `sfz:<file>` (through `live-keys-sfz`), each optionally followed by
 //! `,symbol=value…` to set parameters. Without any: our electric piano, MDA
 //! ePiano and FluidR3's Electric Piano 1.
 
@@ -65,6 +65,7 @@ pub struct Take {
 enum Source {
     Plugin(Box<dyn HostedPlugin>),
     Sf2(Box<Synthesizer>),
+    Sfz(Box<live_keys_sfz::Synth>),
 }
 
 struct Instrument {
@@ -93,6 +94,12 @@ impl Instrument {
             let stem = Path::new(file).file_stem().map_or(file.into(), |s| s.to_string_lossy());
             label = format!("{stem} #{program}");
             Source::Sf2(Box::new(synth))
+        } else if let Some(file) = spec.strip_prefix("sfz:") {
+            let path = Path::new(file);
+            let base = path.parent().unwrap_or(Path::new("."));
+            let instrument = live_keys_sfz::Instrument::load_with(path, base, live_keys_sfz::Preload::Whole)?;
+            label = path.file_stem().map_or(file.into(), |s| s.to_string_lossy().into_owned());
+            Source::Sfz(Box::new(live_keys_sfz::Synth::new(Arc::new(instrument), RATE, 64)))
         } else if spec.starts_with("builtin:") {
             let (id, preset) = match spec.split_once('@') {
                 Some((id, p)) => (id, Some(p)),
@@ -126,7 +133,7 @@ impl Instrument {
             }
             Source::Plugin(Box::new(plugin))
         } else {
-            bail!("{spec}: not builtin:…, sf2:… or an LV2 URI");
+            bail!("{spec}: not builtin:…, sf2:…, sfz:… or an LV2 URI");
         };
         if !settings.is_empty() {
             label = format!("{label} ({})", settings.join(", "));
@@ -159,6 +166,23 @@ impl Instrument {
                     for (i, sample) in out[start..start + len].iter_mut().enumerate() {
                         let sum: f32 = (0..channels).map(|c| plugin.audio_output(c)[i]).sum();
                         *sample = sum / channels as f32;
+                    }
+                }
+                Source::Sfz(synth) => {
+                    let mut at = 0;
+                    for (offset, bytes) in &midi {
+                        let offset = *offset as usize;
+                        if offset > at {
+                            synth.render(&mut left[at..offset], &mut right[at..offset]);
+                            at = offset;
+                        }
+                        synth.midi(bytes);
+                    }
+                    if len > at {
+                        synth.render(&mut left[at..len], &mut right[at..len]);
+                    }
+                    for (i, sample) in out[start..start + len].iter_mut().enumerate() {
+                        *sample = (left[i] + right[i]) / 2.0;
                     }
                 }
                 Source::Sf2(synth) => {

@@ -14,6 +14,7 @@ path = "src/main.rs"
 live-keys-core = { path = "../core" }
 live-keys-lv2-host = { path = "../lv2-host" }
 live-keys-builtin = { path = "../builtin" }
+live-keys-sfz = { path = "../instruments/sfz" }
 rustysynth = "1"
 rustfft = "6"
 png = "0.18"

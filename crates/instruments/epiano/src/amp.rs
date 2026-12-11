@@ -16,14 +16,18 @@
 //!   harmonics (a presence lift here), its Bass Boost a low shelf (Bass);
 //!   no speaker — the 80s sound went to the desk. The rest of the Dyno sound
 //!   is the setup: pickups close, tines voiced for overtones (the Dyno preset).
+//! - **200A**: the Wurlitzer 200A's own amp — a two-transistor preamp
+//!   (~15 dB with feedback, clean but for a soft, even clipping played hard)
+//!   and a 20 W class AB power amp into two 4×8″ ovals in the open-backed
+//!   lid (little below ~90 Hz, breaking up above ~7 kHz).
 //!
 //! The preamp runs at the oversampled rate (it bends the signal); the tone
 //! stack and the cabinet run after the decimator.
 
 use live_keys_dsp::{Filter, FilterMode};
 
-pub const AMP_TYPES: [&str; 5] = ["Suitcase", "Valve amp", "Clean amp", "DI", "Dyno"];
-pub const CABINETS: [&str; 5] = ["Auto", "4×12", "2×12", "1×12", "None"];
+pub const AMP_TYPES: [&str; 6] = ["Suitcase", "Valve amp", "Clean amp", "DI", "Dyno", "200A"];
+pub const CABINETS: [&str; 6] = ["Auto", "4×12", "2×12", "1×12", "None", "Ovals"];
 
 /// What an amp type does.
 struct Voicing {
@@ -48,17 +52,18 @@ struct Voicing {
     cabinet: usize,
 }
 
-const VOICINGS: [Voicing; 5] = [
+const VOICINGS: [Voicing; 6] = [
     Voicing { stiff: false, bias: 0.15, sag: 0.0, drive: 1.0, bass_hz: 150.0, mid_hz: 600.0, treble_hz: 2000.0, scoop_db: 0.0, presence_hz: 3500.0, presence_db: 0.0, cabinet: 1 },
     Voicing { stiff: false, bias: 0.35, sag: 1.5, drive: 1.3, bass_hz: 120.0, mid_hz: 500.0, treble_hz: 2500.0, scoop_db: -5.0, presence_hz: 3500.0, presence_db: 0.0, cabinet: 2 },
     Voicing { stiff: true, bias: 0.02, sag: 0.0, drive: 0.8, bass_hz: 100.0, mid_hz: 800.0, treble_hz: 3000.0, scoop_db: 0.0, presence_hz: 3500.0, presence_db: 0.0, cabinet: 2 },
     Voicing { stiff: false, bias: 0.0, sag: 0.0, drive: 0.5, bass_hz: 150.0, mid_hz: 600.0, treble_hz: 2000.0, scoop_db: 0.0, presence_hz: 3500.0, presence_db: 0.0, cabinet: 4 },
     Voicing { stiff: true, bias: 0.01, sag: 0.0, drive: 0.6, bass_hz: 110.0, mid_hz: 700.0, treble_hz: 4000.0, scoop_db: -1.5, presence_hz: 3200.0, presence_db: 5.0, cabinet: 4 },
+    Voicing { stiff: false, bias: 0.25, sag: 0.0, drive: 0.7, bass_hz: 150.0, mid_hz: 800.0, treble_hz: 2500.0, scoop_db: 0.0, presence_hz: 3500.0, presence_db: 0.0, cabinet: 5 },
 ];
 
 /// A cabinet's filters, as (mode, Hz, resonance dB, gain dB).
 type Stage = (FilterMode, f32, f32, f32);
-const CABINET_STAGES: [&[Stage]; 5] = [
+const CABINET_STAGES: [&[Stage]; 6] = [
     &[],
     // Four 12″, closed: a low resonance, a presence bump, a steep top.
     &[(FilterMode::HighPass2, 75.0, 3.0, 0.0), (FilterMode::Bell, 2200.0, 0.0, 2.0), (FilterMode::LowPass4, 4800.0, 0.0, 0.0)],
@@ -72,6 +77,9 @@ const CABINET_STAGES: [&[Stage]; 5] = [
     // One 12″: lighter bass, a forward mid.
     &[(FilterMode::HighPass2, 110.0, 2.0, 0.0), (FilterMode::Bell, 1200.0, 0.0, 3.0), (FilterMode::LowPass4, 4200.0, 0.0, 0.0)],
     &[],
+    // The 200A's two 4×8″ ovals in an open lid: little bass, a forward
+    // upper mid, breaking up above 7 kHz.
+    &[(FilterMode::HighPass2, 90.0, 2.0, 0.0), (FilterMode::Bell, 1800.0, 0.0, 2.5), (FilterMode::LowPass4, 7500.0, 0.0, 0.0)],
 ];
 const MAX_STAGES: usize = 4;
 

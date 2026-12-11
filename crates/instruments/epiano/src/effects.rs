@@ -7,7 +7,11 @@
 //!   aren't exact complements and dip together where they cross (its
 //!   "cat's eye" on a scope). The late Janus (1977–79) swings harder, and
 //!   players note its level drops when the tremolo is on. Mono is a plain
-//!   tremolo, both sides at once.
+//!   tremolo, both sides at once. The Wurlitzer 200A's "vibrato" is a mono
+//!   tremolo too: a twin-T oscillator lights an LED half of each cycle, and a
+//!   light-dependent resistor across the preamp's feedback follows it, fast
+//!   to brighten (~3 ms), slow to fade (~50 ms) — a choppy swing of ~8 dB at
+//!   full depth ([`Ldr`]).
 //! - **Compressor**: stereo-linked, feed-forward, a soft knee; Amount lowers
 //!   the threshold and raises the ratio together; make-up gain gives back
 //!   half what a mezzo-forte note loses (more and the strikes a slow attack
@@ -16,10 +20,13 @@
 
 use std::f32::consts::TAU;
 
-pub const TREMOLO_TYPES: [&str; 3] = ["Peterson", "Janus", "Mono"];
+pub const TREMOLO_TYPES: [&str; 4] = ["Peterson", "Janus", "Mono", "200A"];
+/// The index of the 200A's light-cell tremolo in [`TREMOLO_TYPES`].
+pub const LDR_TREMOLO: usize = 3;
 
 /// The tremolo's gains (left, right) for `kind` (an index into
-/// [`TREMOLO_TYPES`]) at `depth` (0..=1) and `phase` (0..1).
+/// [`TREMOLO_TYPES`]) at `depth` (0..=1) and `phase` (0..1). The 200A's
+/// depends on its light cell's past: [`Ldr`] (here, its LED's drive alone).
 pub fn tremolo_gains(kind: usize, depth: f32, phase: f32) -> [f32; 2] {
     let lfo = (TAU * phase).sin();
     match kind {
@@ -34,11 +41,55 @@ pub fn tremolo_gains(kind: usize, depth: f32, phase: f32) -> [f32; 2] {
             let level = 1.0 - 0.16 * depth;
             [level * (1.0 - depth * (1.0 + hard) / 2.0), level * (1.0 - depth * (1.0 - hard) / 2.0)]
         }
+        LDR_TREMOLO => {
+            let gain = ldr_gain(depth, lfo.max(0.0));
+            [gain, gain]
+        }
         _ => {
             let gain = 1.0 - depth * (1.0 + lfo) / 2.0;
             [gain, gain]
         }
     }
+}
+
+/// The 200A tremolo's swing at full depth, dB.
+const LDR_DB: f32 = 8.0;
+const LDR_ATTACK: f32 = 0.003;
+const LDR_RELEASE: f32 = 0.05;
+
+/// The gain with the light cell at `light` (0 dark .. 1 lit): lit, it
+/// shunts the feedback and the preamp gives its most.
+fn ldr_gain(depth: f32, light: f32) -> f32 {
+    10f32.powf(-LDR_DB * depth * (1.0 - light) / 20.0)
+}
+
+/// The 200A's light cell: how lit it is, following the LED.
+#[derive(Clone, Copy, Default)]
+pub struct Ldr {
+    light: f32,
+}
+
+impl Ldr {
+    /// The gain for the next sample at `phase` (0..1), `depth`, `rate`.
+    pub fn gain(&mut self, depth: f32, phase: f32, rate: f32) -> f32 {
+        let led = (TAU * phase).sin().max(0.0);
+        let time = if led > self.light { LDR_ATTACK } else { LDR_RELEASE };
+        self.light += (led - self.light) * (1.0 - (-1.0 / (time * rate)).exp());
+        ldr_gain(depth, self.light)
+    }
+}
+
+/// One cycle of the 200A tremolo's gain at `rate` Hz, settled, at `points`
+/// phases (for a display).
+pub fn ldr_cycle(depth: f32, rate: f32, points: usize) -> Vec<f32> {
+    let mut ldr = Ldr::default();
+    let steps = points.max(1);
+    let sample_rate = rate * steps as f32;
+    // Three cycles to settle, then the one shown.
+    for i in 0..3 * steps {
+        ldr.gain(depth, i as f32 / steps as f32 % 1.0, sample_rate);
+    }
+    (0..steps).map(|i| ldr.gain(depth, i as f32 / steps as f32, sample_rate)).collect()
 }
 
 /// A compressor on the mix (a single note at velocity 100 reaches about
@@ -150,6 +201,18 @@ mod tests {
         assert_eq!(at(-KNEE_DB / 2.0), 0.0);
         assert!((at(KNEE_DB / 2.0) - slope * KNEE_DB / 2.0).abs() < 1e-5);
         assert!(at(0.0) > 0.0 && at(0.0) < at(1.0));
+    }
+
+    #[test]
+    fn the_light_cell_brightens_fast_and_fades_slowly() {
+        // At 6 Hz: from its quietest to its loudest in well under half a
+        // cycle, back down over most of the rest.
+        let cycle = ldr_cycle(1.0, 6.0, 600);
+        let (low, high) = (cycle.iter().copied().fold(f32::MAX, f32::min), cycle.iter().copied().fold(0.0, f32::max));
+        let at = |v: f32| cycle.iter().position(|&g| g == v).unwrap();
+        let rise = (at(high) + 600 - at(low)) % 600;
+        assert!(rise < 200, "rise {rise} of 600");
+        assert!(20.0 * (high / low).log10() > 5.0, "{low}..{high}");
     }
 
     #[test]

@@ -68,6 +68,8 @@ export struct EpianoDrawing {
     sweep: string,
     // Compressor: its static curve, input against output.
     comp: string,
+    // The reed (Model = Reed) is drawn, not the tine.
+    reed: bool,
 }
 
 // What changes as it plays; updated every poll.
@@ -155,6 +157,7 @@ global Controls {
     out property <int> comp-attack: 24;
     out property <int> sweep-depth: 25;
     out property <int> sweep-rate: 26;
+    out property <int> model: 27;
 }
 
 // An (i) whose tooltip explains a section.
@@ -318,7 +321,7 @@ export component EpianoWindow inherits Window {
         Text {
             x: 22px;
             y: 42px;
-            text: "Tine piano · modelled";
+            text: root.drawing.reed ? "Reed piano · modelled" : "Tine piano · modelled";
             font-size: Theme.tiny-font-size + 1px;
             color: Theme.text-muted;
         }
@@ -340,18 +343,20 @@ export component EpianoWindow inherits Window {
             font-size: Theme.small-font-size;
             color: Theme.text-muted;
         }
-        // One model so far: the Wurlitzer ("Reed") comes later.
         Select {
             x: 838px;
             y: 16px;
             width: 150px;
-            model: ["Tine"];
-            current-index: 0;
+            model: root.params[Controls.model].choices;
+            current-index: root.params[Controls.model].choice-index;
+            property <int> source: root.params[Controls.model].choice-index;
+            changed source => { self.current-index = self.source; }
+            selected(index) => { root.set(Controls.model, index); }
         }
         Info {
             x: 1000px;
             y: 25px;
-            text: "Tine: the Rhodes-style tine piano. Reed: the Wurlitzer-style reed piano (to come).";
+            text: "Tine: the Rhodes-style tine piano. Reed: the Wurlitzer 200A-style reed piano. The knobs mean the same part of either and keep their settings when you switch; a reed has no tonebar, so no Sustain. For the full 200A sound, pick its amp and tremolo too, or a Reed preset.";
         }
     }
     Rectangle {
@@ -367,7 +372,9 @@ export component EpianoWindow inherits Window {
         width: 240px;
         height: 444px;
         title: "HAMMER";
-        info: "A rubber-tipped hammer pushes the tine for a few milliseconds, longest on low keys, so notes start round. Its first sharp touch rings the tonebar's chime (Bell), mostly in the upper register; play harder and it chimes more. Hammer sets how hard the tip is. Lift makes soft notes louder without changing their tone, so they speak through a mix. Noises: the action you'd hear beside the piano — keys thumping and returning, the pedal, and dampers rattling as they land on ringing tines. The hollow bell tone of a centred pickup is Voicing.";
+        info: root.drawing.reed
+            ? "A felt hammer pushes the reed for about one swing of its note, so notes start round; its first touch rings the reed's own overtones a moment (Bell). Hammer sets how hard the felt is. Lift makes soft notes louder without changing their tone, so they speak through a mix. Noises: the action you'd hear beside the piano — keys thumping and returning, the pedal, and dampers landing on ringing reeds."
+            : "A rubber-tipped hammer pushes the tine for a few milliseconds, longest on low keys, so notes start round. Its first sharp touch rings the tonebar's chime (Bell), mostly in the upper register; play harder and it chimes more. Hammer sets how hard the tip is. Lift makes soft notes louder without changing their tone, so they speak through a mix. Noises: the action you'd hear beside the piano — keys thumping and returning, the pedal, and dampers rattling as they land on ringing tines. The hollow bell tone of a centred pickup is Voicing.";
         Display {
             x: 14px;
             y: 34px;
@@ -413,8 +420,10 @@ export component EpianoWindow inherits Window {
         y: 80px;
         width: 240px;
         height: 444px;
-        title: "TINE";
-        info: "The tine rings like a tuning fork: a chime that fades fast, then a long, pure tone; low keys ring longer. Sustain is how much the tonebar carries the note on after its first drop. Release is the damper on key-up: let a key up slowly (on a keyboard that sends release velocity) and it fades longer; hold the pedal part-way and the dampers brush the tines, between ringing on and stopping. Age makes every key a little different.";
+        title: root.drawing.reed ? "REED" : "TINE";
+        info: root.drawing.reed
+            ? "A steel reed rings like a tiny tuning fork, tuned by the solder on its tip: low reeds ring for many seconds, high ones briefly. Release is the damper on key-up: let a key up slowly (on a keyboard that sends release velocity) and it fades longer; hold the pedal part-way and the dampers brush the reeds, between ringing on and stopping. Age makes every key a little different."
+            : "The tine rings like a tuning fork: a chime that fades fast, then a long, pure tone; low keys ring longer. Sustain is how much the tonebar carries the note on after its first drop. Release is the damper on key-up: let a key up slowly (on a keyboard that sends release velocity) and it fades longer; hold the pedal part-way and the dampers brush the tines, between ringing on and stopping. Age makes every key a little different.";
         Display {
             x: 14px;
             y: 34px;
@@ -482,7 +491,7 @@ export component EpianoWindow inherits Window {
         }
         ParamKnob { x: 20px; y: 264px; name: "Decay"; param: root.params[Controls.decay]; default-value: root.defaults[Controls.decay]; set(v) => { root.set(Controls.decay, v); } }
         ParamKnob { x: 92px; y: 264px; name: "Release"; param: root.params[Controls.release]; default-value: root.defaults[Controls.release]; set(v) => { root.set(Controls.release, v); } }
-        ParamKnob { x: 164px; y: 264px; name: "Sustain"; param: root.params[Controls.sustain]; default-value: root.defaults[Controls.sustain]; set(v) => { root.set(Controls.sustain, v); } }
+        if !root.drawing.reed : ParamKnob { x: 164px; y: 264px; name: "Sustain"; param: root.params[Controls.sustain]; default-value: root.defaults[Controls.sustain]; set(v) => { root.set(Controls.sustain, v); } }
         ParamKnob { x: 92px; y: 348px; name: "Age"; param: root.params[Controls.age]; default-value: root.defaults[Controls.age]; set(v) => { root.set(Controls.age, v); } }
     }
 
@@ -493,7 +502,9 @@ export component EpianoWindow inherits Window {
         width: 240px;
         height: 444px;
         title: "PICKUP";
-        info: "A magnetic pickup hears the tine swing past it. Off-centre gives the round fundamental, centred the hollow, bell-like octave (Voicing). Low tines swing furthest: played hard they reach past the pickup and growl (Bark). Register voices the keys like a tech: up, the bass barks and the treble chimes more; down, the keys alike.";
+        info: root.drawing.reed
+            ? "Each reed swings in a slot of a charged comb, which hears how much of it is in the slot. It rests just outside (below in the bass, above in the treble): a small swing gives a round tone with a little edge; a big one goes right through the slot and out the other side, and the tone folds into the Wurlitzer's bark. Bark is how far the reeds swing, Voicing how far outside the slot they rest (further: cleaner, quieter). Register voices the keys like a tech: up, the bass barks more and the treble stays pure; down, the keys alike."
+            : "A magnetic pickup hears the tine swing past it. Off-centre gives the round fundamental, centred the hollow, bell-like octave (Voicing). Low tines swing furthest: played hard they reach past the pickup and growl (Bark). Register voices the keys like a tech: up, the bass barks and the treble chimes more; down, the keys alike.";
         Display {
             x: 14px;
             y: 34px;
@@ -514,10 +525,10 @@ export component EpianoWindow inherits Window {
                 background: Theme.accent.with-alpha(0.35);
             }
             Rectangle { x: root.drawing.axis-x * 1px; y: 0; width: 1px; height: 100%; background: EpianoColours.grid; }
-            Note { x: root.drawing.axis-x * 1px - 26px; y: 2px; text: "pickup axis"; }
+            Note { x: root.drawing.axis-x * 1px - 26px; y: 2px; text: root.drawing.reed ? "in the slot" : "pickup axis"; }
             Curve { commands: root.drawing.flux; stroke: Theme.text-muted; stroke-width: 2px; }
             Dot { cx: root.live.rest ? root.live.rest-x : root.drawing.rest-x; cy: root.live.rest ? root.live.rest-y : root.drawing.rest-y; size: 10px; background: white; border-width: 2px; border-color: Theme.accent; }
-            Note { x: 6px; y: 134px; text: "tine offset →"; }
+            Note { x: 6px; y: 134px; text: root.drawing.reed ? "reed offset →" : "tine offset →"; }
         }
         Display {
             x: 14px;
@@ -539,7 +550,7 @@ export component EpianoWindow inherits Window {
         width: 240px;
         height: 444px;
         title: "AMP";
-        info: "The amp and its speakers. Suitcase: the Rhodes' own, warm and soft. Valve amp: a valve stage amp, scooped mids, breaks up and sags when pushed. Clean amp: flat and stiff, clean until hard. Dyno: the Dyno-My-Piano's preamp, clean with a lifted presence for the glassy '80s sound. DI: straight to the desk. Drive pushes the preamp, Bright lifts the treble (most at low drive), Width spreads low keys left and high keys right; the cabinet follows the amp unless you pick one.";
+        info: "The amp and its speakers. Suitcase: the Rhodes' own, warm and soft. Valve amp: a valve stage amp, scooped mids, breaks up and sags when pushed. Clean amp: flat and stiff, clean until hard. Dyno: the Dyno-My-Piano's preamp, clean with a lifted presence for the glassy '80s sound. 200A: the Wurlitzer's own, clean until played hard, into its small speakers in the lid. DI: straight to the desk. Drive pushes the preamp, Bright lifts the treble (most at low drive), Width spreads low keys left and high keys right; the cabinet follows the amp unless you pick one.";
         Display {
             x: 14px;
             y: 34px;
@@ -667,7 +678,7 @@ export component EpianoWindow inherits Window {
         width: 480px;
         height: 140px;
         title: "TREMOLO";
-        info: "The Suitcase's vibrato, its preamp's three generations. Peterson (1970s): pans through a lamp and photocell, both sides dipping together where they cross. Janus (late '70s): swings harder, and the sound drops a little with it on. Mono: both sides at once. The mod wheel adds depth, up to full: the ring round Depth shows where it has it.";
+        info: "The Suitcase's vibrato, its preamp's three generations, and the Wurlitzer's. Peterson (1970s): pans through a lamp and photocell, both sides dipping together where they cross. Janus (late '70s): swings harder, and the sound drops a little with it on. Mono: both sides at once. 200A: the Wurlitzer's vibrato, a light and a photocell in its preamp; mono and choppy, around 5.5–6 Hz. The mod wheel adds depth, up to full: the ring round Depth shows where it has it.";
         Display {
             x: 14px;
             y: 34px;

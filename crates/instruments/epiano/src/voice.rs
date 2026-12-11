@@ -31,6 +31,26 @@
 //!   `d²/2L` at either extreme: the gap `z` widens twice a cycle, a little
 //!   more even harmonic the further it swings.
 //!   `Φ(y, x, z) = 1 / (z² + y² + (x/RIDGE)²)`.
+//!
+//! The reed ([`Model::Reed`], a Wurlitzer 200A) uses the same modes, hammer
+//! and damper with its own table and pickup:
+//! - **Reed**: a clamped steel strip tuned by a solder blob at its tip; it
+//!   moves nearly as a pure sine (Pfeifle, DAFx 2017: higher modes small even
+//!   played hard), its first two overtones at ×6.3–7.5 and ×17.5–22 (higher
+//!   in the bass, where the blob is heavier), short.
+//! - **Pickup**: the reed swings through a slot in a comb charged to 147 V;
+//!   the capacitance between them is greatest with the reed in the slot and
+//!   falls off either side — the overlap of the reed's face with the comb's
+//!   fingers, its edges smoothed by the fringe field, [`capacitance`]. The
+//!   reed rests just outside the slot ([`Strike::side`]: below in the bass,
+//!   above in the treble), on the curve's slope: a small swing gives the
+//!   fundamental and a little 2nd harmonic; a big one passes right through
+//!   the slot and out the other side, folding back — 3rd and 4th harmonics,
+//!   a weaker fundamental: the bark. The signal is the comb's current,
+//!   `V·dC/dt`, into the preamp's input resistance across the cable's and
+//!   the reeds' capacitance: above that RC's corner the voltage follows `C`
+//!   itself, below it `dC/dt` — `C` through a first-order high-pass
+//!   ([`Strike::high_pass`]; the bass's fundamental attenuated).
 
 use std::f32::consts::TAU;
 
@@ -64,8 +84,54 @@ const ARC: f32 = 0.02;
 /// strike's (−90 dB).
 const SILENCE: f32 = 3.2e-5;
 
+/// Which instrument a voice is.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Model {
+    #[default]
+    Tine,
+    Reed,
+}
+
+/// The reed's modes for `f0` (as [`MODES`]: no tonebar — its weight is
+/// [`Strike::sustain`], 0 for a reed). The overtones' ratios rise with the
+/// solder blob's mass, heaviest in the bass (6.27/17.5 bare, ~7.5/22 loaded).
+pub(crate) fn reed_modes(f0: f32) -> [(f32, f32, f32); 4] {
+    let load = ((1047.0 / f0).log2() / 4.0).clamp(0.0, 1.0);
+    [(1.0, 1.0, 1.0), (1.0, 0.0, 1.0), (6.27 + 1.23 * load, 0.25, 0.3), (17.5 + 4.5 * load, 0.08, 0.25)]
+}
+
+/// The reed pickup's capacitance against the reed's offset `y` from the
+/// slot's middle, in half the comb's thickness (1 at the slot's middle).
+#[inline]
+pub(crate) fn capacitance(y: f32) -> f32 {
+    ((y + 1.0) * FRINGE).tanh() * CAPACITANCE_SCALE - ((y - 1.0) * FRINGE).tanh() * CAPACITANCE_SCALE
+}
+
+/// 1 / the fringe field's width, 0.35 half-thicknesses: the comb's edges'
+/// sharpness sets how far up the bark's harmonics reach. At 0.6 the bass's
+/// chords had 10–35 dB less above 2 kHz than a sampled 200A's; at 0.35 they
+/// match it within a few dB.
+const FRINGE: f32 = 1.0 / 0.35;
+/// 1 / (2·tanh(1/0.35)): the capacitance 1 in the slot.
+const CAPACITANCE_SCALE: f32 = 0.503_309;
+/// [`capacitance`]'s steepest slope (at about ±1): normalises the reed's output.
+const REED_MAX_SLOPE: f32 = 1.437_964;
+/// The swing past which a reed's output stops growing (it passes through
+/// the slot and folds back): normalised only up to it, or the bass's big
+/// swings would come out quieter than the middle's.
+const REED_FOLD: f32 = 1.5;
+
 /// What a voice needs from the instrument's settings at a strike.
 pub struct Strike {
+    pub model: Model,
+    /// The modes: (frequency ratio, displacement weight, decay-time factor),
+    /// as [`MODES`] or [`reed_modes`].
+    pub modes: [(f32, f32, f32); 4],
+    /// Which side of the pickup the key rests on (1 or −1): the reed's, below
+    /// the comb in the bass, above it in the treble.
+    pub side: f32,
+    /// The reed pickup's high-pass corner, Hz.
+    pub high_pass: f32,
     pub f0: f32,
     /// This key's peak tine displacement at full velocity, in pickup widths.
     pub swing: f32,
@@ -148,6 +214,11 @@ impl Mode {
 #[derive(Clone, Copy, Default)]
 pub struct Voice {
     pub active: bool,
+    model: Model,
+    side: f32,
+    /// The reed pickup's high-pass: its coefficient and last output.
+    high_pass: f32,
+    high_passed: f32,
     /// The key is down.
     pub held: bool,
     /// The damper on the tine (0: lifted, 1: resting on it), where it is
@@ -169,7 +240,8 @@ pub struct Voice {
     pulse_at: u32,
     pulse_len: u32,
     impact_len: u32,
-    /// The pickup: Φ at the last sample, the offset now (ramped), this key's own.
+    /// The pickup: Φ (or the reed's capacitance) at the last sample, the
+    /// offset now (ramped), this key's own.
     last_flux: f32,
     offset: f32,
     key_offset: f32,
@@ -197,12 +269,17 @@ fn flux_2d(y: f32, x: f32, y_swing: f32) -> f32 {
 impl Voice {
     /// The hammer hits the tine (moving or not) at `rate` (oversampled).
     pub fn strike(&mut self, s: &Strike, live: &Live) {
-        if !self.active {
+        if !self.active || self.model != s.model {
             self.modes = [Mode::default(); MODES.len()];
             self.sideways = Mode::default();
-            self.offset = live.voicing + s.voicing_offset;
-            self.last_flux = flux(self.offset);
+            self.model = s.model;
+            self.side = s.side;
+            self.offset = s.side * live.voicing + s.voicing_offset;
+            self.last_flux = self.pickup(self.offset);
+            self.high_passed = 0.0;
         }
+        // The input's RC: a = RC / (RC + dt).
+        self.high_pass = 1.0 / (1.0 + TAU * s.high_pass / live.rate);
         self.active = true;
         self.held = true;
         self.damper = 0.0;
@@ -222,10 +299,10 @@ impl Voice {
         let centre = 0.5 * (pulse_len - 1.0);
         let nyquist = 0.45 * live.rate;
         let bell_t60 = |i: usize| {
-            let (ratio, _, factor) = MODES[i];
-            s.bell_decay * factor / MODES[BELL].2 * (MODES[BELL].0 / ratio).powf(0.9)
+            let (ratio, _, factor) = s.modes[i];
+            s.bell_decay * factor / s.modes[BELL].2 * (s.modes[BELL].0 / ratio).powf(0.9)
         };
-        for (i, (mode, &(ratio, weight, decay))) in self.modes.iter_mut().zip(&MODES).enumerate() {
+        for (i, (mode, &(ratio, weight, decay))) in self.modes.iter_mut().zip(&s.modes).enumerate() {
             mode.ratio = if i == TONEBAR { ratio * s.beat } else { ratio };
             let weight = match i {
                 0 => 1.0 - s.sustain,
@@ -264,8 +341,12 @@ impl Voice {
         self.pulse_at = 0;
         self.pulse_len = pulse_len as u32;
         self.impact_len = impact_len as u32;
-        // dΦ/dt of a swing a at f0 peaks at a·2π·f0·MAX_SLOPE.
-        self.scale = live.rate / (TAU * s.f0 * s.swing.max(1e-3) * MAX_SLOPE);
+        // dΦ/dt of a swing a at f0 peaks at a·2π·f0·MAX_SLOPE; the reed's C
+        // swings by at most a·REED_MAX_SLOPE.
+        self.scale = match s.model {
+            Model::Tine => live.rate / (TAU * s.f0 * s.swing.max(1e-3) * MAX_SLOPE),
+            Model::Reed => 1.0 / (s.swing.clamp(1e-3, REED_FOLD) * REED_MAX_SLOPE),
+        };
         self.reference = (old_power + new_power).sqrt().max(1e-6);
         self.left = s.left * self.level;
         self.right = s.right * self.level;
@@ -285,6 +366,14 @@ impl Voice {
     pub fn set_damper(&mut self, damper: f32, seconds: f32) {
         self.damper_target = damper;
         self.damper_speed = 1.0 / seconds.max(1e-4);
+    }
+
+    /// Φ, or the reed's capacitance, at offset `y` (at rest: no swing).
+    fn pickup(&self, y: f32) -> f32 {
+        match self.model {
+            Model::Tine => flux(y),
+            Model::Reed => capacitance(y),
+        }
     }
 
     /// Stops it at once.
@@ -344,7 +433,7 @@ impl Voice {
             let w = TAU * self.f0 * mode.ratio * live.pitch / live.rate;
             (r * w.cos(), r * w.sin())
         };
-        let target = live.voicing + self.key_offset;
+        let target = self.side * live.voicing + self.key_offset;
         let step = (target - self.offset) / left.len() as f32;
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             let pulse = |len: u32| {
@@ -374,9 +463,20 @@ impl Voice {
             side.im = pr * side.im + pi * side.re + side.gain_im * push;
             side.re = re;
             self.offset += step;
-            let phi = flux_2d(self.offset + displacement, side.im, displacement);
-            let out = (phi - self.last_flux) * self.scale;
-            self.last_flux = phi;
+            let out = match self.model {
+                Model::Tine => {
+                    let phi = flux_2d(self.offset + displacement, side.im, displacement);
+                    let out = (phi - self.last_flux) * self.scale;
+                    self.last_flux = phi;
+                    out
+                }
+                Model::Reed => {
+                    let c = capacitance(self.offset + displacement);
+                    self.high_passed = self.high_pass * (self.high_passed + c - self.last_flux);
+                    self.last_flux = c;
+                    self.high_passed * self.scale
+                }
+            };
             *l += out * self.left;
             *r += out * self.right;
         }
@@ -426,6 +526,10 @@ mod tests {
         let live = Live { rate: 96000.0, pitch: 1.0, release: 0.1, voicing };
         let f0 = live_keys_dsp::convert::note_to_hz(key as f32);
         let s = Strike {
+            model: Model::Tine,
+            modes: MODES,
+            side: 1.0,
+            high_pass: 0.0,
             f0,
             swing: 0.3,
             velocity_gain: velocity,
@@ -478,6 +582,47 @@ mod tests {
         // Normalised: the fundamental is near the strike's level (0.5 × its decay so far).
         let level = harmonic(tail, 440.0, live.rate, 1.0);
         assert!((0.2..0.6).contains(&level), "{level}");
+    }
+
+    #[test]
+    fn a_big_reed_swing_folds_back_into_the_bark() {
+        // A reed resting just outside the slot: a small swing stays on the
+        // curve's slope (mostly fundamental); a big one passes through the
+        // slot and out the other side, its 3rd harmonic over its fundamental.
+        let ratio = |swing: f32| {
+            let f0 = 220.0;
+            let live = Live { rate: 96000.0, pitch: 1.0, release: 0.1, voicing: 1.2 };
+            let s = Strike {
+                model: Model::Reed,
+                modes: reed_modes(f0),
+                side: 1.0,
+                high_pass: 20.0,
+                f0,
+                swing,
+                velocity_gain: 1.0,
+                level: 1.0,
+                contact: 0.85 / f0,
+                impact: impact_time(f0, 0.5, 1.0),
+                bell: 0.0,
+                bell_decay: 0.1,
+                sustain: 0.0,
+                decay: 20.0,
+                voicing_offset: 0.0,
+                beat: 1.0,
+                sideways: 0.0,
+                sideways_detune: 1.0,
+                left: 1.0,
+                right: 1.0,
+            };
+            let mut voice = Voice::default();
+            voice.strike(&s, &live);
+            // 0.1 s on, 22 whole periods of 220 Hz.
+            let out = render(&mut voice, &live, 9600 * 2);
+            let tail = &out[9600..];
+            harmonic(tail, f0, live.rate, 3.0) / harmonic(tail, f0, live.rate, 1.0)
+        };
+        let (small, big) = (ratio(0.2), ratio(3.0));
+        assert!(small < 0.1 && big > 1.0, "small {small}, big {big}");
     }
 
     #[test]

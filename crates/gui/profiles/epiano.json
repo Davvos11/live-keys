@@ -27,7 +27,8 @@
     { "id": "lift", "label": "Lift", "target": { "param": "lift" } },
     { "id": "noises", "label": "Noises", "target": { "param": "noises" } },
     { "id": "comp", "label": "Comp", "name": "Compression", "target": { "param": "comp" } },
-    { "id": "comp-attack", "label": "Attack", "name": "Compressor attack", "target": { "param": "comp_attack" } }
+    { "id": "comp-attack", "label": "Attack", "name": "Compressor attack", "target": { "param": "comp_attack" } },
+    { "id": "model", "label": "Model", "target": { "param": "model" } }
   ],
   "row": ["dynamics", "bell", "bark", "drive", "treble", "decay", "release", "trem-depth", "trem-rate", "width"]
 }

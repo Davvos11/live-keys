@@ -39,8 +39,10 @@ pub struct EpianoView {
     /// live cursor last started at the left of its display.
     trem_phase: f32,
     trem_wraps: u32,
-    /// The tremolo depth (knob plus wheel) its live curves were drawn at.
+    /// The tremolo depth (knob plus wheel) its live curves were drawn at, and
+    /// the 200A tremolo's cycle at it (empty: to make).
     trem_depth: f32,
+    ldr: Vec<f32>,
 }
 
 /// The note the live drawing follows.
@@ -57,7 +59,7 @@ impl EpianoView {
         let defaults: Vec<f32> = live_keys_epiano::CONTROLS.iter().map(|c| c.default).collect();
         window.set_defaults(slint::ModelRc::new(slint::VecModel::from(defaults)));
         let strikes = monitor.as_ref().map_or(0.0, |m| m.get(live::STRIKES));
-        Self { window, monitor, drawn: Vec::new(), values: display::values(&[]), strikes, note: None, trem_phase: 0.0, trem_wraps: 0, trem_depth: -1.0 }
+        Self { window, monitor, drawn: Vec::new(), values: display::values(&[]), strikes, note: None, trem_phase: 0.0, trem_wraps: 0, trem_depth: -1.0, ldr: Vec::new() }
     }
 
     /// Redraws the displays if a value changed, and the live parts.
@@ -117,18 +119,20 @@ impl EpianoView {
         live.fade = fade;
 
         // The rest point as the voicing LFO moves it, with its swing band.
-        let voicing = get(live::VOICING);
-        let (_, full_swing) = display::pickup(v, self.note.as_ref().map_or(SHOWN_KEY, |n| n.key));
+        let flux = flux_plot(v);
+        let key = self.note.as_ref().map_or(SHOWN_KEY, |n| n.key);
+        let rest = display::rest(v, key, get(live::VOICING));
+        let (_, full_swing) = display::pickup(v, key);
         live.rest = true;
-        live.rest_x = FLUX.x(voicing);
-        live.rest_y = FLUX.y(display::flux(voicing));
-        live.band_x0 = FLUX.x(voicing - full_swing);
-        live.band_x1 = FLUX.x(voicing + full_swing);
+        live.rest_x = flux.x(rest);
+        live.rest_y = flux.y(display::pickup_curve(v, rest));
+        live.band_x0 = flux.x(rest - full_swing);
+        live.band_x1 = flux.x(rest + full_swing);
 
         let (swing, offset) = (get(live::SWING), get(live::OFFSET));
         live.swing = swing > 1e-3;
-        live.swing_x0 = FLUX.x(offset - swing);
-        live.swing_x1 = FLUX.x(offset + swing);
+        live.swing_x0 = flux.x(offset - swing);
+        live.swing_x1 = flux.x(offset + swing);
 
         let level = get(live::LEVEL);
         live.level = level > 1e-3;
@@ -159,10 +163,11 @@ impl EpianoView {
         live.comp_y = COMPRESSOR.y(input + effects::compressor_gain_db(amount, input));
         if redraw || (depth - self.trem_depth).abs() > 0.004 {
             self.trem_depth = depth;
+            self.ldr.clear();
             live.lfo_left = lfo_curve(v, depth, 0);
             live.lfo_right = lfo_curve(v, depth, 1);
         }
-        let [left, right] = tremolo_gains(v, depth, phase);
+        let [left, right] = tremolo_gains(v, depth, phase, &mut self.ldr);
         live.trem_left = left;
         live.trem_right = right;
         self.window.set_live(live);
@@ -171,7 +176,8 @@ impl EpianoView {
 
 /// A second of the tremolo's gain on `side` (0 left, 1 right) at `depth`.
 fn lfo_curve(v: &Values, depth: f32, side: usize) -> SharedString {
-    curve(LFO.points(200).map(|(t, x)| (x, LFO.y(tremolo_gains(v, depth, (t * v[TREM_RATE]).fract())[side]))))
+    let mut ldr = Vec::new();
+    curve(LFO.points(200).map(|(t, x)| (x, LFO.y(tremolo_gains(v, depth, (t * v[TREM_RATE]).fract(), &mut ldr)[side]))))
 }
 
 /// A display's plot: an axis from `min` to `max` (logarithmic or not) across
@@ -214,8 +220,12 @@ impl Plot {
 const STRIKE: Plot = Plot { min: 100.0, max: 8000.0, log: true, left: 8.0, right: 204.0, low: 0.0, high: 1.0, bottom: 126.0, top: 14.0 };
 /// Seconds against dB (Tine, 212×150).
 const ENVELOPE: Plot = Plot { min: 0.0, max: ENVELOPE_SECONDS, log: false, left: 6.0, right: 206.0, low: -60.0, high: 0.0, bottom: 130.0, top: 14.0 };
-/// The tine's offset (pickup widths) against flux (Pickup, 212×150).
-const FLUX: Plot = Plot { min: -2.5, max: 2.5, log: false, left: 6.0, right: 206.0, low: 0.0, high: 1.0, bottom: 130.0, top: 20.0 };
+/// The tine's offset (pickup widths) against flux, or the reed's (the comb's
+/// half-thickness) against capacitance (Pickup, 212×150).
+fn flux_plot(v: &Values) -> Plot {
+    let span = display::pickup_span(v);
+    Plot { min: -span, max: span, log: false, left: 6.0, right: 206.0, low: 0.0, high: 1.0, bottom: 130.0, top: 20.0 }
+}
 /// The preamp's input against its output (Amp, 104×104).
 const DRIVE: Plot = Plot { min: -0.6, max: 0.6, log: false, left: 4.0, right: 100.0, low: -0.6, high: 0.6, bottom: 100.0, top: 4.0 };
 /// Frequency against dB (Amp, 104×104): 3 px per dB, as the handles drag.
@@ -238,7 +248,7 @@ fn drawing(v: &Values) -> EpianoDrawing {
     let strike = |velocity| curve(STRIKE.points(80).map(|(f, x)| (x, STRIKE.y(display::excitation(v, key, velocity, f)))));
     let mut partial_lines = String::new();
     let mut partial_dots = String::new();
-    for f in display::partials(key) {
+    for f in display::partials(v, key) {
         if f > STRIKE.max {
             continue;
         }
@@ -295,9 +305,10 @@ fn drawing(v: &Values) -> EpianoDrawing {
     }
 
     // Pickup.
+    let plot = flux_plot(v);
     let (rest, swing) = display::pickup(v, key);
-    let flux = curve(FLUX.points(120).map(|(y, x)| (x, FLUX.y(display::flux(y)))));
-    let wave = display::pickup_output(rest, swing, 100);
+    let flux = curve(plot.points(120).map(|(y, x)| (x, plot.y(display::pickup_curve(v, y)))));
+    let wave = display::pickup_output(v, rest, swing, 100);
     let output = curve((0..=200).map(|i| (6.0 + i as f32, 26.0 - 20.0 * wave[i % 100])));
 
     // Amp.
@@ -333,11 +344,11 @@ fn drawing(v: &Values) -> EpianoDrawing {
         key_swing: curve(key_swing.into_iter()),
         key_bell: curve(key_bell.into_iter()),
         flux,
-        band_x0: FLUX.x(rest - swing),
-        band_x1: FLUX.x(rest + swing),
-        rest_x: FLUX.x(rest),
-        rest_y: FLUX.y(display::flux(rest)),
-        axis_x: FLUX.x(0.0),
+        band_x0: plot.x(rest - swing),
+        band_x1: plot.x(rest + swing),
+        rest_x: plot.x(rest),
+        rest_y: plot.y(display::pickup_curve(v, rest)),
+        axis_x: plot.x(0.0),
         output,
         drive,
         tone,
@@ -353,14 +364,27 @@ fn drawing(v: &Values) -> EpianoDrawing {
         lfo_left: lfo_curve(v, v[TREM_DEPTH] / 100.0, 0),
         sweep: curve(SWEEP.points(140).map(|(t, x)| (x, SWEEP.y(display::sweep(v, t).abs())))),
         lfo_right: lfo_curve(v, v[TREM_DEPTH] / 100.0, 1),
+        reed: display::is_reed(v),
     }
 }
 
 /// The tremolo's left and right gains at `depth` (0..=1) and `phase` (0..1),
-/// as the model applies them.
-fn tremolo_gains(v: &Values, depth: f32, phase: f32) -> [f32; 2] {
-    effects::tremolo_gains(CONTROLS[TREM_TYPE].choice_index(v[TREM_TYPE]), depth, phase)
+/// as the model applies them. The 200A's light cell lags its LED, so its gain
+/// is read off one settled cycle (`ldr`: that cycle, made on first use).
+fn tremolo_gains(v: &Values, depth: f32, phase: f32, ldr: &mut Vec<f32>) -> [f32; 2] {
+    let kind = CONTROLS[TREM_TYPE].choice_index(v[TREM_TYPE]);
+    if kind != effects::LDR_TREMOLO {
+        return effects::tremolo_gains(kind, depth, phase);
+    }
+    if ldr.is_empty() {
+        *ldr = effects::ldr_cycle(depth, v[TREM_RATE], LDR_POINTS);
+    }
+    let gain = ldr[((phase * LDR_POINTS as f32) as usize).min(LDR_POINTS - 1)];
+    [gain, gain]
 }
+
+/// The 200A tremolo's cycle, in steps.
+const LDR_POINTS: usize = 400;
 
 /// An amplitude in dB, floored.
 fn db(amplitude: f32) -> f32 {

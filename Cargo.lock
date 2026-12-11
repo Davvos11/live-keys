@@ -3135,6 +3135,7 @@ dependencies = [
  "live-keys-builtin",
  "live-keys-core",
  "live-keys-lv2-host",
+ "live-keys-sfz",
  "png",
  "rustfft",
  "rustysynth",

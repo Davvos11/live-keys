@@ -1,12 +1,13 @@
-//! live-keys' modelled electric piano: a Rhodes-style tine piano (a Wurlitzer
-//! model to follow), physically modelled, nothing sampled. See
+//! live-keys' modelled electric piano: a Rhodes-style tine piano or a
+//! Wurlitzer-style reed piano ([`MODELS`]), physically modelled, nothing
+//! sampled. See
 //! `docs/design/own-plugins.md` §2 and `docs/architecture/instruments.md`.
 //!
 //! No host code: a front-end (live-keys' built-in one, a standalone plugin
 //! later) makes an [`EPiano`] and drives it as an [`Engine`], with the
 //! [`CONTROLS`] and shipped [`PRESETS`].
 //!
-//! The signal path: per key a [`voice`] (hammer → tine modes → pickup), all at
+//! The signal path: per key a [`voice`] (hammer → tine or reed modes → pickup), all at
 //! twice the sample rate, summed (panned by key across the stereo width) into
 //! the preamp's soft saturation; then down to the sample rate
 //! ([`oversample`]), treble and bass shelves, and the Suitcase's tremolo or
@@ -26,7 +27,7 @@ use noises::Noises;
 use oversample::Decimator;
 use std::f32::consts::{FRAC_PI_4, TAU};
 use std::sync::Arc;
-use voice::{Live, Strike, Voice};
+use voice::{Live, Model, Strike, Voice};
 
 /// Stable name of this instrument (front-ends derive their ids from it).
 pub const ID: &str = "epiano";
@@ -72,6 +73,12 @@ const AMP: &str = "Amp";
 const TREMOLO: &str = "Tremolo";
 const SWEEP: &str = "Sweep";
 const COMPRESSOR: &str = "Compressor";
+const INSTRUMENT: &str = "Instrument";
+
+/// The instruments modelled: a Rhodes-style tine piano and a Wurlitzer
+/// 200A-style reed piano. The controls are shared, meaning the same part of
+/// either ([`Settings`]); the reed has no tonebar (Sustain does nothing).
+pub const MODELS: [&str; 2] = ["Tine", "Reed"];
 
 /// Indices into [`CONTROLS`].
 pub const DYNAMICS: usize = 0;
@@ -101,8 +108,9 @@ pub const COMP: usize = 23;
 pub const COMP_ATTACK: usize = 24;
 pub const SWEEP_DEPTH: usize = 25;
 pub const SWEEP_RATE: usize = 26;
+pub const MODEL: usize = 27;
 
-pub const CONTROLS: [Control; 27] = [
+pub const CONTROLS: [Control; 28] = [
     Control::new("dynamics", "Dynamics", (0.0, 100.0, 50.0), "%").in_group(HAMMER),
     Control::new("bell", "Bell", (0.0, 200.0, 100.0), "%").in_group(HAMMER),
     Control::new("hardness", "Hammer hardness", (50.0, 200.0, 100.0), "%").in_group(HAMMER),
@@ -130,6 +138,7 @@ pub const CONTROLS: [Control; 27] = [
     Control::new("comp_attack", "Compressor attack", (1.0, 50.0, 10.0), "ms").in_group(COMPRESSOR),
     Control::new("sweep_depth", "Sweep depth", (0.0, 100.0, 0.0), "%").in_group(SWEEP),
     Control::new("sweep_rate", "Sweep rate", (0.1, 8.0, 0.6), "Hz").in_group(SWEEP),
+    Control::choice("model", "Model", &MODELS, 0).in_group(INSTRUMENT),
 ];
 
 /// The action's noises' peak at Noises 100 and full velocity (after the amp),
@@ -207,11 +216,29 @@ pub const PRESETS: &[(&str, &[(&str, f32)])] = &[
         "Swirl",
         &[("sweep_depth", 55.0), ("sweep_rate", 0.4), ("amp", 1.0), ("drive", 45.0), ("trem_type", 1.0), ("trem_depth", 45.0), ("trem_rate", 7.0), ("width", 50.0)],
     ),
+    // A Wurlitzer 200A as it comes: its own amp and speakers, the vibrato
+    // ready at its factory rate.
+    ("Reed 200A", &[("model", 1.0), ("amp", 5.0), ("trem_type", 3.0), ("trem_rate", 5.6), ("noises", 30.0)]),
+    // The same with its vibrato on: the choppy light-cell pulse.
+    ("Reed Vibrato", &[("model", 1.0), ("amp", 5.0), ("trem_type", 3.0), ("trem_depth", 65.0), ("trem_rate", 5.6), ("noises", 30.0)]),
+    // Played hard into a valve amp: the reeds fold over and growl.
+    (
+        "Reed Bark",
+        &[("model", 1.0), ("bark", 140.0), ("dynamics", 60.0), ("register", 30.0), ("hardness", 115.0), ("amp", 1.0), ("drive", 40.0), ("mid", 2.0), ("trem_type", 3.0), ("trem_rate", 5.6), ("noises", 35.0)],
+    ),
+    // The line out straight to the desk, evened out: the studio sound.
+    ("Reed Direct", &[("model", 1.0), ("amp", 3.0), ("comp", 30.0), ("comp_attack", 15.0), ("trem_type", 3.0), ("trem_rate", 5.6), ("noises", 20.0), ("width", 30.0)]),
+    // Soft felts, little bark, a slow vibrato; Lift keeps quiet playing present.
+    (
+        "Reed Ballad",
+        &[("model", 1.0), ("bark", 70.0), ("hardness", 80.0), ("lift", 25.0), ("voicing", 50.0), ("amp", 5.0), ("treble", -2.0), ("width", 30.0), ("trem_type", 3.0), ("trem_depth", 35.0), ("trem_rate", 4.8), ("noises", 20.0)],
+    ),
 ];
 
 /// Settings derived from the controls.
 #[derive(Clone, Copy)]
 struct Settings {
+    model: Model,
     /// Dynamic range between velocity 1 and 127, dB.
     range_db: f32,
     /// How much of that range Lift takes back from the loudness (0..=1).
@@ -247,6 +274,7 @@ impl Settings {
     fn new(values: &[f32; CONTROLS.len()]) -> Self {
         let v = |i: usize| values[i];
         Self {
+            model: if CONTROLS[MODEL].choice_index(v(MODEL)) == 1 { Model::Reed } else { Model::Tine },
             range_db: 12.0 + 0.36 * v(DYNAMICS),
             lift: v(LIFT) / 100.0,
             noises: v(NOISES) / 100.0,
@@ -356,6 +384,150 @@ fn bell_time(f0: f32) -> f32 {
     0.15 * (f0 / 262.0).powf(0.15).clamp(0.6, 1.4)
 }
 
+/// The reed's decay time (T60) at `key` before the Decay control: 15 s at
+/// E1, 8 s at C3, 5.7 s at middle C, 2.7 s at C6, 2 s at Bb6. One 200A's
+/// recordings (Pfeifle, DAFx 2017) give ~5 s at Bb4 and ~2 s at Bb6, as
+/// here, but ~20 s at F#3, where a sampled 200A's middle loses 7–9 dB in its
+/// second second (a folded-back swing holds its level as it shrinks, so the
+/// reed must die faster than the output does): fitted to that.
+fn reed_decay_time(key: f32) -> f32 {
+    (15.0 * (-0.0305 * (key - 28.0)).exp()).clamp(0.8, 25.0)
+}
+
+/// How far `f0`'s reed swings at full velocity against middle C's: long bass
+/// reeds swing far through the slot (the bark), short treble ones too little
+/// to leave the curve's slope (near-sine) — as (262/f0)^0.4 below middle C
+/// and ^1.1 above it, measured against a sampled 200A
+/// (`live-keys-instrument-compare`): its ff bass and middle bark as hard as
+/// this, its treble stays nearly pure even at ff. `register` scales the
+/// exponents as [`key_swing`]'s.
+fn reed_swing(f0: f32, register: f32) -> f32 {
+    let up = register.max(0.0);
+    let exponent = if f0 < 262.0 { 0.4 } else { 1.1 };
+    (262.0 / f0).powf(exponent * (1.0 + register)).clamp(0.15 - 0.05 * up, 3.0 + 1.0 * up)
+}
+
+/// The share of Dynamics' range over which velocity moves `f0`'s reed's
+/// swing (as [`swing_share`], but at least half): a sampled 200A's bass
+/// changes far more between mf and ff than a Rhodes' — barely folding back at
+/// mf, its fundamental buried at ff — and still barks at mf.
+fn reed_swing_share(f0: f32) -> f32 {
+    (f0 / 1047.0).sqrt().clamp(0.5, 1.0)
+}
+
+/// Middle C's reed swing at Bark 100 and full velocity, in the comb's
+/// half-thickness: through the slot and out (a sampled 200A's middle C barks
+/// at ff, its 2nd and 3rd harmonics within 10 dB of the fundamental).
+const REED_SWING: f32 = 3.0;
+
+/// The reed's rest against the slot's middle (in its half-thickness: 1 at
+/// the comb's face) for the Voicing control's offset `voicing`: at the
+/// default (0.48), a little outside the face — at the face, the curve's
+/// inflection, the 2nd harmonic all but vanished (a sampled 200A's middle C
+/// has it 20 dB down, as here). Further out, less signal and more even
+/// harmonic; further in, the swing folds back sooner.
+fn reed_rest(voicing: f32) -> f32 {
+    0.65 + 1.15 * voicing
+}
+
+/// Below this key the reeds rest under the comb, from it up above it.
+const REED_SPLIT: u8 = 52;
+
+/// The reed pickup's high-pass, Hz. The circuit read as 470 kΩ into a few
+/// hundred pF puts it near 900 Hz, but a sampled 200A's line out keeps the
+/// bass's fundamental within 10 dB of its loudest harmonic at mf, which a
+/// corner above ~150 Hz doesn't (at 900 Hz, 25 dB under). The rest of the
+/// chain evidently gives the bass back; this is the whole chain's.
+const REED_HIGH_PASS: f32 = 100.0;
+
+/// The reed's output gain: a middle C at v80 as loud (RMS) as the tine's.
+const REED_GAIN: f32 = 1.25;
+
+/// The reed's overtones' weight at Bell 100 %.
+const REED_BELL: f32 = 0.5;
+
+/// The felt hammer's contact time (seconds) for `f0`, `velocity` and a
+/// hardness factor: meant to last 0.75–1 cycle of the reed's fundamental
+/// (Wurlitzer's action patents), shorter played hard.
+fn reed_contact_time(f0: f32, velocity: f32, hardness: f32) -> f32 {
+    let touch = (2.0f32).powf((0.5 - velocity) * 0.6);
+    (0.85 / f0 * touch / hardness.sqrt()).max(reed_impact_time(f0, velocity, hardness)).min(1.0 / f0)
+}
+
+/// The felt's impact edge: softer than a neoprene tip's.
+fn reed_impact_time(f0: f32, velocity: f32, hardness: f32) -> f32 {
+    (1.5 * voice::impact_time(f0, velocity, hardness)).min(0.006)
+}
+
+/// `model`'s modes at `f0`, as [`voice::MODES`].
+fn modes(model: Model, f0: f32) -> [(f32, f32, f32); 4] {
+    match model {
+        Model::Tine => voice::MODES,
+        Model::Reed => voice::reed_modes(f0),
+    }
+}
+
+/// The hammer's contact and impact times (seconds) at `f0`, `velocity`
+/// (0..=1) and a hardness factor.
+fn hammer_times(model: Model, f0: f32, velocity: f32, hardness: f32) -> (f32, f32) {
+    match model {
+        Model::Tine => (voice::contact_time(f0, velocity, hardness), voice::impact_time(f0, velocity, hardness)),
+        Model::Reed => (reed_contact_time(f0, velocity, hardness), reed_impact_time(f0, velocity, hardness)),
+    }
+}
+
+/// The weight of the strike's inharmonic modes at `f0` (Bell not included).
+fn bell_weight(model: Model, f0: f32, register: f32) -> f32 {
+    match model {
+        Model::Tine => key_bell(f0, register),
+        Model::Reed => REED_BELL,
+    }
+}
+
+/// The first inharmonic mode's T60 at `f0`, seconds.
+fn bell_decay(model: Model, f0: f32) -> f32 {
+    match model {
+        Model::Tine => bell_time(f0),
+        Model::Reed => 0.7 * bell_time(f0),
+    }
+}
+
+/// The fundamental's T60 at `key` before the Decay control and the key's own
+/// character, seconds.
+fn key_decay(model: Model, key: u8) -> f32 {
+    match model {
+        Model::Tine => decay_time(key as f32),
+        Model::Reed => reed_decay_time(key as f32),
+    }
+}
+
+/// How far `f0`'s tine or reed swings at full velocity, in its pickup's units
+/// (pickup widths; the comb's half-thickness).
+fn full_swing(s: &Settings, f0: f32) -> f32 {
+    match s.model {
+        Model::Tine => s.swing * key_swing(f0, s.register),
+        Model::Reed => s.swing / SWING * REED_SWING * reed_swing(f0, s.register),
+    }
+}
+
+/// Which side of its pickup `key` rests on (1 or −1; the tine always 1).
+fn side(model: Model, key: u8) -> f32 {
+    match model {
+        Model::Reed if key < REED_SPLIT => -1.0,
+        _ => 1.0,
+    }
+}
+
+/// `key`'s rest against its pickup for the voicing offset `voicing` (the
+/// Voicing control's, as modulated): the tine's offset from the pickup's
+/// axis, the reed's from the slot's middle (signed: below it in the bass).
+fn rest(model: Model, key: u8, voicing: f32) -> f32 {
+    match model {
+        Model::Tine => voicing,
+        Model::Reed => side(model, key) * reed_rest(voicing),
+    }
+}
+
 /// A key's own character, fixed per key: four values in −1..=1 (detune,
 /// decay, voicing, how its hammer meets the tine), from a hash of the key.
 fn key_character(key: u8) -> [f32; 4] {
@@ -400,8 +572,9 @@ pub struct EPiano {
     tone: amp::ToneAndCabinet,
     /// At the oversampled rate, before the preamp.
     compressor: effects::Compressor,
-    /// The tremolo's phase, 0..1.
+    /// The tremolo's phase, 0..1, and the 200A's light cell.
     trem_phase: f32,
+    ldr: effects::Ldr,
     /// The mod wheel (adds to the tremolo's depth), 0..=1.
     wheel: f32,
     /// The voicing LFO's phase (0..1), and the voicing it gives now.
@@ -435,6 +608,7 @@ impl EPiano {
             tone: amp::ToneAndCabinet::default(),
             compressor: effects::Compressor::default(),
             trem_phase: 0.0,
+            ldr: effects::Ldr::default(),
             wheel: 0.0,
             voicing_phase: 0.0,
             voicing: 0.0,
@@ -478,7 +652,10 @@ impl EPiano {
             rate: self.rate * OVERSAMPLE as f32,
             pitch: cents_to_ratio(100.0 * self.bend),
             release: self.settings.release,
-            voicing: self.voicing,
+            voicing: match self.settings.model {
+                Model::Tine => self.voicing,
+                Model::Reed => reed_rest(self.voicing),
+            },
         }
     }
 
@@ -488,26 +665,37 @@ impl EPiano {
         let [detune, decay, voicing, aim] = key_character(key);
         let f0 = note_to_hz(key as f32) * cents_to_ratio(detune * 6.0 * s.age);
         let angle = (pan(key, s.width) + 1.0) * FRAC_PI_4;
+        let model = s.model;
+        let reed = model == Model::Reed;
+        let share = if reed { reed_swing_share(f0) } else { swing_share(f0) };
+        // Lift: soft notes louder (and the hardest a little quieter, so the
+        // loudest chords keep their headroom), their tone — their swing —
+        // the same.
+        let level = db_to_gain(s.lift * s.range_db * (LIFT_PIVOT - velocity))
+            * db_to_gain(-s.range_db * (1.0 - share) * LEVEL_SHARE * (1.0 - velocity))
+            * if reed { REED_GAIN } else { 1.0 };
+        let (contact, impact) = hammer_times(model, f0, velocity, s.hardness);
         let strike = Strike {
+            model,
+            modes: modes(model, f0),
+            side: side(model, key),
+            high_pass: if reed { REED_HIGH_PASS } else { 0.0 },
             f0,
-            swing: s.swing * key_swing(f0, s.register),
-            velocity_gain: db_to_gain(-s.range_db * swing_share(f0) * (1.0 - velocity)),
-            // Lift: soft notes louder (and the hardest a little quieter, so the
-            // loudest chords keep their headroom), their tone — their swing —
-            // the same.
-            level: db_to_gain(s.lift * s.range_db * (LIFT_PIVOT - velocity))
-                * db_to_gain(-s.range_db * (1.0 - swing_share(f0)) * LEVEL_SHARE * (1.0 - velocity)),
-            contact: voice::contact_time(f0, velocity, s.hardness),
-            impact: voice::impact_time(f0, velocity, s.hardness),
-            bell: s.bell * key_bell(f0, s.register),
-            bell_decay: bell_time(f0),
-            sustain: s.sustain,
-            decay: decay_time(key as f32) * s.decay * (1.0 + 0.3 * s.age * decay),
+            swing: full_swing(s, f0),
+            velocity_gain: db_to_gain(-s.range_db * share * (1.0 - velocity)),
+            level,
+            contact,
+            impact,
+            bell: s.bell * bell_weight(model, f0, s.register),
+            bell_decay: bell_decay(model, f0),
+            sustain: if reed { 0.0 } else { s.sustain },
+            decay: key_decay(model, key) * s.decay * (1.0 + 0.3 * s.age * decay),
             voicing_offset: 0.25 * s.age * voicing,
-            beat: cents_to_ratio(0.4 + 0.4 * (1.0 + decay)),
+            beat: if reed { 1.0 } else { cents_to_ratio(0.4 + 0.4 * (1.0 + decay)) },
             // A hammer never strikes quite square, nor is a tine quite round:
             // some sideways swing, a cent or so apart, more on a worn piano.
-            sideways: 0.12 + 0.2 * s.age * (1.0 + aim),
+            // A reed in its slot has none to speak of.
+            sideways: if reed { 0.0 } else { 0.12 + 0.2 * s.age * (1.0 + aim) },
             sideways_detune: cents_to_ratio((0.4 + 1.2 * s.age) * (1.5 + aim)),
             left: angle.cos() * std::f32::consts::SQRT_2,
             right: angle.sin() * std::f32::consts::SQRT_2,
@@ -649,7 +837,12 @@ impl EPiano {
         let step = s.trem_rate / self.rate;
         let depth = self.trem_depth();
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            if depth > 0.0 {
+            if s.trem_kind == effects::LDR_TREMOLO {
+                // The light cell follows its LED even at depth 0.
+                let gain = self.ldr.gain(depth, self.trem_phase, self.rate);
+                *l *= gain;
+                *r *= gain;
+            } else if depth > 0.0 {
                 let [gl, gr] = effects::tremolo_gains(s.trem_kind, depth, self.trem_phase);
                 *l *= gl;
                 *r *= gr;
@@ -723,6 +916,7 @@ mod tests {
         assert_eq!(CONTROLS[SUSTAIN].symbol, "sustain");
         assert_eq!(CONTROLS[REGISTER].symbol, "register");
         assert_eq!(CONTROLS[SWEEP_RATE].symbol, "sweep_rate");
+        assert_eq!(CONTROLS[MODEL].symbol, "model");
     }
 
     #[test]

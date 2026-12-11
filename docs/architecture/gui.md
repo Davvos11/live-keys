@@ -465,11 +465,16 @@ top-level window per plugin (`ParamsWindow` in `ui/params_window.slint`, exporte
 `app.slint` so Rust can create it; `Rack::open_params`) — except for `builtin:epiano`, which
 gets **its own window** instead (`EpianoWindow` in `ui/epiano_window.slint`, `src/epiano.rs`;
 `ParamWindow.window` is a `ParamWindowKind`): the Penpot board "Electric piano 1: its own
-window" — a header (preset `Select`, the Model dropdown — "Tine" only so far), the Hammer,
-Tine, Pickup and Amp sections (each a display over its knobs, `ParamKnob`s on the same
+window" — a header (preset `Select`, the Model dropdown: Tine or Reed, the `model` control),
+the Hammer, Tine, Pickup and Amp sections (each a display over its knobs, `ParamKnob`s on the same
 `ParamRow` model in the core's control order, so `show_param_value`/`refresh_param_rows`
 keep it current; Hammer: Touch, Bell, Hammer, and Lift and Noises below; Tine: Decay, Release, Sustain and Age below;
-Pickup: Bark, Voicing, Register; the Amp card has the amp type and cabinet `Select`s under its
+Pickup: Bark, Voicing, Register; with Model = Reed (`EpianoDrawing.reed`) the subtitle, the
+second card's title ("REED", no Sustain), the Hammer, Reed and Pickup tooltips and the pickup's
+labels follow it, and every display draws the reed — its modes, felt hammer, decay, the
+comb's capacitance curve in its own span (`display::pickup_span`) with the rest on the key's
+side of the slot (`display::rest`), the folded-back output; the 200A tremolo's curve is one
+settled cycle of its light cell (`effects::ldr_cycle`); the Amp card has the amp type and cabinet `Select`s under its
 displays, then Drive, Width and a Bright `Toggle`, then Bass, Mid, Treble), then
 along the bottom the tremolo (its gains over a second, a type `Select`, Depth, Rate), the
 compressor (its static curve with a dot where the detector's level is on it now, a

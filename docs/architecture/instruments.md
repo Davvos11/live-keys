@@ -98,9 +98,12 @@ cents, note ↔ Hz. Unit-tested (filter responses measured on sines, LFO timing,
 
 ## crates/instruments/epiano (live-keys-epiano)
 
-The modelled electric piano (design: `docs/design/own-plugins.md` §2): Rhodes so far, nothing
-sampled. `EPiano::new(rate)` is an `Engine`; `CONTROLS` (27, in groups Hammer, Tine, Pickup, Amp,
-Tremolo, Compressor, Sweep) and `PRESETS` as the piano's. **One voice per key** (128, pre-allocated; `voice.rs`): a
+The modelled electric piano (design: `docs/design/own-plugins.md` §2): a Rhodes-style tine piano
+or a Wurlitzer 200A-style reed piano (**Model**, `MODELS`: Tine, Reed — *the reed* below),
+nothing sampled. `EPiano::new(rate)` is an `Engine`; `CONTROLS` (28, in groups Hammer, Tine,
+Pickup, Amp, Tremolo, Compressor, Sweep, Instrument) and `PRESETS` as the piano's (the Reed ones
+set Model, the rest leave it at Tine). The controls are shared: each means the same part of
+either model, keeping its value when the model changes. **One voice per key** (128, pre-allocated; `voice.rs`): a
 key struck again re-strikes its moving tine, as on the instrument, so there is no stealing. A
 re-strike's push on the fundamental pair and the sideways swing is turned to the tine's phase
 and scaled so the swings add as power (`Mode::align`; pushed at whatever phase, a soft
@@ -180,17 +183,53 @@ overshoot by as much); `compressor_gain_db` is its static curve for a window. Th
 **tremolo** (`tremolo_gains`, `TREMOLO_TYPES`): Peterson (the early Suitcase's optical cell —
 each side's gain through a power-law photoresistor curve, so both dip together where they
 cross), Janus (the late one: a harder, `tanh`-shaped swing and about 1.5 dB quieter at full
-depth, as players note), Mono (both sides at once). **The amp** (`amp.rs`; controls
+depth, as players note), Mono (both sides at once), 200A (the Wurlitzer's: an LED lit on the twin-T oscillator's
+positive half, a light-dependent resistor across the preamp's feedback following it — 3 ms to
+brighten, 50 ms to fade (`Ldr`, stateful, so `tremolo_gains` gives only its LED's drive and
+`ldr_cycle` a settled cycle for a window) — mono, ~8 dB at full depth, choppy). **The amp** (`amp.rs`; controls
 Amp, Cabinet, Drive, Bright, Bass, Mid, Treble): each type (`AMP_TYPES`: Suitcase, Valve amp,
 Clean amp, DI, Dyno — the Dyno-My-Piano's clean, stiff preamp with a +5 dB presence bell at
-3.2 kHz) voices the preamp — a soft (`tanh`) or stiff (flat, then a knee) curve, its
+3.2 kHz —, 200A — the Wurlitzer's two-transistor preamp, soft and evenly biased, into its lid's
+speakers) voices the preamp — a soft (`tanh`) or stiff (flat, then a knee) curve, its
 bias (asymmetry; it grows with the gain only up to 1.5× so high drive can't push the input
 into the flat top), Drive's gain, sag (the valve amp: an envelope of the curve's input past
 its linear part lowers the gain) — and the tone stack (shelf and bell corners, the valve
 amp's −5 dB mid scoop); every curve is normalised so a loud note keeps its level. Bright is a
 3 kHz +6 dB shelf, less as Drive rises. The cabinet (`CABINETS`: Auto — the amp type's own —,
-4×12, 2×12, 1×12, None) is a high-pass with a resonance, presence bells and a 24 dB/oct
-low-pass. `tone_db`/`cabinet_db` give their responses (analog prototypes) for a window. Rendered in 64-frame blocks, nothing allocated after `new`.
+4×12, 2×12, 1×12, None, Ovals — the 200A's two 4×8″ ovals in an open lid: 90 Hz, a +2.5 dB
+bell at 1.8 kHz, 7.5 kHz) is a high-pass with a resonance, presence bells and a 24 dB/oct
+low-pass. `tone_db`/`cabinet_db` give their responses (analog prototypes) for a window.
+**The reed** (`Model::Reed`; per-key choices in `lib.rs`'s `modes`, `hammer_times`,
+`bell_weight`, `bell_decay`, `key_decay`, `full_swing`, `side`, `rest`, which the window's
+`display` uses too): the same voices, damper, pedal, Lift, Noises and effects. Its modes
+(`reed_modes`): the fundamental (no tonebar: Sustain does nothing) and two short overtones at
+×6.27–7.5 and ×17.5–22, higher in the bass where the tuning solder is heavier (`REED_BELL` 0.5
+× Bell, T60 0.7× the tine's bell). The felt hammer pushes for 0.85 of a cycle (0.75–1 by
+Wurlitzer's design; shorter played hard, at most one cycle), its edge 1.5× the tine's. The
+**pickup** is the capacitance between the reed and the 147 V comb it swings through,
+`capacitance(y) = (tanh((y+1)/w) − tanh((y−1)/w)) / (2·tanh(1/w))` of the reed's offset from
+the slot's middle in the comb's half-thickness, `w` = 0.35 (the fringe field: how sharp the
+comb's edges are sets how far up the bark's harmonics reach; at 0.6 the bass's chords lacked
+10–35 dB above 2 kHz against a sampled 200A). The reed rests just outside the slot
+(`reed_rest`: 0.65 + 1.15 × Voicing's offset, 1.2 by default — at the face, the curve's
+inflection, the 2nd harmonic vanished), below it from E3 down and above it from there up
+(`side`, only the sign of the 2nd harmonic: the display shows it). A small swing stays on the
+curve's slope; a big one passes through the slot and out the other side and folds back — the
+bark. The output is `C` through a one-pole high-pass, per voice (`REED_HIGH_PASS` 100 Hz: the
+input's RC reads as ~900 Hz, but a sampled 200A's line out keeps its bass's fundamental within
+10 dB of its loudest harmonic at mf, which only a corner at or under ~150 Hz gives),
+normalised by the swing up to `REED_FOLD` (1.5; beyond it the output stops growing, and the
+bass came out 10 dB quiet), × `REED_GAIN` (1.25: middle C at v80 as loud as the tine's). The
+full-velocity swing is `REED_SWING` (3, through the slot and out) × (0.05 + Bark) ×
+`reed_swing` (`(262/f0)^(0.4·(1+r))` below middle C, `^(1.1·(1+r))` above: the treble stays
+nearly pure even at ff); velocity moves it over `reed_swing_share` of the range (×(f0/1047)^0.5,
+at least 0.5: a 200A's bass barely folds at mf, its fundamental buried at ff). Decay
+(`reed_decay_time`): T60 15 s at E1 to 2 s at Bb6 (2.7 s at C6), fitted to the sampled 200A —
+Pfeifle's measurements (DAFx 2017) agree at Bb4 and Bb6 but give 20 s at F#3, where the sample's
+middle loses 7–9 dB in its second second. Each value was tuned against the Open Samples 200A
+(`live-keys-instrument-compare` with an `sfz:` reference, `docs/architecture/instrument-compare.md`):
+at ff from middle C up and the bass within a few dB per harmonic, at mf the treble a little
+richer and the low-mid barking less than the sample. Rendered in 64-frame blocks, nothing allocated after `new`.
 `examples/partials.rs` measures a note's harmonics, bell partials and sidebands over time (dB),
 for tuning by numbers. Cost: ~0.2% of a core per sounding voice at 48 kHz (all 88 keys: ~16%). **For a GUI**: its
 `Monitor` (indices in `live`: the last struck key and velocity and a strike count, that key's
