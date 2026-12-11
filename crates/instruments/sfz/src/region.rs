@@ -299,6 +299,12 @@ pub struct Region {
     pub xfout_hivel: u8,
     /// Equal-power (the default) rather than linear velocity crossfades.
     pub xf_power: bool,
+    /// Controller crossfades (`xfin_loccN`/`xfin_hiccN`: silent at or below `lo`,
+    /// full at or above `hi`; `xfout_*` the other way), followed live.
+    pub xfin_cc: Vec<CcRange>,
+    pub xfout_cc: Vec<CcRange>,
+    /// Equal-power (the default) rather than linear controller crossfades (`xf_cccurve`).
+    pub xf_cc_power: bool,
     pub ampeg: Dahdsr,
 
     // Filter: active when `cutoff` is given.
@@ -384,6 +390,9 @@ impl Default for Region {
             xfout_lovel: 127,
             xfout_hivel: 127,
             xf_power: true,
+            xfin_cc: Vec::new(),
+            xfout_cc: Vec::new(),
+            xf_cc_power: true,
             ampeg: Dahdsr::default(),
             fil_type: FilterMode::LowPass2,
             cutoff: None,
@@ -572,6 +581,17 @@ impl Region {
                 _ => None,
             }
             .map(|p| self.xf_power = p)),
+            // Defaults as in SFZ: a fade-in over 0..0 and a fade-out over 127..127 do nothing.
+            ("xfin_locc", Some(cc)) => ok(float(value).map(|v| cc_range_or(&mut self.xfin_cc, cc, 0.0).lo = v)),
+            ("xfin_hicc", Some(cc)) => ok(float(value).map(|v| cc_range_or(&mut self.xfin_cc, cc, 0.0).hi = v)),
+            ("xfout_locc", Some(cc)) => ok(float(value).map(|v| cc_range_or(&mut self.xfout_cc, cc, 127.0).lo = v)),
+            ("xfout_hicc", Some(cc)) => ok(float(value).map(|v| cc_range_or(&mut self.xfout_cc, cc, 127.0).hi = v)),
+            ("xf_cccurve", None) => ok(match value {
+                "power" => Some(true),
+                "gain" => Some(false),
+                _ => None,
+            }
+            .map(|p| self.xf_cc_power = p)),
             ("fil_type" | "filtype", None) => ok(filter_mode(value).map(|m| self.fil_type = m)),
             ("cutoff", None) => ok(float(value).map(|v| self.cutoff = Some(v.max(0.0)))),
             ("resonance", None) => ok(float(value).map(|v| self.resonance = v)),
@@ -698,6 +718,17 @@ fn filter_mode(value: &str) -> Option<FilterMode> {
         "hsh" => FilterMode::HighShelf,
         _ => return None,
     })
+}
+
+/// `cc`'s range in `ranges`, added as `default..=default` if it isn't there.
+fn cc_range_or(ranges: &mut Vec<CcRange>, cc: u16, default: f32) -> &mut CcRange {
+    match ranges.iter().position(|r| r.cc == cc) {
+        Some(i) => &mut ranges[i],
+        None => {
+            ranges.push(CcRange { cc, lo: default, hi: default });
+            ranges.last_mut().unwrap()
+        }
+    }
 }
 
 fn cc_range(ranges: &mut Vec<CcRange>, cc: u16) -> &mut CcRange {

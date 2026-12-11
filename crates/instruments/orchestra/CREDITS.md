@@ -12,6 +12,6 @@ domain): no credit is required, and this is given anyway.
 Changes to the SFZ (`strings.sfz`, compiled into live-keys): the sections and articulations are
 one instrument, chosen by controllers; a full section layers the contrabass, cellos, violas and
 violins; each region's volume brings its sample to one level per velocity layer, the sustained
-velocity layers crossfade, and the sustains and tremolos loop at points of our own, with a
-crossfade. Controllers were added for dynamics, brightness, tuning, stereo width, attack and
-release. The samples themselves are downloaded separately, unchanged.
+velocity layers crossfade by velocity or by the mod wheel, and the sustains and tremolos loop at points of our own, with a
+crossfade. Controllers were added for dynamics, brightness, tuning, stereo width, attack, release,
+expression and the layer mode. The samples themselves are downloaded separately, unchanged.

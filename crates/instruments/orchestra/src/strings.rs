@@ -4,8 +4,11 @@
 //! down by how many sound at a key) — and **Articulation** how: sustain (with
 //! vibrato), tremolo, pizzicato or spiccato (the harp has one). Sustains and
 //! tremolos loop (`loop_sustain`, crossfaded: 0.5 s for sections, 0.25 s solo)
-//! while held, then play the recording's own release; their velocity layers
-//! crossfade. CC 11 is expression.
+//! while held, then play the recording's own release. Their soft and loud
+//! recordings crossfade by velocity at note-on, or — **Layers** set to Mod
+//! wheel — by the mod wheel, live while notes are held (soft at rest, loud
+//! fully up; velocity then only sets the level, through Dynamics). Expression is a control (so it can be mapped to a pedal or the
+//! mod wheel) and CC 11 too; the two multiply.
 
 use crate::vsco;
 use anyhow::{Context, Result};
@@ -35,9 +38,11 @@ const SHAPE: &str = "Shape";
 
 pub const SECTIONS: &[&str] = &["Full", "Violins", "Violas", "Cellos", "Contrabass", "Solo violin", "Harp"];
 pub const ARTICULATIONS: &[&str] = &["Sustain", "Tremolo", "Pizzicato", "Spiccato"];
+/// What picks between a sustain's soft and loud recordings.
+pub const LAYERS: &[&str] = &["Velocity", "Mod wheel"];
 
 /// The controls; [`TARGETS`] says what each drives in `strings.sfz`.
-pub const CONTROLS: [Control; 8] = [
+pub const CONTROLS: [Control; 10] = [
     Control::choice("section", "Section", SECTIONS, 0).in_group(SOUND),
     Control::choice("articulation", "Articulation", ARTICULATIONS, 0).in_group(SOUND),
     Control::new("dynamics", "Dynamics", (0.0, 100.0, 60.0), "%").in_group(SHAPE),
@@ -46,11 +51,13 @@ pub const CONTROLS: [Control; 8] = [
     Control::new("release", "Release", (0.0, 3.0, 0.75), "s").in_group(SHAPE),
     Control::new("width", "Stereo width", (0.0, 100.0, 100.0), "%").in_group(SOUND),
     Control::new("tune", "Tune", (-100.0, 100.0, 0.0), "ct").in_group(SOUND),
+    Control::new("expression", "Expression", (0.0, 100.0, 100.0), "%").in_group(SHAPE),
+    Control::choice("layers", "Layers", LAYERS, 0).in_group(SHAPE),
 ];
 
 /// What each of [`CONTROLS`] drives, in the same order: controllers beyond
 /// MIDI's, so a keyboard's knobs can't move them.
-pub const TARGETS: [ControlTarget; 8] = [
+pub const TARGETS: [ControlTarget; 10] = [
     ControlTarget::Cc(200),
     ControlTarget::Cc(201),
     ControlTarget::Cc(202),
@@ -59,12 +66,15 @@ pub const TARGETS: [ControlTarget; 8] = [
     ControlTarget::Cc(207),
     ControlTarget::Cc(205),
     ControlTarget::Cc(204),
+    ControlTarget::Cc(208),
+    ControlTarget::Cc(209),
 ];
 
 /// Shipped presets: a name and the controls that differ from their defaults.
 pub const PRESETS: &[(&str, &[(&str, f32)])] = &[
     ("String Section", &[]),
     ("Slow Strings", &[("attack", 0.6), ("release", 1.8), ("brightness", -3.0), ("dynamics", 40.0)]),
+    ("Swell Strings", &[("layers", 1.0), ("attack", 0.3), ("release", 1.2), ("dynamics", 40.0)]),
     ("Tremolo Strings", &[("articulation", 1.0)]),
     ("Pizzicato Strings", &[("articulation", 2.0), ("dynamics", 75.0)]),
     ("Spiccato Strings", &[("articulation", 3.0), ("dynamics", 75.0)]),
@@ -137,7 +147,7 @@ mod tests {
     /// Each choice's value lands in its own `locc`/`hicc` range in the SFZ.
     #[test]
     fn choices_select_their_regions() {
-        for (index, choices) in [(0, SECTIONS), (1, ARTICULATIONS)] {
+        for (index, choices) in [(0, SECTIONS), (1, ARTICULATIONS), (9, LAYERS)] {
             let control = &CONTROLS[index];
             let ControlTarget::Cc(cc) = TARGETS[index] else { unreachable!() };
             let ranges: Vec<(f32, f32)> = SFZ

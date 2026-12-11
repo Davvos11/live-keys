@@ -11,8 +11,10 @@
 // Controllers 200–207 (beyond MIDI's 0–127, so a keyboard's knobs can't move them):
 // 200 section, 201 articulation (a choice each, as the control's value 0..=1),
 // 202 dynamics (velocity tracking), 203 brightness (±12 dB above 1.5 kHz), 204 tune
-// (±100 ct), 205 stereo width, 206 attack and 207 release (the sustained articulations').
-// CC 11 is expression, CC 7 volume, CC 10 pan.
+// (±100 ct), 205 stereo width, 206 attack and 207 release (the sustained articulations'),
+// 208 expression (a control, so it can be mapped; it multiplies with CC 11's), 209 layers
+// (sustains' and tremolos' soft/loud recordings: by velocity, or crossfaded by the mod wheel).
+// CC 11 is expression too, CC 7 volume, CC 10 pan.
 
 <control>
 set_hdcc200=0
@@ -23,6 +25,8 @@ set_hdcc204=0.5
 set_hdcc205=1
 set_hdcc206=0
 set_hdcc207=0.25
+set_hdcc208=1
+set_hdcc209=0
 
 <global>
 amplitude_oncc7=100
@@ -31,14 +35,16 @@ pan_oncc10=100
 pan_curvecc10=1
 amplitude_oncc11=100
 amplitude_curvecc11=4
+amplitude_oncc208=100
+amplitude_curvecc208=4
 amp_veltrack=0
 amp_veltrack_oncc202=100
 fil_type=hsh cutoff=1500 fil_gain_oncc203=12 fil_gain_curvecc203=1
 pitch_oncc204=100 pitch_curvecc204=1
 width=0 width_oncc205=100
 
-// Violins, sustain (ViolinEnsSusVib.sfz)
-<master> locc200=11.1 hicc200=31.2 locc201=0 hicc201=20.7
+// Violins, sustain, layers by velocity (ViolinEnsSusVib.sfz)
+<master> locc200=11.1 hicc200=31.2 locc201=0 hicc201=20.7 locc209=0 hicc209=63
 loop_mode=loop_sustain loop_crossfade=0.5
 ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
 <group>
@@ -65,8 +71,8 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Violin Section/susVib/VlnEns_susVib_G2_v2.wav lokey=55 hikey=55 pitch_keycenter=55 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=19.07 loop_start=51756 loop_end=469665
 <region> sample=Strings/Violin Section/susVib/VlnEns_susVib_G4_v2.wav lokey=78 hikey=80 pitch_keycenter=79 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=14.84 loop_start=49435 loop_end=489069
 
-// Full: Violins, sustain, keys 55–86
-<master> locc200=0 hicc200=10.1 locc201=0 hicc201=20.7
+// Full: Violins, sustain, layers by velocity, keys 55–86
+<master> locc200=0 hicc200=10.1 locc201=0 hicc201=20.7 locc209=0 hicc209=63
 loop_mode=loop_sustain loop_crossfade=0.5
 ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
 <group>
@@ -95,8 +101,66 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Violin Section/susVib/VlnEns_susVib_G2_v2.wav lokey=55 hikey=55 pitch_keycenter=55 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=14.3 loop_start=51756 loop_end=469665
 <region> sample=Strings/Violin Section/susVib/VlnEns_susVib_G4_v2.wav lokey=78 hikey=80 pitch_keycenter=79 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=14.84 loop_start=49435 loop_end=489069
 
-// Violas, sustain (ViolaEnsSusVib.sfz)
-<master> locc200=32.2 hicc200=52.4 locc201=0 hicc201=20.7
+// Violins, sustain, layers by the mod wheel (ViolinEnsSusVib.sfz)
+<master> locc200=11.1 hicc200=31.2 locc201=0 hicc201=20.7 locc209=64 hicc209=127
+loop_mode=loop_sustain loop_crossfade=0.5
+ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
+<group>
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_A2_v1.wav lokey=56 hikey=57 pitch_keycenter=57 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=13.11 loop_start=144807 loop_end=430857
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_A3_v1.wav lokey=68 hikey=70 pitch_keycenter=69 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=12.17 loop_start=87473 loop_end=419391
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_B2_v1.wav lokey=58 hikey=60 pitch_keycenter=59 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=16.08 loop_start=171794 loop_end=484659
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_B4_v1.wav lokey=81 hikey=84 pitch_keycenter=83 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=14.74 loop_start=112023 loop_end=354123
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_C4_v1.wav lokey=71 hikey=73 pitch_keycenter=72 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=9.6 loop_start=114966 loop_end=451143
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_D3_v1.wav lokey=61 hikey=63 pitch_keycenter=62 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.75 loop_start=126942 loop_end=443205
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_D5_v1.wav lokey=85 hikey=86 pitch_keycenter=86 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=13.6 loop_start=67142 loop_end=465255
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_E4_v1.wav lokey=74 hikey=77 pitch_keycenter=76 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=16.64 loop_start=73182 loop_end=508473
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_F#3_v1.wav lokey=64 hikey=67 pitch_keycenter=66 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.22 loop_start=74866 loop_end=324135
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_G2_v1.wav lokey=55 hikey=55 pitch_keycenter=55 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=17.93 loop_start=82922 loop_end=489069
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_G4_v1.wav lokey=78 hikey=80 pitch_keycenter=79 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=14.56 loop_start=69732 loop_end=489951
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_A2_v2.wav lokey=56 hikey=57 pitch_keycenter=57 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=18.67 loop_start=140932 loop_end=475839
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_A3_v2.wav lokey=68 hikey=70 pitch_keycenter=69 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=15.71 loop_start=62579 loop_end=367353
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_B2_v2.wav lokey=58 hikey=60 pitch_keycenter=59 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=17.75 loop_start=51008 loop_end=489069
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_B4_v2.wav lokey=81 hikey=84 pitch_keycenter=83 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=13.36 loop_start=157681 loop_end=416745
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_C4_v2.wav lokey=71 hikey=73 pitch_keycenter=72 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=11.43 loop_start=47589 loop_end=405279
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_D3_v2.wav lokey=61 hikey=63 pitch_keycenter=62 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=18.59 loop_start=164152 loop_end=479367
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_D5_v2.wav lokey=85 hikey=86 pitch_keycenter=86 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=15.42 loop_start=119266 loop_end=399105
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_E4_v2.wav lokey=74 hikey=77 pitch_keycenter=76 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=18.72 loop_start=63512 loop_end=348831
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_F#3_v2.wav lokey=64 hikey=67 pitch_keycenter=66 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=18.28 loop_start=38678 loop_end=375291
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_G2_v2.wav lokey=55 hikey=55 pitch_keycenter=55 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=19.07 loop_start=51756 loop_end=469665
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_G4_v2.wav lokey=78 hikey=80 pitch_keycenter=79 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=14.84 loop_start=49435 loop_end=489069
+
+// Full: Violins, sustain, layers by the mod wheel, keys 55–86
+<master> locc200=0 hicc200=10.1 locc201=0 hicc201=20.7 locc209=64 hicc209=127
+loop_mode=loop_sustain loop_crossfade=0.5
+ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
+<group>
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_A2_v1.wav lokey=56 hikey=57 pitch_keycenter=57 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=8.34 loop_start=144807 loop_end=430857
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_A3_v1.wav lokey=68 hikey=70 pitch_keycenter=69 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=9.16 loop_start=87473 loop_end=419391
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_B2_v1.wav lokey=58 hikey=60 pitch_keycenter=59 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=11.31 loop_start=171794 loop_end=484659
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_B4_v1.wav lokey=81 hikey=84 pitch_keycenter=83 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=14.74 loop_start=112023 loop_end=354123
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_C4_v1.wav lokey=71 hikey=73 pitch_keycenter=72 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=6.59 loop_start=114966 loop_end=451143
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_D3_v1.wav lokey=61 hikey=63 pitch_keycenter=62 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=10.98 loop_start=126942 loop_end=443205
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_D5_v1.wav lokey=85 hikey=86 pitch_keycenter=86 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=13.6 loop_start=67142 loop_end=465255
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_E4_v1.wav lokey=74 hikey=74 pitch_keycenter=76 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=13.63 loop_start=73182 loop_end=508473
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_E4_v1.wav lokey=75 hikey=77 pitch_keycenter=76 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=16.64 loop_start=73182 loop_end=508473
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_F#3_v1.wav lokey=64 hikey=67 pitch_keycenter=66 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=10.45 loop_start=74866 loop_end=324135
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_G2_v1.wav lokey=55 hikey=55 pitch_keycenter=55 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=13.16 loop_start=82922 loop_end=489069
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_G4_v1.wav lokey=78 hikey=80 pitch_keycenter=79 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=14.56 loop_start=69732 loop_end=489951
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_A2_v2.wav lokey=56 hikey=57 pitch_keycenter=57 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=13.9 loop_start=140932 loop_end=475839
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_A3_v2.wav lokey=68 hikey=70 pitch_keycenter=69 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=12.7 loop_start=62579 loop_end=367353
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_B2_v2.wav lokey=58 hikey=60 pitch_keycenter=59 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=12.98 loop_start=51008 loop_end=489069
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_B4_v2.wav lokey=81 hikey=84 pitch_keycenter=83 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=13.36 loop_start=157681 loop_end=416745
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_C4_v2.wav lokey=71 hikey=73 pitch_keycenter=72 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=8.42 loop_start=47589 loop_end=405279
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_D3_v2.wav lokey=61 hikey=63 pitch_keycenter=62 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=13.82 loop_start=164152 loop_end=479367
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_D5_v2.wav lokey=85 hikey=86 pitch_keycenter=86 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=15.42 loop_start=119266 loop_end=399105
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_E4_v2.wav lokey=74 hikey=74 pitch_keycenter=76 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=15.71 loop_start=63512 loop_end=348831
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_E4_v2.wav lokey=75 hikey=77 pitch_keycenter=76 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=18.72 loop_start=63512 loop_end=348831
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_F#3_v2.wav lokey=64 hikey=67 pitch_keycenter=66 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=13.51 loop_start=38678 loop_end=375291
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_G2_v2.wav lokey=55 hikey=55 pitch_keycenter=55 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=14.3 loop_start=51756 loop_end=469665
+<region> sample=Strings/Violin Section/susVib/VlnEns_susVib_G4_v2.wav lokey=78 hikey=80 pitch_keycenter=79 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=14.84 loop_start=49435 loop_end=489069
+
+// Violas, sustain, layers by velocity (ViolaEnsSusVib.sfz)
+<master> locc200=32.2 hicc200=52.4 locc201=0 hicc201=20.7 locc209=0 hicc209=63
 loop_mode=loop_sustain loop_crossfade=0.5
 ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
 <group>
@@ -127,8 +191,8 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_G2_v2_1.wav lokey=54 hikey=56 pitch_keycenter=55 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=9.43 loop_start=41588 loop_end=468783
 <region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_G4_v2_1.wav lokey=78 hikey=80 pitch_keycenter=79 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=10.01 loop_start=77659 loop_end=467901
 
-// Full: Violas, sustain, keys 48–74
-<master> locc200=0 hicc200=10.1 locc201=0 hicc201=20.7
+// Full: Violas, sustain, layers by velocity, keys 48–74
+<master> locc200=0 hicc200=10.1 locc201=0 hicc201=20.7 locc209=0 hicc209=63
 loop_mode=loop_sustain loop_crossfade=0.5
 ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
 <group>
@@ -157,25 +221,87 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_G2_v2_1.wav lokey=54 hikey=54 pitch_keycenter=55 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=6.42 loop_start=41588 loop_end=468783
 <region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_G2_v2_1.wav lokey=55 hikey=56 pitch_keycenter=55 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=4.66 loop_start=41588 loop_end=468783
 
-// Cellos, sustain (CelloEnsSusVib.sfz)
-<master> locc200=53.4 hicc200=73.6 locc201=0 hicc201=20.7
+// Violas, sustain, layers by the mod wheel (ViolaEnsSusVib.sfz)
+<master> locc200=32.2 hicc200=52.4 locc201=0 hicc201=20.7 locc209=64 hicc209=127
 loop_mode=loop_sustain loop_crossfade=0.5
 ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
 <group>
-<region> sample=Strings/Cello Section/susvib/susvib_A2_v1_1.wav lokey=55 hikey=58 pitch_keycenter=57 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=4.67 loop_start=104420 loop_end=290619
-<region> sample=Strings/Cello Section/susvib/susvib_B1_v1_1.wav lokey=45 hikey=48 pitch_keycenter=47 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=-0.8 loop_start=41664 loop_end=313551
-<region> sample=Strings/Cello Section/susvib/susvib_B3_v1_1.wav lokey=69 hikey=72 pitch_keycenter=71 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=7.41 loop_start=30869 loop_end=216531
-<region> sample=Strings/Cello Section/susvib/susvib_C1_v1_1.wav lokey=36 hikey=37 pitch_keycenter=36 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=-2.87 loop_start=64969 loop_end=277389
-<region> sample=Strings/Cello Section/susvib/susvib_C3_v1_1.wav lokey=59 hikey=61 pitch_keycenter=60 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=2.29 loop_start=31877 loop_end=317079
-<region> sample=Strings/Cello Section/susvib/susvib_D2_v1_1.wav lokey=49 hikey=51 pitch_keycenter=50 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=-1.42 loop_start=76616 loop_end=327663
-<region> sample=Strings/Cello Section/susvib/susvib_D4_v1_1.wav lokey=73 hikey=75 pitch_keycenter=74 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=7.34 loop_start=37907 loop_end=239463
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_A3_v1_1.wav lokey=67 hikey=70 pitch_keycenter=69 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.61 loop_start=87290 loop_end=386757
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_B2_v1_1.wav lokey=57 hikey=60 pitch_keycenter=59 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=17.72 loop_start=117774 loop_end=408807
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_B4_v1_1.wav lokey=81 hikey=84 pitch_keycenter=83 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=19.65 loop_start=95259 loop_end=298557
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_C2_v1_1.wav lokey=48 hikey=48 pitch_keycenter=48 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=21.91 loop_start=162866 loop_end=391167
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_C4_v1_1.wav lokey=71 hikey=73 pitch_keycenter=72 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.19 loop_start=44176 loop_end=297675
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_D2_v1_1.wav lokey=49 hikey=50 pitch_keycenter=50 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.45 loop_start=33703 loop_end=308259
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_D3_v1_1.wav lokey=61 hikey=63 pitch_keycenter=62 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=17.9 loop_start=65213 loop_end=331191
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_D5_v1_1.wav lokey=85 hikey=86 pitch_keycenter=86 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=17.53 loop_start=52015 loop_end=287973
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_E2_v1_1.wav lokey=51 hikey=53 pitch_keycenter=52 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=17.75 loop_start=178256 loop_end=342657
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_E4_v1_1.wav lokey=74 hikey=77 pitch_keycenter=76 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=18.1 loop_start=40557 loop_end=264159
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_F3_v1_1.wav lokey=64 hikey=66 pitch_keycenter=65 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=18.35 loop_start=41216 loop_end=362061
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_G2_v1_1.wav lokey=54 hikey=56 pitch_keycenter=55 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=14.15 loop_start=92807 loop_end=272097
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_G4_v1_1.wav lokey=78 hikey=80 pitch_keycenter=79 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=11.82 loop_start=41427 loop_end=304731
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_A3_v2_1.wav lokey=67 hikey=70 pitch_keycenter=69 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=7.07 loop_start=135879 loop_end=440559
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_B2_v2_1.wav lokey=57 hikey=60 pitch_keycenter=59 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=8.7 loop_start=93454 loop_end=485541
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_B4_v2_1.wav lokey=81 hikey=84 pitch_keycenter=83 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=14.44 loop_start=84644 loop_end=452907
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_C2_v2_1.wav lokey=48 hikey=48 pitch_keycenter=48 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=8.42 loop_start=33326 loop_end=398223
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_C4_v2_1.wav lokey=71 hikey=73 pitch_keycenter=72 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=10.08 loop_start=112934 loop_end=448497
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_D2_v2_1.wav lokey=49 hikey=50 pitch_keycenter=50 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=8.63 loop_start=19663 loop_end=441441
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_D3_v2_1.wav lokey=61 hikey=63 pitch_keycenter=62 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=8.96 loop_start=136344 loop_end=528759
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_D5_v2_1.wav lokey=85 hikey=86 pitch_keycenter=86 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=10.03 loop_start=78529 loop_end=336483
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_E2_v2_1.wav lokey=51 hikey=53 pitch_keycenter=52 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=9.42 loop_start=38067 loop_end=447615
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_E4_v2_1.wav lokey=74 hikey=77 pitch_keycenter=76 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=10.56 loop_start=39328 loop_end=364707
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_F3_v2_1.wav lokey=64 hikey=66 pitch_keycenter=65 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=9.34 loop_start=75800 loop_end=508473
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_G2_v2_1.wav lokey=54 hikey=56 pitch_keycenter=55 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=9.43 loop_start=41588 loop_end=468783
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_G4_v2_1.wav lokey=78 hikey=80 pitch_keycenter=79 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=10.01 loop_start=77659 loop_end=467901
+
+// Full: Violas, sustain, layers by the mod wheel, keys 48–74
+<master> locc200=0 hicc200=10.1 locc201=0 hicc201=20.7 locc209=64 hicc209=127
+loop_mode=loop_sustain loop_crossfade=0.5
+ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
+<group>
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_A3_v1_1.wav lokey=67 hikey=67 pitch_keycenter=69 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=10.84 loop_start=87290 loop_end=386757
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_A3_v1_1.wav lokey=68 hikey=70 pitch_keycenter=69 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=12.6 loop_start=87290 loop_end=386757
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_B2_v1_1.wav lokey=57 hikey=60 pitch_keycenter=59 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=12.95 loop_start=117774 loop_end=408807
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_C2_v1_1.wav lokey=48 hikey=48 pitch_keycenter=48 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=18.9 loop_start=162866 loop_end=391167
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_C4_v1_1.wav lokey=71 hikey=73 pitch_keycenter=72 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=12.18 loop_start=44176 loop_end=297675
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_D2_v1_1.wav lokey=49 hikey=50 pitch_keycenter=50 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=12.44 loop_start=33703 loop_end=308259
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_D3_v1_1.wav lokey=61 hikey=63 pitch_keycenter=62 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=13.13 loop_start=65213 loop_end=331191
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_E2_v1_1.wav lokey=51 hikey=53 pitch_keycenter=52 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=14.74 loop_start=178256 loop_end=342657
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_E4_v1_1.wav lokey=74 hikey=74 pitch_keycenter=76 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.09 loop_start=40557 loop_end=264159
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_F3_v1_1.wav lokey=64 hikey=66 pitch_keycenter=65 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=13.58 loop_start=41216 loop_end=362061
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_G2_v1_1.wav lokey=54 hikey=54 pitch_keycenter=55 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=11.14 loop_start=92807 loop_end=272097
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_G2_v1_1.wav lokey=55 hikey=56 pitch_keycenter=55 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=9.38 loop_start=92807 loop_end=272097
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_A3_v2_1.wav lokey=67 hikey=67 pitch_keycenter=69 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=2.3 loop_start=135879 loop_end=440559
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_A3_v2_1.wav lokey=68 hikey=70 pitch_keycenter=69 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=4.06 loop_start=135879 loop_end=440559
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_B2_v2_1.wav lokey=57 hikey=60 pitch_keycenter=59 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=3.93 loop_start=93454 loop_end=485541
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_C2_v2_1.wav lokey=48 hikey=48 pitch_keycenter=48 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=5.41 loop_start=33326 loop_end=398223
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_C4_v2_1.wav lokey=71 hikey=73 pitch_keycenter=72 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=7.07 loop_start=112934 loop_end=448497
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_D2_v2_1.wav lokey=49 hikey=50 pitch_keycenter=50 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=5.62 loop_start=19663 loop_end=441441
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_D3_v2_1.wav lokey=61 hikey=63 pitch_keycenter=62 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=4.19 loop_start=136344 loop_end=528759
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_E2_v2_1.wav lokey=51 hikey=53 pitch_keycenter=52 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=6.41 loop_start=38067 loop_end=447615
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_E4_v2_1.wav lokey=74 hikey=74 pitch_keycenter=76 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=7.55 loop_start=39328 loop_end=364707
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_F3_v2_1.wav lokey=64 hikey=66 pitch_keycenter=65 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=4.57 loop_start=75800 loop_end=508473
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_G2_v2_1.wav lokey=54 hikey=54 pitch_keycenter=55 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=6.42 loop_start=41588 loop_end=468783
+<region> sample=Strings/Viola Section/susvib/ViolaEns_susvib_G2_v2_1.wav lokey=55 hikey=56 pitch_keycenter=55 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=4.66 loop_start=41588 loop_end=468783
+
+// Cellos, sustain, layers by velocity (CelloEnsSusVib.sfz)
+<master> locc200=53.4 hicc200=73.6 locc201=0 hicc201=20.7 locc209=0 hicc209=63
+loop_mode=loop_sustain loop_crossfade=0.5
+ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
+<group>
+<region> sample=Strings/Cello Section/susvib/susvib_A2_v1_1.wav lokey=55 hikey=58 pitch_keycenter=57 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=13.67 loop_start=104420 loop_end=290619
+<region> sample=Strings/Cello Section/susvib/susvib_B1_v1_1.wav lokey=45 hikey=48 pitch_keycenter=47 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=8.2 loop_start=41664 loop_end=313551
+<region> sample=Strings/Cello Section/susvib/susvib_B3_v1_1.wav lokey=69 hikey=72 pitch_keycenter=71 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=16.41 loop_start=30869 loop_end=216531
+<region> sample=Strings/Cello Section/susvib/susvib_C1_v1_1.wav lokey=36 hikey=37 pitch_keycenter=36 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=6.13 loop_start=64969 loop_end=277389
+<region> sample=Strings/Cello Section/susvib/susvib_C3_v1_1.wav lokey=59 hikey=61 pitch_keycenter=60 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=11.29 loop_start=31877 loop_end=317079
+<region> sample=Strings/Cello Section/susvib/susvib_D2_v1_1.wav lokey=49 hikey=51 pitch_keycenter=50 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=7.58 loop_start=76616 loop_end=327663
+<region> sample=Strings/Cello Section/susvib/susvib_D4_v1_1.wav lokey=73 hikey=75 pitch_keycenter=74 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=16.34 loop_start=37907 loop_end=239463
 <region> sample=Strings/Cello Section/susvib/susvib_E1_v1_1.wav lokey=38 hikey=41 pitch_keycenter=40 xfout_lovel=31 xfout_hivel=51 lovel=0 hivel=51 volume=6.73 loop_start=38839 loop_end=346185
 <region> sample=Strings/Cello Section/susvib/susvib_E1_v1_2.wav lokey=38 hikey=41 pitch_keycenter=40 xfout_lovel=52 xfout_hivel=72 xfin_lovel=32 xfin_hivel=52 lovel=32 hivel=72 volume=11.03 loop_start=126107 loop_end=327663
-<region> sample=Strings/Cello Section/susvib/susvib_E3_v1_1.wav lokey=62 hikey=65 pitch_keycenter=64 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=3.76 loop_start=105954 loop_end=323253
-<region> sample=Strings/Cello Section/susvib/susvib_F2_v1_1.wav lokey=52 hikey=54 pitch_keycenter=53 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=3.55 loop_start=36243 loop_end=257103
-<region> sample=Strings/Cello Section/susvib/susvib_F4_v1_1.wav lokey=76 hikey=77 pitch_keycenter=77 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=6.07 loop_start=40047 loop_end=218295
-<region> sample=Strings/Cello Section/susvib/susvib_G1_v1_1.wav lokey=42 hikey=44 pitch_keycenter=43 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=-0.38 loop_start=87567 loop_end=294147
-<region> sample=Strings/Cello Section/susvib/susvib_G3_v1_1.wav lokey=66 hikey=68 pitch_keycenter=67 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=0.61 loop_start=60062 loop_end=272097
+<region> sample=Strings/Cello Section/susvib/susvib_E3_v1_1.wav lokey=62 hikey=65 pitch_keycenter=64 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=12.76 loop_start=105954 loop_end=323253
+<region> sample=Strings/Cello Section/susvib/susvib_F2_v1_1.wav lokey=52 hikey=54 pitch_keycenter=53 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=12.55 loop_start=36243 loop_end=257103
+<region> sample=Strings/Cello Section/susvib/susvib_F4_v1_1.wav lokey=76 hikey=77 pitch_keycenter=77 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=15.07 loop_start=40047 loop_end=218295
+<region> sample=Strings/Cello Section/susvib/susvib_G1_v1_1.wav lokey=42 hikey=44 pitch_keycenter=43 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=8.62 loop_start=87567 loop_end=294147
+<region> sample=Strings/Cello Section/susvib/susvib_G3_v1_1.wav lokey=66 hikey=68 pitch_keycenter=67 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=9.61 loop_start=60062 loop_end=272097
 <region> sample=Strings/Cello Section/susvib/susvib_A2_v3_1.wav lokey=55 hikey=58 pitch_keycenter=57 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=6.19 loop_start=83752 loop_end=420273
 <region> sample=Strings/Cello Section/susvib/susvib_B1_v3_1.wav lokey=45 hikey=48 pitch_keycenter=47 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=3.58 loop_start=42634 loop_end=381465
 <region> sample=Strings/Cello Section/susvib/susvib_B3_v3_1.wav lokey=69 hikey=72 pitch_keycenter=71 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=9.77 loop_start=105847 loop_end=327663
@@ -190,23 +316,23 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Cello Section/susvib/susvib_G1_v3_1.wav lokey=42 hikey=44 pitch_keycenter=43 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=2.52 loop_start=25890 loop_end=403515
 <region> sample=Strings/Cello Section/susvib/susvib_G3_v3_1.wav lokey=66 hikey=68 pitch_keycenter=67 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=7.36 loop_start=96206 loop_end=377937
 
-// Full: Cellos, sustain, keys 36–67
-<master> locc200=0 hicc200=10.1 locc201=0 hicc201=20.7
+// Full: Cellos, sustain, layers by velocity, keys 36–67
+<master> locc200=0 hicc200=10.1 locc201=0 hicc201=20.7 locc209=0 hicc209=63
 loop_mode=loop_sustain loop_crossfade=0.5
 ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
 <group>
-<region> sample=Strings/Cello Section/susvib/susvib_A2_v1_1.wav lokey=55 hikey=58 pitch_keycenter=57 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=-0.1 loop_start=104420 loop_end=290619
-<region> sample=Strings/Cello Section/susvib/susvib_B1_v1_1.wav lokey=45 hikey=47 pitch_keycenter=47 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=-3.81 loop_start=41664 loop_end=313551
-<region> sample=Strings/Cello Section/susvib/susvib_B1_v1_1.wav lokey=48 hikey=48 pitch_keycenter=47 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=-3.81 loop_start=41664 loop_end=313551
-<region> sample=Strings/Cello Section/susvib/susvib_C1_v1_1.wav lokey=36 hikey=37 pitch_keycenter=36 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=-5.88 loop_start=64969 loop_end=277389
-<region> sample=Strings/Cello Section/susvib/susvib_C3_v1_1.wav lokey=59 hikey=61 pitch_keycenter=60 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=-2.48 loop_start=31877 loop_end=317079
-<region> sample=Strings/Cello Section/susvib/susvib_D2_v1_1.wav lokey=49 hikey=51 pitch_keycenter=50 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=-4.43 loop_start=76616 loop_end=327663
+<region> sample=Strings/Cello Section/susvib/susvib_A2_v1_1.wav lokey=55 hikey=58 pitch_keycenter=57 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=8.9 loop_start=104420 loop_end=290619
+<region> sample=Strings/Cello Section/susvib/susvib_B1_v1_1.wav lokey=45 hikey=47 pitch_keycenter=47 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=5.19 loop_start=41664 loop_end=313551
+<region> sample=Strings/Cello Section/susvib/susvib_B1_v1_1.wav lokey=48 hikey=48 pitch_keycenter=47 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=5.19 loop_start=41664 loop_end=313551
+<region> sample=Strings/Cello Section/susvib/susvib_C1_v1_1.wav lokey=36 hikey=37 pitch_keycenter=36 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=3.12 loop_start=64969 loop_end=277389
+<region> sample=Strings/Cello Section/susvib/susvib_C3_v1_1.wav lokey=59 hikey=61 pitch_keycenter=60 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=6.52 loop_start=31877 loop_end=317079
+<region> sample=Strings/Cello Section/susvib/susvib_D2_v1_1.wav lokey=49 hikey=51 pitch_keycenter=50 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=4.57 loop_start=76616 loop_end=327663
 <region> sample=Strings/Cello Section/susvib/susvib_E1_v1_1.wav lokey=38 hikey=41 pitch_keycenter=40 xfout_lovel=31 xfout_hivel=51 lovel=0 hivel=51 volume=3.72 loop_start=38839 loop_end=346185
 <region> sample=Strings/Cello Section/susvib/susvib_E1_v1_2.wav lokey=38 hikey=41 pitch_keycenter=40 xfout_lovel=52 xfout_hivel=72 xfin_lovel=32 xfin_hivel=52 lovel=32 hivel=72 volume=8.02 loop_start=126107 loop_end=327663
-<region> sample=Strings/Cello Section/susvib/susvib_E3_v1_1.wav lokey=62 hikey=65 pitch_keycenter=64 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=-1.01 loop_start=105954 loop_end=323253
-<region> sample=Strings/Cello Section/susvib/susvib_F2_v1_1.wav lokey=52 hikey=54 pitch_keycenter=53 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=0.54 loop_start=36243 loop_end=257103
-<region> sample=Strings/Cello Section/susvib/susvib_G1_v1_1.wav lokey=42 hikey=44 pitch_keycenter=43 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=-3.39 loop_start=87567 loop_end=294147
-<region> sample=Strings/Cello Section/susvib/susvib_G3_v1_1.wav lokey=66 hikey=67 pitch_keycenter=67 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=-4.16 loop_start=60062 loop_end=272097
+<region> sample=Strings/Cello Section/susvib/susvib_E3_v1_1.wav lokey=62 hikey=65 pitch_keycenter=64 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=7.99 loop_start=105954 loop_end=323253
+<region> sample=Strings/Cello Section/susvib/susvib_F2_v1_1.wav lokey=52 hikey=54 pitch_keycenter=53 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=9.54 loop_start=36243 loop_end=257103
+<region> sample=Strings/Cello Section/susvib/susvib_G1_v1_1.wav lokey=42 hikey=44 pitch_keycenter=43 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=5.61 loop_start=87567 loop_end=294147
+<region> sample=Strings/Cello Section/susvib/susvib_G3_v1_1.wav lokey=66 hikey=67 pitch_keycenter=67 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=4.84 loop_start=60062 loop_end=272097
 <region> sample=Strings/Cello Section/susvib/susvib_A2_v3_1.wav lokey=55 hikey=58 pitch_keycenter=57 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=1.42 loop_start=83752 loop_end=420273
 <region> sample=Strings/Cello Section/susvib/susvib_B1_v3_1.wav lokey=45 hikey=47 pitch_keycenter=47 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=0.57 loop_start=42634 loop_end=381465
 <region> sample=Strings/Cello Section/susvib/susvib_B1_v3_1.wav lokey=48 hikey=48 pitch_keycenter=47 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=0.57 loop_start=42634 loop_end=381465
@@ -219,8 +345,70 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Cello Section/susvib/susvib_G1_v3_1.wav lokey=42 hikey=44 pitch_keycenter=43 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=-0.49 loop_start=25890 loop_end=403515
 <region> sample=Strings/Cello Section/susvib/susvib_G3_v3_1.wav lokey=66 hikey=67 pitch_keycenter=67 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=2.59 loop_start=96206 loop_end=377937
 
-// Contrabass, sustain (ContrabassSusVB.sfz)
-<master> locc200=74.6 hicc200=94.7 locc201=0 hicc201=20.7
+// Cellos, sustain, layers by the mod wheel (CelloEnsSusVib.sfz)
+<master> locc200=53.4 hicc200=73.6 locc201=0 hicc201=20.7 locc209=64 hicc209=127
+loop_mode=loop_sustain loop_crossfade=0.5
+ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
+<group>
+<region> sample=Strings/Cello Section/susvib/susvib_A2_v1_1.wav lokey=55 hikey=58 pitch_keycenter=57 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=13.67 loop_start=104420 loop_end=290619
+<region> sample=Strings/Cello Section/susvib/susvib_B1_v1_1.wav lokey=45 hikey=48 pitch_keycenter=47 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=8.2 loop_start=41664 loop_end=313551
+<region> sample=Strings/Cello Section/susvib/susvib_B3_v1_1.wav lokey=69 hikey=72 pitch_keycenter=71 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=16.41 loop_start=30869 loop_end=216531
+<region> sample=Strings/Cello Section/susvib/susvib_C1_v1_1.wav lokey=36 hikey=37 pitch_keycenter=36 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=6.13 loop_start=64969 loop_end=277389
+<region> sample=Strings/Cello Section/susvib/susvib_C3_v1_1.wav lokey=59 hikey=61 pitch_keycenter=60 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=11.29 loop_start=31877 loop_end=317079
+<region> sample=Strings/Cello Section/susvib/susvib_D2_v1_1.wav lokey=49 hikey=51 pitch_keycenter=50 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=7.58 loop_start=76616 loop_end=327663
+<region> sample=Strings/Cello Section/susvib/susvib_D4_v1_1.wav lokey=73 hikey=75 pitch_keycenter=74 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=16.34 loop_start=37907 loop_end=239463
+<region> sample=Strings/Cello Section/susvib/susvib_E1_v1_1.wav lokey=38 hikey=41 pitch_keycenter=40 xfout_locc1=0 xfout_hicc1=64 lovel=0 hivel=127 volume=6.73 loop_start=38839 loop_end=346185
+<region> sample=Strings/Cello Section/susvib/susvib_E1_v1_2.wav lokey=38 hikey=41 pitch_keycenter=40 xfin_locc1=0 xfin_hicc1=64 xfout_locc1=64 xfout_hicc1=127 lovel=0 hivel=127 volume=11.03 loop_start=126107 loop_end=327663
+<region> sample=Strings/Cello Section/susvib/susvib_E3_v1_1.wav lokey=62 hikey=65 pitch_keycenter=64 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=12.76 loop_start=105954 loop_end=323253
+<region> sample=Strings/Cello Section/susvib/susvib_F2_v1_1.wav lokey=52 hikey=54 pitch_keycenter=53 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=12.55 loop_start=36243 loop_end=257103
+<region> sample=Strings/Cello Section/susvib/susvib_F4_v1_1.wav lokey=76 hikey=77 pitch_keycenter=77 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.07 loop_start=40047 loop_end=218295
+<region> sample=Strings/Cello Section/susvib/susvib_G1_v1_1.wav lokey=42 hikey=44 pitch_keycenter=43 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=8.62 loop_start=87567 loop_end=294147
+<region> sample=Strings/Cello Section/susvib/susvib_G3_v1_1.wav lokey=66 hikey=68 pitch_keycenter=67 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=9.61 loop_start=60062 loop_end=272097
+<region> sample=Strings/Cello Section/susvib/susvib_A2_v3_1.wav lokey=55 hikey=58 pitch_keycenter=57 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=6.19 loop_start=83752 loop_end=420273
+<region> sample=Strings/Cello Section/susvib/susvib_B1_v3_1.wav lokey=45 hikey=48 pitch_keycenter=47 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=3.58 loop_start=42634 loop_end=381465
+<region> sample=Strings/Cello Section/susvib/susvib_B3_v3_1.wav lokey=69 hikey=72 pitch_keycenter=71 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=9.77 loop_start=105847 loop_end=327663
+<region> sample=Strings/Cello Section/susvib/susvib_C1_v3_1.wav lokey=36 hikey=37 pitch_keycenter=36 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=2.69 loop_start=160752 loop_end=429093
+<region> sample=Strings/Cello Section/susvib/susvib_C3_v3_1.wav lokey=59 hikey=61 pitch_keycenter=60 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=6.35 loop_start=43949 loop_end=431739
+<region> sample=Strings/Cello Section/susvib/susvib_D2_v3_1.wav lokey=49 hikey=51 pitch_keycenter=50 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=2.79 loop_start=77595 loop_end=408807
+<region> sample=Strings/Cello Section/susvib/susvib_D4_v3_1.wav lokey=73 hikey=75 pitch_keycenter=74 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=10.93 loop_start=101504 loop_end=287973
+<region> sample=Strings/Cello Section/susvib/susvib_E1_v3_1.wav lokey=38 hikey=41 pitch_keycenter=40 xfin_locc1=64 xfin_hicc1=127 lovel=0 hivel=127 volume=6.13 loop_start=125803 loop_end=354123
+<region> sample=Strings/Cello Section/susvib/susvib_E3_v3_1.wav lokey=62 hikey=65 pitch_keycenter=64 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=3.53 loop_start=50399 loop_end=343539
+<region> sample=Strings/Cello Section/susvib/susvib_F2_v3_1.wav lokey=52 hikey=54 pitch_keycenter=53 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=6.77 loop_start=38425 loop_end=373527
+<region> sample=Strings/Cello Section/susvib/susvib_F4_v3_1.wav lokey=76 hikey=77 pitch_keycenter=77 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=12.16 loop_start=91138 loop_end=312669
+<region> sample=Strings/Cello Section/susvib/susvib_G1_v3_1.wav lokey=42 hikey=44 pitch_keycenter=43 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=2.52 loop_start=25890 loop_end=403515
+<region> sample=Strings/Cello Section/susvib/susvib_G3_v3_1.wav lokey=66 hikey=68 pitch_keycenter=67 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=7.36 loop_start=96206 loop_end=377937
+
+// Full: Cellos, sustain, layers by the mod wheel, keys 36–67
+<master> locc200=0 hicc200=10.1 locc201=0 hicc201=20.7 locc209=64 hicc209=127
+loop_mode=loop_sustain loop_crossfade=0.5
+ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
+<group>
+<region> sample=Strings/Cello Section/susvib/susvib_A2_v1_1.wav lokey=55 hikey=58 pitch_keycenter=57 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=8.9 loop_start=104420 loop_end=290619
+<region> sample=Strings/Cello Section/susvib/susvib_B1_v1_1.wav lokey=45 hikey=47 pitch_keycenter=47 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=5.19 loop_start=41664 loop_end=313551
+<region> sample=Strings/Cello Section/susvib/susvib_B1_v1_1.wav lokey=48 hikey=48 pitch_keycenter=47 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=5.19 loop_start=41664 loop_end=313551
+<region> sample=Strings/Cello Section/susvib/susvib_C1_v1_1.wav lokey=36 hikey=37 pitch_keycenter=36 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=3.12 loop_start=64969 loop_end=277389
+<region> sample=Strings/Cello Section/susvib/susvib_C3_v1_1.wav lokey=59 hikey=61 pitch_keycenter=60 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=6.52 loop_start=31877 loop_end=317079
+<region> sample=Strings/Cello Section/susvib/susvib_D2_v1_1.wav lokey=49 hikey=51 pitch_keycenter=50 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=4.57 loop_start=76616 loop_end=327663
+<region> sample=Strings/Cello Section/susvib/susvib_E1_v1_1.wav lokey=38 hikey=41 pitch_keycenter=40 xfout_locc1=0 xfout_hicc1=64 lovel=0 hivel=127 volume=3.72 loop_start=38839 loop_end=346185
+<region> sample=Strings/Cello Section/susvib/susvib_E1_v1_2.wav lokey=38 hikey=41 pitch_keycenter=40 xfin_locc1=0 xfin_hicc1=64 xfout_locc1=64 xfout_hicc1=127 lovel=0 hivel=127 volume=8.02 loop_start=126107 loop_end=327663
+<region> sample=Strings/Cello Section/susvib/susvib_E3_v1_1.wav lokey=62 hikey=65 pitch_keycenter=64 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=7.99 loop_start=105954 loop_end=323253
+<region> sample=Strings/Cello Section/susvib/susvib_F2_v1_1.wav lokey=52 hikey=54 pitch_keycenter=53 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=9.54 loop_start=36243 loop_end=257103
+<region> sample=Strings/Cello Section/susvib/susvib_G1_v1_1.wav lokey=42 hikey=44 pitch_keycenter=43 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=5.61 loop_start=87567 loop_end=294147
+<region> sample=Strings/Cello Section/susvib/susvib_G3_v1_1.wav lokey=66 hikey=67 pitch_keycenter=67 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=4.84 loop_start=60062 loop_end=272097
+<region> sample=Strings/Cello Section/susvib/susvib_A2_v3_1.wav lokey=55 hikey=58 pitch_keycenter=57 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=1.42 loop_start=83752 loop_end=420273
+<region> sample=Strings/Cello Section/susvib/susvib_B1_v3_1.wav lokey=45 hikey=47 pitch_keycenter=47 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=0.57 loop_start=42634 loop_end=381465
+<region> sample=Strings/Cello Section/susvib/susvib_B1_v3_1.wav lokey=48 hikey=48 pitch_keycenter=47 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=0.57 loop_start=42634 loop_end=381465
+<region> sample=Strings/Cello Section/susvib/susvib_C1_v3_1.wav lokey=36 hikey=37 pitch_keycenter=36 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=-0.32 loop_start=160752 loop_end=429093
+<region> sample=Strings/Cello Section/susvib/susvib_C3_v3_1.wav lokey=59 hikey=61 pitch_keycenter=60 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=1.58 loop_start=43949 loop_end=431739
+<region> sample=Strings/Cello Section/susvib/susvib_D2_v3_1.wav lokey=49 hikey=51 pitch_keycenter=50 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=-0.22 loop_start=77595 loop_end=408807
+<region> sample=Strings/Cello Section/susvib/susvib_E1_v3_1.wav lokey=38 hikey=41 pitch_keycenter=40 xfin_locc1=64 xfin_hicc1=127 lovel=0 hivel=127 volume=3.12 loop_start=125803 loop_end=354123
+<region> sample=Strings/Cello Section/susvib/susvib_E3_v3_1.wav lokey=62 hikey=65 pitch_keycenter=64 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=-1.24 loop_start=50399 loop_end=343539
+<region> sample=Strings/Cello Section/susvib/susvib_F2_v3_1.wav lokey=52 hikey=54 pitch_keycenter=53 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=3.76 loop_start=38425 loop_end=373527
+<region> sample=Strings/Cello Section/susvib/susvib_G1_v3_1.wav lokey=42 hikey=44 pitch_keycenter=43 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=-0.49 loop_start=25890 loop_end=403515
+<region> sample=Strings/Cello Section/susvib/susvib_G3_v3_1.wav lokey=66 hikey=67 pitch_keycenter=67 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=2.59 loop_start=96206 loop_end=377937
+
+// Contrabass, sustain, layers by velocity (ContrabassSusVB.sfz)
+<master> locc200=74.6 hicc200=94.7 locc201=0 hicc201=20.7 locc209=0 hicc209=63
 loop_mode=loop_sustain loop_crossfade=0.25
 ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
 <group>
@@ -251,8 +439,8 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G#2_v3_rr1.wav lokey=54 hikey=57 pitch_keycenter=56 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=14.79 loop_start=44940 loop_end=337365
 <region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G0_v3_rr1.wav lokey=31 hikey=32 pitch_keycenter=31 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=23.97 loop_start=20638 loop_end=418509
 
-// Full: Contrabass, sustain, keys 24–47
-<master> locc200=0 hicc200=10.1 locc201=0 hicc201=20.7
+// Full: Contrabass, sustain, layers by velocity, keys 24–47
+<master> locc200=0 hicc200=10.1 locc201=0 hicc201=20.7 locc209=0 hicc209=63
 loop_mode=loop_sustain loop_crossfade=0.25
 ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
 <group>
@@ -279,8 +467,68 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G#1_v3_rr1.wav lokey=43 hikey=44 pitch_keycenter=44 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=4.4 loop_start=82671 loop_end=289737
 <region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G0_v3_rr1.wav lokey=31 hikey=32 pitch_keycenter=31 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=23.97 loop_start=20638 loop_end=418509
 
-// Solo violin, sustain (SViolinVib.sfz)
-<master> locc200=95.8 hicc200=115.9 locc201=0 hicc201=20.7
+// Contrabass, sustain, layers by the mod wheel (ContrabassSusVB.sfz)
+<master> locc200=74.6 hicc200=94.7 locc201=0 hicc201=20.7 locc209=64 hicc209=127
+loop_mode=loop_sustain loop_crossfade=0.25
+ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
+<group>
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_A#0_v1_rr1.wav lokey=33 hikey=34 pitch_keycenter=34 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=13.98 loop_start=69181 loop_end=218295
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_A1_v1_rr1.wav lokey=45 hikey=46 pitch_keycenter=45 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=7.6 loop_start=59564 loop_end=295911
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_B2_v1_rr1.wav lokey=58 hikey=60 pitch_keycenter=59 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=12.56 loop_start=38749 loop_end=257103
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_C#2_v1_rr1.wav lokey=47 hikey=50 pitch_keycenter=49 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=20.67 loop_start=104861 loop_end=258867
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_C1_v1_rr1.wav lokey=35 hikey=36 pitch_keycenter=36 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=16.09 loop_start=21713 loop_end=369117
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_D1_v1_rr1.wav lokey=37 hikey=38 pitch_keycenter=38 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=23.81 loop_start=18927 loop_end=536697
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_E1_v1_rr1.wav lokey=39 hikey=40 pitch_keycenter=40 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=29.4 loop_start=58209 loop_end=409689
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_E2_v1_rr1.wav lokey=51 hikey=53 pitch_keycenter=52 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=19.36 loop_start=110013 loop_end=292383
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_F#0_v1_rr1.wav lokey=24 hikey=30 pitch_keycenter=30 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=22.53 loop_start=39740 loop_end=339129
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_F#1_v1_rr1.wav lokey=41 hikey=42 pitch_keycenter=42 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=20.06 loop_start=101745 loop_end=209475
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G#1_v1_rr1.wav lokey=43 hikey=44 pitch_keycenter=44 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=10.63 loop_start=61911 loop_end=250047
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G#2_v1_rr1.wav lokey=54 hikey=57 pitch_keycenter=56 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.08 loop_start=25378 loop_end=236817
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G0_v1_rr1.wav lokey=31 hikey=32 pitch_keycenter=31 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=28.41 loop_start=18898 loop_end=323253
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_A#0_v3_rr1.wav lokey=33 hikey=34 pitch_keycenter=34 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=11.09 loop_start=103992 loop_end=490833
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_A1_v3_rr1.wav lokey=45 hikey=46 pitch_keycenter=45 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=9.5 loop_start=106366 loop_end=381465
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_B2_v3_rr1.wav lokey=58 hikey=60 pitch_keycenter=59 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=8.15 loop_start=27304 loop_end=325017
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_C#2_v3_rr1.wav lokey=47 hikey=50 pitch_keycenter=49 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=20.59 loop_start=62747 loop_end=310905
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_C1_v3_rr1.wav lokey=35 hikey=36 pitch_keycenter=36 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=13.79 loop_start=59734 loop_end=542871
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_D1_v3_rr1.wav lokey=37 hikey=38 pitch_keycenter=38 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=16.15 loop_start=83663 loop_end=373527
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_E1_v3_rr1.wav lokey=39 hikey=40 pitch_keycenter=40 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=20.88 loop_start=57681 loop_end=307377
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_E2_v3_rr1.wav lokey=51 hikey=53 pitch_keycenter=52 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=21.24 loop_start=40318 loop_end=301203
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_F#0_v3_rr1.wav lokey=24 hikey=30 pitch_keycenter=30 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=19.58 loop_start=100316 loop_end=435267
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_F#1_v3_rr1.wav lokey=41 hikey=42 pitch_keycenter=42 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=20.63 loop_start=133727 loop_end=350595
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G#1_v3_rr1.wav lokey=43 hikey=44 pitch_keycenter=44 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=7.41 loop_start=82671 loop_end=289737
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G#2_v3_rr1.wav lokey=54 hikey=57 pitch_keycenter=56 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=14.79 loop_start=44940 loop_end=337365
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G0_v3_rr1.wav lokey=31 hikey=32 pitch_keycenter=31 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=23.97 loop_start=20638 loop_end=418509
+
+// Full: Contrabass, sustain, layers by the mod wheel, keys 24–47
+<master> locc200=0 hicc200=10.1 locc201=0 hicc201=20.7 locc209=64 hicc209=127
+loop_mode=loop_sustain loop_crossfade=0.25
+ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
+<group>
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_A#0_v1_rr1.wav lokey=33 hikey=34 pitch_keycenter=34 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=13.98 loop_start=69181 loop_end=218295
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_A1_v1_rr1.wav lokey=45 hikey=46 pitch_keycenter=45 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=4.59 loop_start=59564 loop_end=295911
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_C#2_v1_rr1.wav lokey=47 hikey=47 pitch_keycenter=49 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=17.66 loop_start=104861 loop_end=258867
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_C1_v1_rr1.wav lokey=35 hikey=35 pitch_keycenter=36 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=16.09 loop_start=21713 loop_end=369117
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_C1_v1_rr1.wav lokey=36 hikey=36 pitch_keycenter=36 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=13.08 loop_start=21713 loop_end=369117
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_D1_v1_rr1.wav lokey=37 hikey=38 pitch_keycenter=38 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=20.8 loop_start=18927 loop_end=536697
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_E1_v1_rr1.wav lokey=39 hikey=40 pitch_keycenter=40 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=26.39 loop_start=58209 loop_end=409689
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_F#0_v1_rr1.wav lokey=24 hikey=30 pitch_keycenter=30 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=22.53 loop_start=39740 loop_end=339129
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_F#1_v1_rr1.wav lokey=41 hikey=42 pitch_keycenter=42 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=17.05 loop_start=101745 loop_end=209475
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G#1_v1_rr1.wav lokey=43 hikey=44 pitch_keycenter=44 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=7.62 loop_start=61911 loop_end=250047
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G0_v1_rr1.wav lokey=31 hikey=32 pitch_keycenter=31 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=28.41 loop_start=18898 loop_end=323253
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_A#0_v3_rr1.wav lokey=33 hikey=34 pitch_keycenter=34 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=11.09 loop_start=103992 loop_end=490833
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_A1_v3_rr1.wav lokey=45 hikey=46 pitch_keycenter=45 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=6.49 loop_start=106366 loop_end=381465
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_C#2_v3_rr1.wav lokey=47 hikey=47 pitch_keycenter=49 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=17.58 loop_start=62747 loop_end=310905
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_C1_v3_rr1.wav lokey=35 hikey=35 pitch_keycenter=36 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=13.79 loop_start=59734 loop_end=542871
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_C1_v3_rr1.wav lokey=36 hikey=36 pitch_keycenter=36 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=10.78 loop_start=59734 loop_end=542871
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_D1_v3_rr1.wav lokey=37 hikey=38 pitch_keycenter=38 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=13.14 loop_start=83663 loop_end=373527
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_E1_v3_rr1.wav lokey=39 hikey=40 pitch_keycenter=40 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=17.87 loop_start=57681 loop_end=307377
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_F#0_v3_rr1.wav lokey=24 hikey=30 pitch_keycenter=30 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=19.58 loop_start=100316 loop_end=435267
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_F#1_v3_rr1.wav lokey=41 hikey=42 pitch_keycenter=42 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=17.62 loop_start=133727 loop_end=350595
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G#1_v3_rr1.wav lokey=43 hikey=44 pitch_keycenter=44 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=4.4 loop_start=82671 loop_end=289737
+<region> sample=Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G0_v3_rr1.wav lokey=31 hikey=32 pitch_keycenter=31 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=23.97 loop_start=20638 loop_end=418509
+
+// Solo violin, sustain, layers by velocity (SViolinVib.sfz)
+<master> locc200=95.8 hicc200=115.9 locc201=0 hicc201=20.7 locc209=0 hicc209=63
 loop_mode=loop_sustain loop_crossfade=0.25
 ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
 <group>
@@ -315,8 +563,44 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G5_f.wav lokey=78 hikey=79 pitch_keycenter=79 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=15.74 loop_start=36213 loop_end=455553
 <region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G6_f.wav lokey=90 hikey=91 pitch_keycenter=91 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=15.21 loop_start=76844 loop_end=510237
 
-// Violins, tremolo (ViolinEnsTrem.sfz)
-<master> locc200=11.1 hicc200=31.2 locc201=21.7 hicc201=63
+// Solo violin, sustain, layers by the mod wheel (SViolinVib.sfz)
+<master> locc200=95.8 hicc200=115.9 locc201=0 hicc201=20.7 locc209=64 hicc209=127
+loop_mode=loop_sustain loop_crossfade=0.25
+ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
+<group>
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A3_p.wav lokey=56 hikey=58 pitch_keycenter=57 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=22.61 loop_start=26399 loop_end=662823
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A4_p.wav lokey=68 hikey=70 pitch_keycenter=69 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=14.45 loop_start=57369 loop_end=575505
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A5_p.wav lokey=80 hikey=82 pitch_keycenter=81 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.26 loop_start=134951 loop_end=519057
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A6_p.wav lokey=92 hikey=94 pitch_keycenter=93 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=17.97 loop_start=86917 loop_end=552573
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C4_p.wav lokey=59 hikey=61 pitch_keycenter=60 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=9.82 loop_start=74957 loop_end=668997
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C5_p.wav lokey=71 hikey=73 pitch_keycenter=72 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=6.35 loop_start=178168 loop_end=569331
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C6_p.wav lokey=83 hikey=85 pitch_keycenter=84 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=16.59 loop_start=39665 loop_end=527877
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C7_p.wav lokey=95 hikey=96 pitch_keycenter=96 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=22.51 loop_start=64286 loop_end=494361
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E4_p.wav lokey=62 hikey=65 pitch_keycenter=64 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=14.76 loop_start=62512 loop_end=575505
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E5_p.wav lokey=74 hikey=77 pitch_keycenter=76 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=19.37 loop_start=138455 loop_end=534051
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E6_p.wav lokey=86 hikey=89 pitch_keycenter=88 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=17.57 loop_start=95242 loop_end=557865
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G3_p.wav lokey=55 hikey=55 pitch_keycenter=55 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=14.71 loop_start=209759 loop_end=584325
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G4_p.wav lokey=66 hikey=67 pitch_keycenter=67 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=19.18 loop_start=62512 loop_end=594909
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G5_p.wav lokey=78 hikey=79 pitch_keycenter=79 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=16.42 loop_start=139547 loop_end=590499
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G6_p.wav lokey=90 hikey=91 pitch_keycenter=91 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=21.29 loop_start=57305 loop_end=555219
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A3_f.wav lokey=56 hikey=58 pitch_keycenter=57 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=16.89 loop_start=84024 loop_end=612549
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A4_f.wav lokey=68 hikey=70 pitch_keycenter=69 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=13.89 loop_start=33602 loop_end=516411
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A5_f.wav lokey=80 hikey=82 pitch_keycenter=81 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=11.12 loop_start=50772 loop_end=426447
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A6_f.wav lokey=92 hikey=94 pitch_keycenter=93 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=14.69 loop_start=153085 loop_end=453789
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C4_f.wav lokey=59 hikey=61 pitch_keycenter=60 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=6.97 loop_start=43243 loop_end=534933
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C5_f.wav lokey=71 hikey=73 pitch_keycenter=72 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=7.08 loop_start=60639 loop_end=588735
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C6_f.wav lokey=83 hikey=85 pitch_keycenter=84 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=11.54 loop_start=63544 loop_end=497889
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C7_f.wav lokey=95 hikey=96 pitch_keycenter=96 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=18.4 loop_start=171969 loop_end=465255
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E4_f.wav lokey=62 hikey=65 pitch_keycenter=64 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=10.95 loop_start=194096 loop_end=435267
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E5_f.wav lokey=74 hikey=77 pitch_keycenter=76 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=15.1 loop_start=15048 loop_end=518175
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E6_f.wav lokey=86 hikey=89 pitch_keycenter=88 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=17.24 loop_start=22067 loop_end=523467
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G3_f.wav lokey=55 hikey=55 pitch_keycenter=55 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=14.56 loop_start=75718 loop_end=488187
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G4_f.wav lokey=66 hikey=67 pitch_keycenter=67 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=15.16 loop_start=34608 loop_end=474957
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G5_f.wav lokey=78 hikey=79 pitch_keycenter=79 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=15.74 loop_start=36213 loop_end=455553
+<region> sample=Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G6_f.wav lokey=90 hikey=91 pitch_keycenter=91 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=15.21 loop_start=76844 loop_end=510237
+
+// Violins, tremolo, layers by velocity (ViolinEnsTrem.sfz)
+<master> locc200=11.1 hicc200=31.2 locc201=21.7 hicc201=63 locc209=0 hicc209=63
 loop_mode=loop_sustain loop_crossfade=0.5
 ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
 <group>
@@ -328,7 +612,7 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Violin Section/Trem/VlnEns_Trem_D3_v1.wav lokey=61 hikey=63 pitch_keycenter=62 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=20.78 loop_start=38082 loop_end=537579
 <region> sample=Strings/Violin Section/Trem/VlnEns_Trem_D5_v1.wav lokey=85 hikey=86 pitch_keycenter=86 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=14 loop_start=88443 loop_end=289737
 <region> sample=Strings/Violin Section/Trem/VlnEns_Trem_E4_v1.wav lokey=74 hikey=77 pitch_keycenter=76 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=18.74 loop_start=75025 loop_end=352359
-<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_F#3_v1.wav lokey=64 hikey=67 pitch_keycenter=66 lovel=0 hivel=127 volume=18.64 loop_start=57879 loop_end=374409
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_F#3_v1.wav lokey=64 hikey=67 pitch_keycenter=66 lovel=0 hivel=127 volume=27.64 loop_start=57879 loop_end=374409
 <region> sample=Strings/Violin Section/Trem/VlnEns_Trem_G2_v1.wav lokey=55 hikey=55 pitch_keycenter=55 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=22.77 loop_start=124337 loop_end=401751
 <region> sample=Strings/Violin Section/Trem/VlnEns_Trem_G4_v1.wav lokey=78 hikey=80 pitch_keycenter=79 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=15.22 loop_start=75894 loop_end=362061
 <region> sample=Strings/Violin Section/Trem/VlnEns_Trem_A2_v2.wav lokey=56 hikey=57 pitch_keycenter=57 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=14.43 loop_start=52819 loop_end=330309
@@ -342,8 +626,8 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Violin Section/Trem/VlnEns_Trem_G2_v2.wav lokey=55 hikey=55 pitch_keycenter=55 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=17.13 loop_start=30119 loop_end=367353
 <region> sample=Strings/Violin Section/Trem/VlnEns_Trem_G4_v2.wav lokey=78 hikey=80 pitch_keycenter=79 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=12.14 loop_start=83758 loop_end=245637
 
-// Full: Violins, tremolo, keys 55–86
-<master> locc200=0 hicc200=10.1 locc201=21.7 hicc201=63
+// Full: Violins, tremolo, layers by velocity, keys 55–86
+<master> locc200=0 hicc200=10.1 locc201=21.7 hicc201=63 locc209=0 hicc209=63
 loop_mode=loop_sustain loop_crossfade=0.5
 ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
 <group>
@@ -356,7 +640,7 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Violin Section/Trem/VlnEns_Trem_D5_v1.wav lokey=85 hikey=86 pitch_keycenter=86 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=14 loop_start=88443 loop_end=289737
 <region> sample=Strings/Violin Section/Trem/VlnEns_Trem_E4_v1.wav lokey=74 hikey=74 pitch_keycenter=76 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=15.73 loop_start=75025 loop_end=352359
 <region> sample=Strings/Violin Section/Trem/VlnEns_Trem_E4_v1.wav lokey=75 hikey=77 pitch_keycenter=76 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=18.74 loop_start=75025 loop_end=352359
-<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_F#3_v1.wav lokey=64 hikey=67 pitch_keycenter=66 lovel=0 hivel=127 volume=13.87 loop_start=57879 loop_end=374409
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_F#3_v1.wav lokey=64 hikey=67 pitch_keycenter=66 lovel=0 hivel=127 volume=22.87 loop_start=57879 loop_end=374409
 <region> sample=Strings/Violin Section/Trem/VlnEns_Trem_G2_v1.wav lokey=55 hikey=55 pitch_keycenter=55 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=18 loop_start=124337 loop_end=401751
 <region> sample=Strings/Violin Section/Trem/VlnEns_Trem_G4_v1.wav lokey=78 hikey=80 pitch_keycenter=79 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=15.22 loop_start=75894 loop_end=362061
 <region> sample=Strings/Violin Section/Trem/VlnEns_Trem_A2_v2.wav lokey=56 hikey=57 pitch_keycenter=57 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=9.66 loop_start=52819 loop_end=330309
@@ -371,8 +655,64 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Violin Section/Trem/VlnEns_Trem_G2_v2.wav lokey=55 hikey=55 pitch_keycenter=55 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=12.36 loop_start=30119 loop_end=367353
 <region> sample=Strings/Violin Section/Trem/VlnEns_Trem_G4_v2.wav lokey=78 hikey=80 pitch_keycenter=79 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=12.14 loop_start=83758 loop_end=245637
 
-// Violas, tremolo (ViolaEnsTrem.sfz)
-<master> locc200=32.2 hicc200=52.4 locc201=21.7 hicc201=63
+// Violins, tremolo, layers by the mod wheel (ViolinEnsTrem.sfz)
+<master> locc200=11.1 hicc200=31.2 locc201=21.7 hicc201=63 locc209=64 hicc209=127
+loop_mode=loop_sustain loop_crossfade=0.5
+ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
+<group>
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_A2_v1.wav lokey=56 hikey=57 pitch_keycenter=57 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=24.92 loop_start=118247 loop_end=385875
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_A3_v1.wav lokey=68 hikey=70 pitch_keycenter=69 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.46 loop_start=105858 loop_end=389403
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_B2_v1.wav lokey=58 hikey=60 pitch_keycenter=59 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=20.7 loop_start=113419 loop_end=375291
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_B4_v1.wav lokey=81 hikey=84 pitch_keycenter=83 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.86 loop_start=70564 loop_end=362943
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_C4_v1.wav lokey=71 hikey=73 pitch_keycenter=72 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=19.54 loop_start=35292 loop_end=326781
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_D3_v1.wav lokey=61 hikey=63 pitch_keycenter=62 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=20.78 loop_start=38082 loop_end=537579
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_D5_v1.wav lokey=85 hikey=86 pitch_keycenter=86 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=14 loop_start=88443 loop_end=289737
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_E4_v1.wav lokey=74 hikey=77 pitch_keycenter=76 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=18.74 loop_start=75025 loop_end=352359
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_F#3_v1.wav lokey=64 hikey=67 pitch_keycenter=66 lovel=0 hivel=127 volume=27.64 loop_start=57879 loop_end=374409
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_G2_v1.wav lokey=55 hikey=55 pitch_keycenter=55 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=22.77 loop_start=124337 loop_end=401751
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_G4_v1.wav lokey=78 hikey=80 pitch_keycenter=79 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.22 loop_start=75894 loop_end=362061
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_A2_v2.wav lokey=56 hikey=57 pitch_keycenter=57 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=14.43 loop_start=52819 loop_end=330309
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_A3_v2.wav lokey=68 hikey=70 pitch_keycenter=69 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=9.18 loop_start=110342 loop_end=284445
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_B2_v2.wav lokey=58 hikey=60 pitch_keycenter=59 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=13.98 loop_start=27347 loop_end=381465
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_B4_v2.wav lokey=81 hikey=84 pitch_keycenter=83 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=9.72 loop_start=71803 loop_end=278271
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_C4_v2.wav lokey=71 hikey=73 pitch_keycenter=72 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=10.04 loop_start=72317 loop_end=322371
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_D3_v2.wav lokey=61 hikey=63 pitch_keycenter=62 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=13.46 loop_start=28977 loop_end=374409
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_D5_v2.wav lokey=85 hikey=86 pitch_keycenter=86 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=9.85 loop_start=19125 loop_end=320607
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_E4_v2.wav lokey=74 hikey=77 pitch_keycenter=76 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=14.85 loop_start=93274 loop_end=297675
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_G2_v2.wav lokey=55 hikey=55 pitch_keycenter=55 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=17.13 loop_start=30119 loop_end=367353
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_G4_v2.wav lokey=78 hikey=80 pitch_keycenter=79 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=12.14 loop_start=83758 loop_end=245637
+
+// Full: Violins, tremolo, layers by the mod wheel, keys 55–86
+<master> locc200=0 hicc200=10.1 locc201=21.7 hicc201=63 locc209=64 hicc209=127
+loop_mode=loop_sustain loop_crossfade=0.5
+ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
+<group>
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_A2_v1.wav lokey=56 hikey=57 pitch_keycenter=57 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=20.15 loop_start=118247 loop_end=385875
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_A3_v1.wav lokey=68 hikey=70 pitch_keycenter=69 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=12.45 loop_start=105858 loop_end=389403
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_B2_v1.wav lokey=58 hikey=60 pitch_keycenter=59 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.93 loop_start=113419 loop_end=375291
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_B4_v1.wav lokey=81 hikey=84 pitch_keycenter=83 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.86 loop_start=70564 loop_end=362943
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_C4_v1.wav lokey=71 hikey=73 pitch_keycenter=72 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=16.53 loop_start=35292 loop_end=326781
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_D3_v1.wav lokey=61 hikey=63 pitch_keycenter=62 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=16.01 loop_start=38082 loop_end=537579
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_D5_v1.wav lokey=85 hikey=86 pitch_keycenter=86 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=14 loop_start=88443 loop_end=289737
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_E4_v1.wav lokey=74 hikey=74 pitch_keycenter=76 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.73 loop_start=75025 loop_end=352359
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_E4_v1.wav lokey=75 hikey=77 pitch_keycenter=76 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=18.74 loop_start=75025 loop_end=352359
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_F#3_v1.wav lokey=64 hikey=67 pitch_keycenter=66 lovel=0 hivel=127 volume=22.87 loop_start=57879 loop_end=374409
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_G2_v1.wav lokey=55 hikey=55 pitch_keycenter=55 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=18 loop_start=124337 loop_end=401751
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_G4_v1.wav lokey=78 hikey=80 pitch_keycenter=79 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.22 loop_start=75894 loop_end=362061
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_A2_v2.wav lokey=56 hikey=57 pitch_keycenter=57 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=9.66 loop_start=52819 loop_end=330309
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_A3_v2.wav lokey=68 hikey=70 pitch_keycenter=69 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=6.17 loop_start=110342 loop_end=284445
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_B2_v2.wav lokey=58 hikey=60 pitch_keycenter=59 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=9.21 loop_start=27347 loop_end=381465
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_B4_v2.wav lokey=81 hikey=84 pitch_keycenter=83 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=9.72 loop_start=71803 loop_end=278271
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_C4_v2.wav lokey=71 hikey=73 pitch_keycenter=72 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=7.03 loop_start=72317 loop_end=322371
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_D3_v2.wav lokey=61 hikey=63 pitch_keycenter=62 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=8.69 loop_start=28977 loop_end=374409
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_D5_v2.wav lokey=85 hikey=86 pitch_keycenter=86 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=9.85 loop_start=19125 loop_end=320607
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_E4_v2.wav lokey=74 hikey=74 pitch_keycenter=76 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=11.84 loop_start=93274 loop_end=297675
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_E4_v2.wav lokey=75 hikey=77 pitch_keycenter=76 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=14.85 loop_start=93274 loop_end=297675
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_G2_v2.wav lokey=55 hikey=55 pitch_keycenter=55 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=12.36 loop_start=30119 loop_end=367353
+<region> sample=Strings/Violin Section/Trem/VlnEns_Trem_G4_v2.wav lokey=78 hikey=80 pitch_keycenter=79 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=12.14 loop_start=83758 loop_end=245637
+
+// Violas, tremolo, layers by velocity (ViolaEnsTrem.sfz)
+<master> locc200=32.2 hicc200=52.4 locc201=21.7 hicc201=63 locc209=0 hicc209=63
 loop_mode=loop_sustain loop_crossfade=0.5
 ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
 <group>
@@ -401,8 +741,8 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Viola Section/trem/Violas_trem_G2_v2_rr1.wav lokey=54 hikey=56 pitch_keycenter=55 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=7.76 loop_start=39774 loop_end=324135
 <region> sample=Strings/Viola Section/trem/Violas_trem_G4_v2_rr1.wav lokey=78 hikey=80 pitch_keycenter=79 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=5.63 loop_start=86366 loop_end=249165
 
-// Full: Violas, tremolo, keys 48–74
-<master> locc200=0 hicc200=10.1 locc201=21.7 hicc201=63
+// Full: Violas, tremolo, layers by velocity, keys 48–74
+<master> locc200=0 hicc200=10.1 locc201=21.7 hicc201=63 locc209=0 hicc209=63
 loop_mode=loop_sustain loop_crossfade=0.5
 ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
 <group>
@@ -429,13 +769,71 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Viola Section/trem/Violas_trem_G2_v2_rr1.wav lokey=54 hikey=54 pitch_keycenter=55 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=4.75 loop_start=39774 loop_end=324135
 <region> sample=Strings/Viola Section/trem/Violas_trem_G2_v2_rr1.wav lokey=55 hikey=56 pitch_keycenter=55 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=2.99 loop_start=39774 loop_end=324135
 
-// Cellos, tremolo (CelloEnsTrem.sfz)
-<master> locc200=53.4 hicc200=73.6 locc201=21.7 hicc201=63
+// Violas, tremolo, layers by the mod wheel (ViolaEnsTrem.sfz)
+<master> locc200=32.2 hicc200=52.4 locc201=21.7 hicc201=63 locc209=64 hicc209=127
+loop_mode=loop_sustain loop_crossfade=0.5
+ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
+<group>
+<region> sample=Strings/Viola Section/trem/Violas_trem_A3_v1_rr1.wav lokey=67 hikey=70 pitch_keycenter=69 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=20.99 loop_start=166500 loop_end=470547
+<region> sample=Strings/Viola Section/trem/Violas_trem_B2_v1_rr1.wav lokey=57 hikey=60 pitch_keycenter=59 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=24.07 loop_start=142843 loop_end=477603
+<region> sample=Strings/Viola Section/trem/Violas_trem_B4_v1_rr1.wav lokey=81 hikey=84 pitch_keycenter=83 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=18.39 loop_start=116393 loop_end=281799
+<region> sample=Strings/Viola Section/trem/Violas_trem_C2_v1_rr1.wav lokey=48 hikey=49 pitch_keycenter=48 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=25.74 loop_start=20743 loop_end=397341
+<region> sample=Strings/Viola Section/trem/Violas_trem_C4_v1_rr1.wav lokey=71 hikey=73 pitch_keycenter=72 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=25.84 loop_start=89213 loop_end=606375
+<region> sample=Strings/Viola Section/trem/Violas_trem_D3_v1_rr1.wav lokey=61 hikey=63 pitch_keycenter=62 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=26.47 loop_start=273521 loop_end=523467
+<region> sample=Strings/Viola Section/trem/Violas_trem_D5_v1_rr1.wav lokey=85 hikey=86 pitch_keycenter=86 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=23.95 loop_start=198412 loop_end=541107
+<region> sample=Strings/Viola Section/trem/Violas_trem_E2_v1_rr1.wav lokey=50 hikey=53 pitch_keycenter=52 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=26.11 loop_start=81060 loop_end=529641
+<region> sample=Strings/Viola Section/trem/Violas_trem_E4_v1_rr1.wav lokey=74 hikey=77 pitch_keycenter=76 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=23.22 loop_start=122561 loop_end=493479
+<region> sample=Strings/Viola Section/trem/Violas_trem_F3_v1_rr1.wav lokey=64 hikey=66 pitch_keycenter=65 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=29.58 loop_start=232897 loop_end=648711
+<region> sample=Strings/Viola Section/trem/Violas_trem_G2_v1_rr1.wav lokey=54 hikey=56 pitch_keycenter=55 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=26.22 loop_start=60630 loop_end=455553
+<region> sample=Strings/Viola Section/trem/Violas_trem_G4_v1_rr1.wav lokey=78 hikey=80 pitch_keycenter=79 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=17.19 loop_start=179005 loop_end=449379
+<region> sample=Strings/Viola Section/trem/Violas_trem_A3_v2_rr1.wav lokey=67 hikey=70 pitch_keycenter=69 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=6.95 loop_start=31694 loop_end=420273
+<region> sample=Strings/Viola Section/trem/Violas_trem_B2_v2_rr1.wav lokey=57 hikey=60 pitch_keycenter=59 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=9.71 loop_start=36616 loop_end=307377
+<region> sample=Strings/Viola Section/trem/Violas_trem_B4_v2_rr1.wav lokey=81 hikey=84 pitch_keycenter=83 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=7.07 loop_start=35307 loop_end=316197
+<region> sample=Strings/Viola Section/trem/Violas_trem_C2_v2_rr1.wav lokey=48 hikey=49 pitch_keycenter=48 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=8.56 loop_start=50544 loop_end=298557
+<region> sample=Strings/Viola Section/trem/Violas_trem_C4_v2_rr1.wav lokey=71 hikey=73 pitch_keycenter=72 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=4.93 loop_start=73168 loop_end=342657
+<region> sample=Strings/Viola Section/trem/Violas_trem_D3_v2_rr1.wav lokey=61 hikey=63 pitch_keycenter=62 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=11.87 loop_start=25155 loop_end=404397
+<region> sample=Strings/Viola Section/trem/Violas_trem_D5_v2_rr1.wav lokey=85 hikey=86 pitch_keycenter=86 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=9.66 loop_start=29993 loop_end=289737
+<region> sample=Strings/Viola Section/trem/Violas_trem_E2_v2_rr1.wav lokey=50 hikey=53 pitch_keycenter=52 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=10.06 loop_start=80627 loop_end=399987
+<region> sample=Strings/Viola Section/trem/Violas_trem_E4_v2_rr1.wav lokey=74 hikey=77 pitch_keycenter=76 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=7.71 loop_start=18583 loop_end=399105
+<region> sample=Strings/Viola Section/trem/Violas_trem_F3_v2_rr1.wav lokey=64 hikey=66 pitch_keycenter=65 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=12.38 loop_start=55127 loop_end=322371
+<region> sample=Strings/Viola Section/trem/Violas_trem_G2_v2_rr1.wav lokey=54 hikey=56 pitch_keycenter=55 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=7.76 loop_start=39774 loop_end=324135
+<region> sample=Strings/Viola Section/trem/Violas_trem_G4_v2_rr1.wav lokey=78 hikey=80 pitch_keycenter=79 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=5.63 loop_start=86366 loop_end=249165
+
+// Full: Violas, tremolo, layers by the mod wheel, keys 48–74
+<master> locc200=0 hicc200=10.1 locc201=21.7 hicc201=63 locc209=64 hicc209=127
+loop_mode=loop_sustain loop_crossfade=0.5
+ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
+<group>
+<region> sample=Strings/Viola Section/trem/Violas_trem_A3_v1_rr1.wav lokey=67 hikey=67 pitch_keycenter=69 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=16.22 loop_start=166500 loop_end=470547
+<region> sample=Strings/Viola Section/trem/Violas_trem_A3_v1_rr1.wav lokey=68 hikey=70 pitch_keycenter=69 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=17.98 loop_start=166500 loop_end=470547
+<region> sample=Strings/Viola Section/trem/Violas_trem_B2_v1_rr1.wav lokey=57 hikey=60 pitch_keycenter=59 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=19.3 loop_start=142843 loop_end=477603
+<region> sample=Strings/Viola Section/trem/Violas_trem_C2_v1_rr1.wav lokey=48 hikey=49 pitch_keycenter=48 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=22.73 loop_start=20743 loop_end=397341
+<region> sample=Strings/Viola Section/trem/Violas_trem_C4_v1_rr1.wav lokey=71 hikey=73 pitch_keycenter=72 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=22.83 loop_start=89213 loop_end=606375
+<region> sample=Strings/Viola Section/trem/Violas_trem_D3_v1_rr1.wav lokey=61 hikey=63 pitch_keycenter=62 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=21.7 loop_start=273521 loop_end=523467
+<region> sample=Strings/Viola Section/trem/Violas_trem_E2_v1_rr1.wav lokey=50 hikey=53 pitch_keycenter=52 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=23.1 loop_start=81060 loop_end=529641
+<region> sample=Strings/Viola Section/trem/Violas_trem_E4_v1_rr1.wav lokey=74 hikey=74 pitch_keycenter=76 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=20.21 loop_start=122561 loop_end=493479
+<region> sample=Strings/Viola Section/trem/Violas_trem_F3_v1_rr1.wav lokey=64 hikey=66 pitch_keycenter=65 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=24.81 loop_start=232897 loop_end=648711
+<region> sample=Strings/Viola Section/trem/Violas_trem_G2_v1_rr1.wav lokey=54 hikey=54 pitch_keycenter=55 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=23.21 loop_start=60630 loop_end=455553
+<region> sample=Strings/Viola Section/trem/Violas_trem_G2_v1_rr1.wav lokey=55 hikey=56 pitch_keycenter=55 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=21.45 loop_start=60630 loop_end=455553
+<region> sample=Strings/Viola Section/trem/Violas_trem_A3_v2_rr1.wav lokey=67 hikey=67 pitch_keycenter=69 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=2.18 loop_start=31694 loop_end=420273
+<region> sample=Strings/Viola Section/trem/Violas_trem_A3_v2_rr1.wav lokey=68 hikey=70 pitch_keycenter=69 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=3.94 loop_start=31694 loop_end=420273
+<region> sample=Strings/Viola Section/trem/Violas_trem_B2_v2_rr1.wav lokey=57 hikey=60 pitch_keycenter=59 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=4.94 loop_start=36616 loop_end=307377
+<region> sample=Strings/Viola Section/trem/Violas_trem_C2_v2_rr1.wav lokey=48 hikey=49 pitch_keycenter=48 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=5.55 loop_start=50544 loop_end=298557
+<region> sample=Strings/Viola Section/trem/Violas_trem_C4_v2_rr1.wav lokey=71 hikey=73 pitch_keycenter=72 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=1.92 loop_start=73168 loop_end=342657
+<region> sample=Strings/Viola Section/trem/Violas_trem_D3_v2_rr1.wav lokey=61 hikey=63 pitch_keycenter=62 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=7.1 loop_start=25155 loop_end=404397
+<region> sample=Strings/Viola Section/trem/Violas_trem_E2_v2_rr1.wav lokey=50 hikey=53 pitch_keycenter=52 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=7.05 loop_start=80627 loop_end=399987
+<region> sample=Strings/Viola Section/trem/Violas_trem_E4_v2_rr1.wav lokey=74 hikey=74 pitch_keycenter=76 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=4.7 loop_start=18583 loop_end=399105
+<region> sample=Strings/Viola Section/trem/Violas_trem_F3_v2_rr1.wav lokey=64 hikey=66 pitch_keycenter=65 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=7.61 loop_start=55127 loop_end=322371
+<region> sample=Strings/Viola Section/trem/Violas_trem_G2_v2_rr1.wav lokey=54 hikey=54 pitch_keycenter=55 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=4.75 loop_start=39774 loop_end=324135
+<region> sample=Strings/Viola Section/trem/Violas_trem_G2_v2_rr1.wav lokey=55 hikey=56 pitch_keycenter=55 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=2.99 loop_start=39774 loop_end=324135
+
+// Cellos, tremolo, layers by velocity (CelloEnsTrem.sfz)
+<master> locc200=53.4 hicc200=73.6 locc201=21.7 hicc201=63 locc209=0 hicc209=63
 loop_mode=loop_sustain loop_crossfade=0.5
 ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
 <group>
 <region> sample=Strings/Cello Section/trem/trem_A2_v1_1.wav lokey=55 hikey=57 pitch_keycenter=57 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=30.39 loop_start=55506 loop_end=238581
-<region> sample=Strings/Cello Section/trem/trem_B1_v1_1.wav lokey=45 hikey=48 pitch_keycenter=47 lovel=0 hivel=127 volume=24.29 loop_start=44298 loop_end=261513
+<region> sample=Strings/Cello Section/trem/trem_B1_v1_1.wav lokey=45 hikey=48 pitch_keycenter=47 lovel=0 hivel=127 volume=33.29 loop_start=44298 loop_end=261513
 <region> sample=Strings/Cello Section/trem/trem_B3_v1_1.wav lokey=69 hikey=72 pitch_keycenter=71 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=30.35 loop_start=52099 loop_end=293265
 <region> sample=Strings/Cello Section/trem/trem_C3_v1_1.wav lokey=60 hikey=61 pitch_keycenter=60 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=29.76 loop_start=58085 loop_end=271215
 <region> sample=Strings/Cello Section/trem/trem_D2_v1_1.wav lokey=49 hikey=51 pitch_keycenter=50 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=25.28 loop_start=27181 loop_end=220941
@@ -447,9 +845,9 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Cello Section/trem/trem_G1_v1_1.wav lokey=42 hikey=44 pitch_keycenter=43 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=25.22 loop_start=21557 loop_end=272979
 <region> sample=Strings/Cello Section/trem/trem_G3_v1_1.wav lokey=66 hikey=68 pitch_keycenter=67 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=29.96 loop_start=23239 loop_end=297675
 <region> sample=Strings/Cello Section/trem/trem_A2_v2_1.wav lokey=55 hikey=57 pitch_keycenter=57 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=9.82 loop_start=43054 loop_end=256221
-<region> sample=Strings/Cello Section/trem/trem_B2_v2_1.wav lokey=58 hikey=59 pitch_keycenter=59 lovel=0 hivel=127 volume=-0.79 loop_start=52542 loop_end=189189
+<region> sample=Strings/Cello Section/trem/trem_B2_v2_1.wav lokey=58 hikey=59 pitch_keycenter=59 lovel=0 hivel=127 volume=8.21 loop_start=52542 loop_end=189189
 <region> sample=Strings/Cello Section/trem/trem_B3_v2_1.wav lokey=69 hikey=72 pitch_keycenter=71 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=8.18 loop_start=72021 loop_end=251811
-<region> sample=Strings/Cello Section/trem/trem_C1_v2_1.wav lokey=36 hikey=37 pitch_keycenter=36 lovel=0 hivel=127 volume=-1.79 loop_start=29191 loop_end=256221
+<region> sample=Strings/Cello Section/trem/trem_C1_v2_1.wav lokey=36 hikey=37 pitch_keycenter=36 lovel=0 hivel=127 volume=7.21 loop_start=29191 loop_end=256221
 <region> sample=Strings/Cello Section/trem/trem_C3_v2_1.wav lokey=60 hikey=61 pitch_keycenter=60 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=8.99 loop_start=81877 loop_end=248283
 <region> sample=Strings/Cello Section/trem/trem_D2_v2_1.wav lokey=49 hikey=51 pitch_keycenter=50 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=7.93 loop_start=76686 loop_end=232407
 <region> sample=Strings/Cello Section/trem/trem_D4_v2_1.wav lokey=73 hikey=75 pitch_keycenter=74 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=10 loop_start=30052 loop_end=210357
@@ -460,14 +858,14 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Cello Section/trem/trem_G1_v2_1.wav lokey=42 hikey=44 pitch_keycenter=43 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=5.94 loop_start=22888 loop_end=238581
 <region> sample=Strings/Cello Section/trem/trem_G3_v2_1.wav lokey=66 hikey=68 pitch_keycenter=67 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=8.39 loop_start=39811 loop_end=245637
 
-// Full: Cellos, tremolo, keys 36–67
-<master> locc200=0 hicc200=10.1 locc201=21.7 hicc201=63
+// Full: Cellos, tremolo, layers by velocity, keys 36–67
+<master> locc200=0 hicc200=10.1 locc201=21.7 hicc201=63 locc209=0 hicc209=63
 loop_mode=loop_sustain loop_crossfade=0.5
 ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
 <group>
 <region> sample=Strings/Cello Section/trem/trem_A2_v1_1.wav lokey=55 hikey=57 pitch_keycenter=57 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=25.62 loop_start=55506 loop_end=238581
-<region> sample=Strings/Cello Section/trem/trem_B1_v1_1.wav lokey=45 hikey=47 pitch_keycenter=47 lovel=0 hivel=127 volume=21.28 loop_start=44298 loop_end=261513
-<region> sample=Strings/Cello Section/trem/trem_B1_v1_1.wav lokey=48 hikey=48 pitch_keycenter=47 lovel=0 hivel=127 volume=21.28 loop_start=44298 loop_end=261513
+<region> sample=Strings/Cello Section/trem/trem_B1_v1_1.wav lokey=45 hikey=47 pitch_keycenter=47 lovel=0 hivel=127 volume=30.28 loop_start=44298 loop_end=261513
+<region> sample=Strings/Cello Section/trem/trem_B1_v1_1.wav lokey=48 hikey=48 pitch_keycenter=47 lovel=0 hivel=127 volume=30.28 loop_start=44298 loop_end=261513
 <region> sample=Strings/Cello Section/trem/trem_C3_v1_1.wav lokey=60 hikey=61 pitch_keycenter=60 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=24.99 loop_start=58085 loop_end=271215
 <region> sample=Strings/Cello Section/trem/trem_D2_v1_1.wav lokey=49 hikey=51 pitch_keycenter=50 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=22.27 loop_start=27181 loop_end=220941
 <region> sample=Strings/Cello Section/trem/trem_E1_v1_1.wav lokey=38 hikey=41 pitch_keycenter=40 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=28.15 loop_start=113870 loop_end=387639
@@ -476,8 +874,8 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Cello Section/trem/trem_G1_v1_1.wav lokey=42 hikey=44 pitch_keycenter=43 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=22.21 loop_start=21557 loop_end=272979
 <region> sample=Strings/Cello Section/trem/trem_G3_v1_1.wav lokey=66 hikey=67 pitch_keycenter=67 xfout_lovel=52 xfout_hivel=72 lovel=0 hivel=72 volume=25.19 loop_start=23239 loop_end=297675
 <region> sample=Strings/Cello Section/trem/trem_A2_v2_1.wav lokey=55 hikey=57 pitch_keycenter=57 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=5.05 loop_start=43054 loop_end=256221
-<region> sample=Strings/Cello Section/trem/trem_B2_v2_1.wav lokey=58 hikey=59 pitch_keycenter=59 lovel=0 hivel=127 volume=-5.56 loop_start=52542 loop_end=189189
-<region> sample=Strings/Cello Section/trem/trem_C1_v2_1.wav lokey=36 hikey=37 pitch_keycenter=36 lovel=0 hivel=127 volume=-4.8 loop_start=29191 loop_end=256221
+<region> sample=Strings/Cello Section/trem/trem_B2_v2_1.wav lokey=58 hikey=59 pitch_keycenter=59 lovel=0 hivel=127 volume=3.44 loop_start=52542 loop_end=189189
+<region> sample=Strings/Cello Section/trem/trem_C1_v2_1.wav lokey=36 hikey=37 pitch_keycenter=36 lovel=0 hivel=127 volume=4.2 loop_start=29191 loop_end=256221
 <region> sample=Strings/Cello Section/trem/trem_C3_v2_1.wav lokey=60 hikey=61 pitch_keycenter=60 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=4.22 loop_start=81877 loop_end=248283
 <region> sample=Strings/Cello Section/trem/trem_D2_v2_1.wav lokey=49 hikey=51 pitch_keycenter=50 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=4.92 loop_start=76686 loop_end=232407
 <region> sample=Strings/Cello Section/trem/trem_E1_v2_1.wav lokey=38 hikey=41 pitch_keycenter=40 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=6.71 loop_start=38800 loop_end=309141
@@ -486,8 +884,65 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Cello Section/trem/trem_G1_v2_1.wav lokey=42 hikey=44 pitch_keycenter=43 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=2.93 loop_start=22888 loop_end=238581
 <region> sample=Strings/Cello Section/trem/trem_G3_v2_1.wav lokey=66 hikey=67 pitch_keycenter=67 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=3.62 loop_start=39811 loop_end=245637
 
-// Contrabass, tremolo (ContrabassTrem.sfz)
-<master> locc200=74.6 hicc200=94.7 locc201=21.7 hicc201=63
+// Cellos, tremolo, layers by the mod wheel (CelloEnsTrem.sfz)
+<master> locc200=53.4 hicc200=73.6 locc201=21.7 hicc201=63 locc209=64 hicc209=127
+loop_mode=loop_sustain loop_crossfade=0.5
+ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
+<group>
+<region> sample=Strings/Cello Section/trem/trem_A2_v1_1.wav lokey=55 hikey=57 pitch_keycenter=57 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=30.39 loop_start=55506 loop_end=238581
+<region> sample=Strings/Cello Section/trem/trem_B1_v1_1.wav lokey=45 hikey=48 pitch_keycenter=47 lovel=0 hivel=127 volume=33.29 loop_start=44298 loop_end=261513
+<region> sample=Strings/Cello Section/trem/trem_B3_v1_1.wav lokey=69 hikey=72 pitch_keycenter=71 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=30.35 loop_start=52099 loop_end=293265
+<region> sample=Strings/Cello Section/trem/trem_C3_v1_1.wav lokey=60 hikey=61 pitch_keycenter=60 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=29.76 loop_start=58085 loop_end=271215
+<region> sample=Strings/Cello Section/trem/trem_D2_v1_1.wav lokey=49 hikey=51 pitch_keycenter=50 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=25.28 loop_start=27181 loop_end=220941
+<region> sample=Strings/Cello Section/trem/trem_D4_v1_1.wav lokey=73 hikey=75 pitch_keycenter=74 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=33.91 loop_start=28225 loop_end=198009
+<region> sample=Strings/Cello Section/trem/trem_E1_v1_1.wav lokey=38 hikey=41 pitch_keycenter=40 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=31.16 loop_start=113870 loop_end=387639
+<region> sample=Strings/Cello Section/trem/trem_E3_v1_1.wav lokey=62 hikey=65 pitch_keycenter=64 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=25.35 loop_start=31718 loop_end=215649
+<region> sample=Strings/Cello Section/trem/trem_F2_v1_1.wav lokey=52 hikey=54 pitch_keycenter=53 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=29.83 loop_start=91553 loop_end=272097
+<region> sample=Strings/Cello Section/trem/trem_F4_v1_1.wav lokey=76 hikey=77 pitch_keycenter=77 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=30.32 loop_start=39490 loop_end=274743
+<region> sample=Strings/Cello Section/trem/trem_G1_v1_1.wav lokey=42 hikey=44 pitch_keycenter=43 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=25.22 loop_start=21557 loop_end=272979
+<region> sample=Strings/Cello Section/trem/trem_G3_v1_1.wav lokey=66 hikey=68 pitch_keycenter=67 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=29.96 loop_start=23239 loop_end=297675
+<region> sample=Strings/Cello Section/trem/trem_A2_v2_1.wav lokey=55 hikey=57 pitch_keycenter=57 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=9.82 loop_start=43054 loop_end=256221
+<region> sample=Strings/Cello Section/trem/trem_B2_v2_1.wav lokey=58 hikey=59 pitch_keycenter=59 lovel=0 hivel=127 volume=8.21 loop_start=52542 loop_end=189189
+<region> sample=Strings/Cello Section/trem/trem_B3_v2_1.wav lokey=69 hikey=72 pitch_keycenter=71 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=8.18 loop_start=72021 loop_end=251811
+<region> sample=Strings/Cello Section/trem/trem_C1_v2_1.wav lokey=36 hikey=37 pitch_keycenter=36 lovel=0 hivel=127 volume=7.21 loop_start=29191 loop_end=256221
+<region> sample=Strings/Cello Section/trem/trem_C3_v2_1.wav lokey=60 hikey=61 pitch_keycenter=60 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=8.99 loop_start=81877 loop_end=248283
+<region> sample=Strings/Cello Section/trem/trem_D2_v2_1.wav lokey=49 hikey=51 pitch_keycenter=50 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=7.93 loop_start=76686 loop_end=232407
+<region> sample=Strings/Cello Section/trem/trem_D4_v2_1.wav lokey=73 hikey=75 pitch_keycenter=74 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=10 loop_start=30052 loop_end=210357
+<region> sample=Strings/Cello Section/trem/trem_E1_v2_1.wav lokey=38 hikey=41 pitch_keycenter=40 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=9.72 loop_start=38800 loop_end=309141
+<region> sample=Strings/Cello Section/trem/trem_E3_v2_1.wav lokey=62 hikey=65 pitch_keycenter=64 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=6.71 loop_start=33456 loop_end=247401
+<region> sample=Strings/Cello Section/trem/trem_F2_v2_1.wav lokey=52 hikey=54 pitch_keycenter=53 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=8.95 loop_start=24144 loop_end=237699
+<region> sample=Strings/Cello Section/trem/trem_F4_v2_1.wav lokey=76 hikey=77 pitch_keycenter=77 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=12.93 loop_start=39304 loop_end=271215
+<region> sample=Strings/Cello Section/trem/trem_G1_v2_1.wav lokey=42 hikey=44 pitch_keycenter=43 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=5.94 loop_start=22888 loop_end=238581
+<region> sample=Strings/Cello Section/trem/trem_G3_v2_1.wav lokey=66 hikey=68 pitch_keycenter=67 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=8.39 loop_start=39811 loop_end=245637
+
+// Full: Cellos, tremolo, layers by the mod wheel, keys 36–67
+<master> locc200=0 hicc200=10.1 locc201=21.7 hicc201=63 locc209=64 hicc209=127
+loop_mode=loop_sustain loop_crossfade=0.5
+ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
+<group>
+<region> sample=Strings/Cello Section/trem/trem_A2_v1_1.wav lokey=55 hikey=57 pitch_keycenter=57 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=25.62 loop_start=55506 loop_end=238581
+<region> sample=Strings/Cello Section/trem/trem_B1_v1_1.wav lokey=45 hikey=47 pitch_keycenter=47 lovel=0 hivel=127 volume=30.28 loop_start=44298 loop_end=261513
+<region> sample=Strings/Cello Section/trem/trem_B1_v1_1.wav lokey=48 hikey=48 pitch_keycenter=47 lovel=0 hivel=127 volume=30.28 loop_start=44298 loop_end=261513
+<region> sample=Strings/Cello Section/trem/trem_C3_v1_1.wav lokey=60 hikey=61 pitch_keycenter=60 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=24.99 loop_start=58085 loop_end=271215
+<region> sample=Strings/Cello Section/trem/trem_D2_v1_1.wav lokey=49 hikey=51 pitch_keycenter=50 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=22.27 loop_start=27181 loop_end=220941
+<region> sample=Strings/Cello Section/trem/trem_E1_v1_1.wav lokey=38 hikey=41 pitch_keycenter=40 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=28.15 loop_start=113870 loop_end=387639
+<region> sample=Strings/Cello Section/trem/trem_E3_v1_1.wav lokey=62 hikey=65 pitch_keycenter=64 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=20.58 loop_start=31718 loop_end=215649
+<region> sample=Strings/Cello Section/trem/trem_F2_v1_1.wav lokey=52 hikey=54 pitch_keycenter=53 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=26.82 loop_start=91553 loop_end=272097
+<region> sample=Strings/Cello Section/trem/trem_G1_v1_1.wav lokey=42 hikey=44 pitch_keycenter=43 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=22.21 loop_start=21557 loop_end=272979
+<region> sample=Strings/Cello Section/trem/trem_G3_v1_1.wav lokey=66 hikey=67 pitch_keycenter=67 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=25.19 loop_start=23239 loop_end=297675
+<region> sample=Strings/Cello Section/trem/trem_A2_v2_1.wav lokey=55 hikey=57 pitch_keycenter=57 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=5.05 loop_start=43054 loop_end=256221
+<region> sample=Strings/Cello Section/trem/trem_B2_v2_1.wav lokey=58 hikey=59 pitch_keycenter=59 lovel=0 hivel=127 volume=3.44 loop_start=52542 loop_end=189189
+<region> sample=Strings/Cello Section/trem/trem_C1_v2_1.wav lokey=36 hikey=37 pitch_keycenter=36 lovel=0 hivel=127 volume=4.2 loop_start=29191 loop_end=256221
+<region> sample=Strings/Cello Section/trem/trem_C3_v2_1.wav lokey=60 hikey=61 pitch_keycenter=60 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=4.22 loop_start=81877 loop_end=248283
+<region> sample=Strings/Cello Section/trem/trem_D2_v2_1.wav lokey=49 hikey=51 pitch_keycenter=50 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=4.92 loop_start=76686 loop_end=232407
+<region> sample=Strings/Cello Section/trem/trem_E1_v2_1.wav lokey=38 hikey=41 pitch_keycenter=40 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=6.71 loop_start=38800 loop_end=309141
+<region> sample=Strings/Cello Section/trem/trem_E3_v2_1.wav lokey=62 hikey=65 pitch_keycenter=64 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=1.94 loop_start=33456 loop_end=247401
+<region> sample=Strings/Cello Section/trem/trem_F2_v2_1.wav lokey=52 hikey=54 pitch_keycenter=53 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=5.94 loop_start=24144 loop_end=237699
+<region> sample=Strings/Cello Section/trem/trem_G1_v2_1.wav lokey=42 hikey=44 pitch_keycenter=43 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=2.93 loop_start=22888 loop_end=238581
+<region> sample=Strings/Cello Section/trem/trem_G3_v2_1.wav lokey=66 hikey=67 pitch_keycenter=67 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=3.62 loop_start=39811 loop_end=245637
+
+// Contrabass, tremolo, layers by velocity (ContrabassTrem.sfz)
+<master> locc200=74.6 hicc200=94.7 locc201=21.7 hicc201=63 locc209=0 hicc209=63
 loop_mode=loop_sustain loop_crossfade=0.25
 ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
 <group>
@@ -508,8 +963,8 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_G#2_v2_rr1.wav lokey=54 hikey=57 pitch_keycenter=56 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=11.84 seq_position=1 loop_start=74860 loop_end=203301
 <region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_G0_v2_rr1.wav lokey=30 hikey=33 pitch_keycenter=31 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=13.62 seq_position=1 loop_start=29105 loop_end=220059
 
-// Full: Contrabass, tremolo, keys 24–47
-<master> locc200=0 hicc200=10.1 locc201=21.7 hicc201=63
+// Full: Contrabass, tremolo, layers by velocity, keys 24–47
+<master> locc200=0 hicc200=10.1 locc201=21.7 hicc201=63 locc209=0 hicc209=63
 loop_mode=loop_sustain loop_crossfade=0.25
 ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
 <group>
@@ -526,8 +981,48 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_G#1_v2_rr1.wav lokey=42 hikey=47 pitch_keycenter=44 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=6.68 seq_position=1 loop_start=40645 loop_end=232407
 <region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_G0_v2_rr1.wav lokey=30 hikey=33 pitch_keycenter=31 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=13.62 seq_position=1 loop_start=29105 loop_end=220059
 
-// Solo violin, tremolo (SViolinTrem.sfz)
-<master> locc200=95.8 hicc200=115.9 locc201=21.7 hicc201=63
+// Contrabass, tremolo, layers by the mod wheel (ContrabassTrem.sfz)
+<master> locc200=74.6 hicc200=94.7 locc201=21.7 hicc201=63 locc209=64 hicc209=127
+loop_mode=loop_sustain loop_crossfade=0.25
+ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
+<group>
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_B2_v1_rr1.wav lokey=58 hikey=60 pitch_keycenter=59 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=22.27 seq_position=1 loop_start=90743 loop_end=269451
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_C1_v1_rr1.wav lokey=34 hikey=37 pitch_keycenter=36 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.96 seq_position=1 loop_start=83558 loop_end=332955
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_E0_v1_rr1.wav lokey=24 hikey=29 pitch_keycenter=28 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=14.67 seq_position=1 loop_start=109483 loop_end=327663
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_E1_v1_rr1.wav lokey=38 hikey=41 pitch_keycenter=40 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=21.23 seq_position=1 loop_start=59804 loop_end=257985
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_E2_v1_rr1.wav lokey=48 hikey=53 pitch_keycenter=52 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=22.4 seq_position=1 loop_start=73058 loop_end=257985
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_G#1_v1_rr1.wav lokey=42 hikey=47 pitch_keycenter=44 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=9.48 seq_position=1 loop_start=88590 loop_end=226233
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_G#2_v1_rr1.wav lokey=54 hikey=57 pitch_keycenter=56 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.21 seq_position=1 loop_start=25387 loop_end=175077
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_G0_v1_rr1.wav lokey=30 hikey=33 pitch_keycenter=31 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=17.07 seq_position=1 loop_start=39798 loop_end=215649
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_B2_v2_rr1.wav lokey=58 hikey=60 pitch_keycenter=59 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=8.17 seq_position=1 loop_start=28570 loop_end=237699
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_C1_v2_rr1.wav lokey=34 hikey=37 pitch_keycenter=36 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=16.67 seq_position=1 loop_start=39450 loop_end=305613
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_E0_v2_rr1.wav lokey=24 hikey=29 pitch_keycenter=28 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=16.5 seq_position=1 loop_start=33317 loop_end=267687
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_E1_v2_rr1.wav lokey=38 hikey=41 pitch_keycenter=40 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=20.2 seq_position=1 loop_start=26121 loop_end=214767
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_E2_v2_rr1.wav lokey=48 hikey=53 pitch_keycenter=52 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=17.44 seq_position=1 loop_start=14565 loop_end=164493
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_G#1_v2_rr1.wav lokey=42 hikey=47 pitch_keycenter=44 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=9.69 seq_position=1 loop_start=40645 loop_end=232407
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_G#2_v2_rr1.wav lokey=54 hikey=57 pitch_keycenter=56 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=11.84 seq_position=1 loop_start=74860 loop_end=203301
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_G0_v2_rr1.wav lokey=30 hikey=33 pitch_keycenter=31 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=13.62 seq_position=1 loop_start=29105 loop_end=220059
+
+// Full: Contrabass, tremolo, layers by the mod wheel, keys 24–47
+<master> locc200=0 hicc200=10.1 locc201=21.7 hicc201=63 locc209=64 hicc209=127
+loop_mode=loop_sustain loop_crossfade=0.25
+ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
+<group>
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_C1_v1_rr1.wav lokey=34 hikey=35 pitch_keycenter=36 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.96 seq_position=1 loop_start=83558 loop_end=332955
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_C1_v1_rr1.wav lokey=36 hikey=37 pitch_keycenter=36 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=12.95 seq_position=1 loop_start=83558 loop_end=332955
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_E0_v1_rr1.wav lokey=24 hikey=29 pitch_keycenter=28 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=14.67 seq_position=1 loop_start=109483 loop_end=327663
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_E1_v1_rr1.wav lokey=38 hikey=41 pitch_keycenter=40 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=18.22 seq_position=1 loop_start=59804 loop_end=257985
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_G#1_v1_rr1.wav lokey=42 hikey=47 pitch_keycenter=44 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=6.47 seq_position=1 loop_start=88590 loop_end=226233
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_G0_v1_rr1.wav lokey=30 hikey=33 pitch_keycenter=31 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=17.07 seq_position=1 loop_start=39798 loop_end=215649
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_C1_v2_rr1.wav lokey=34 hikey=35 pitch_keycenter=36 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=16.67 seq_position=1 loop_start=39450 loop_end=305613
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_C1_v2_rr1.wav lokey=36 hikey=37 pitch_keycenter=36 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=13.66 seq_position=1 loop_start=39450 loop_end=305613
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_E0_v2_rr1.wav lokey=24 hikey=29 pitch_keycenter=28 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=16.5 seq_position=1 loop_start=33317 loop_end=267687
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_E1_v2_rr1.wav lokey=38 hikey=41 pitch_keycenter=40 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=17.19 seq_position=1 loop_start=26121 loop_end=214767
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_G#1_v2_rr1.wav lokey=42 hikey=47 pitch_keycenter=44 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=6.68 seq_position=1 loop_start=40645 loop_end=232407
+<region> sample=Strings/Solo Contrabass/Trem/BKCtbss_Trem_G0_v2_rr1.wav lokey=30 hikey=33 pitch_keycenter=31 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=13.62 seq_position=1 loop_start=29105 loop_end=220059
+
+// Solo violin, tremolo, layers by velocity (SViolinTrem.sfz)
+<master> locc200=95.8 hicc200=115.9 locc201=21.7 hicc201=63 locc209=0 hicc209=63
 loop_mode=loop_sustain loop_crossfade=0.25
 ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
 <group>
@@ -550,7 +1045,7 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Solo Violin/Trem/LLVln_trem_C3_v2_rr1.wav lokey=59 hikey=61 pitch_keycenter=60 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=8.39 seq_position=1 loop_start=23895 loop_end=243873
 <region> sample=Strings/Solo Violin/Trem/LLVln_trem_C4_v2_rr1.wav lokey=71 hikey=73 pitch_keycenter=72 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=11.74 seq_position=1 loop_start=47671 loop_end=285327
 <region> sample=Strings/Solo Violin/Trem/LLVln_trem_C5_v2_rr1.wav lokey=83 hikey=85 pitch_keycenter=84 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=9.96 seq_position=1 loop_start=66154 loop_end=175959
-<region> sample=Strings/Solo Violin/Trem/LLVln_trem_C6_v2_rr1.wav lokey=94 hikey=96 pitch_keycenter=96 lovel=0 hivel=127 volume=7.42 seq_position=1 loop_start=81948 loop_end=287091
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_C6_v2_rr1.wav lokey=94 hikey=96 pitch_keycenter=96 lovel=0 hivel=127 volume=16.42 seq_position=1 loop_start=81948 loop_end=287091
 <region> sample=Strings/Solo Violin/Trem/LLVln_trem_E3_v2_rr1.wav lokey=62 hikey=65 pitch_keycenter=64 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=15.43 seq_position=1 loop_start=58555 loop_end=240345
 <region> sample=Strings/Solo Violin/Trem/LLVln_trem_E4_v2_rr1.wav lokey=74 hikey=77 pitch_keycenter=76 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=15.5 seq_position=1 loop_start=31286 loop_end=229761
 <region> sample=Strings/Solo Violin/Trem/LLVln_trem_E5_v2_rr1.wav lokey=86 hikey=89 pitch_keycenter=88 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=11.45 seq_position=1 loop_start=76722 loop_end=197127
@@ -558,6 +1053,39 @@ ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc2
 <region> sample=Strings/Solo Violin/Trem/LLVln_trem_G3_v2_rr1.wav lokey=66 hikey=67 pitch_keycenter=67 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=16.61 seq_position=1 loop_start=29685 loop_end=208593
 <region> sample=Strings/Solo Violin/Trem/LLVln_trem_G4_v2_rr1.wav lokey=78 hikey=79 pitch_keycenter=79 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=11.52 seq_position=1 loop_start=38846 loop_end=183015
 <region> sample=Strings/Solo Violin/Trem/LLVln_trem_G5_v2_rr1.wav lokey=90 hikey=93 pitch_keycenter=91 xfin_lovel=53 xfin_hivel=73 lovel=53 hivel=127 volume=8.95 seq_position=1 loop_start=38797 loop_end=190953
+
+// Solo violin, tremolo, layers by the mod wheel (SViolinTrem.sfz)
+<master> locc200=95.8 hicc200=115.9 locc201=21.7 hicc201=63 locc209=64 hicc209=127
+loop_mode=loop_sustain loop_crossfade=0.25
+ampeg_attack=0.001 ampeg_attack_oncc206=2 ampeg_release=0.05 ampeg_release_oncc207=3
+<group>
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_A2_v1_rr1.wav lokey=56 hikey=58 pitch_keycenter=57 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.67 seq_position=1 loop_start=41866 loop_end=221823
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_A3_v1_rr1.wav lokey=68 hikey=70 pitch_keycenter=69 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=13.13 seq_position=1 loop_start=51121 loop_end=273861
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_A4_v1_rr1.wav lokey=80 hikey=82 pitch_keycenter=81 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=10.21 seq_position=1 loop_start=95261 loop_end=245637
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_C3_v1_rr1.wav lokey=59 hikey=61 pitch_keycenter=60 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=6.45 seq_position=1 loop_start=81586 loop_end=235053
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_C4_v1_rr1.wav lokey=71 hikey=73 pitch_keycenter=72 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=8.63 seq_position=1 loop_start=42378 loop_end=245637
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_C5_v1_rr1.wav lokey=83 hikey=85 pitch_keycenter=84 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=7.48 seq_position=1 loop_start=15020 loop_end=216531
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_E3_v1_rr1.wav lokey=62 hikey=65 pitch_keycenter=64 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.57 seq_position=1 loop_start=50018 loop_end=245637
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_E4_v1_rr1.wav lokey=74 hikey=77 pitch_keycenter=76 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=13.97 seq_position=1 loop_start=29546 loop_end=153027
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_E5_v1_rr1.wav lokey=86 hikey=89 pitch_keycenter=88 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=11.95 seq_position=1 loop_start=45460 loop_end=210357
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_G2_v1_rr1.wav lokey=55 hikey=55 pitch_keycenter=55 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=18.75 seq_position=1 loop_start=24582 loop_end=221823
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_G3_v1_rr1.wav lokey=66 hikey=67 pitch_keycenter=67 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=15.85 seq_position=1 loop_start=48693 loop_end=244755
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_G4_v1_rr1.wav lokey=78 hikey=79 pitch_keycenter=79 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=10.51 seq_position=1 loop_start=15888 loop_end=227997
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_G5_v1_rr1.wav lokey=90 hikey=93 pitch_keycenter=91 xfout_locc1=0 xfout_hicc1=127 lovel=0 hivel=127 volume=9.13 seq_position=1 loop_start=30883 loop_end=314433
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_A2_v2_rr1.wav lokey=56 hikey=58 pitch_keycenter=57 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=18.32 seq_position=1 loop_start=59609 loop_end=226233
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_A3_v2_rr1.wav lokey=68 hikey=70 pitch_keycenter=69 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=13.78 seq_position=1 loop_start=28351 loop_end=227115
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_A4_v2_rr1.wav lokey=80 hikey=82 pitch_keycenter=81 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=11.68 seq_position=1 loop_start=46701 loop_end=240345
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_C3_v2_rr1.wav lokey=59 hikey=61 pitch_keycenter=60 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=8.39 seq_position=1 loop_start=23895 loop_end=243873
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_C4_v2_rr1.wav lokey=71 hikey=73 pitch_keycenter=72 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=11.74 seq_position=1 loop_start=47671 loop_end=285327
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_C5_v2_rr1.wav lokey=83 hikey=85 pitch_keycenter=84 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=9.96 seq_position=1 loop_start=66154 loop_end=175959
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_C6_v2_rr1.wav lokey=94 hikey=96 pitch_keycenter=96 lovel=0 hivel=127 volume=16.42 seq_position=1 loop_start=81948 loop_end=287091
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_E3_v2_rr1.wav lokey=62 hikey=65 pitch_keycenter=64 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=15.43 seq_position=1 loop_start=58555 loop_end=240345
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_E4_v2_rr1.wav lokey=74 hikey=77 pitch_keycenter=76 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=15.5 seq_position=1 loop_start=31286 loop_end=229761
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_E5_v2_rr1.wav lokey=86 hikey=89 pitch_keycenter=88 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=11.45 seq_position=1 loop_start=76722 loop_end=197127
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_G2_v2_rr1.wav lokey=55 hikey=55 pitch_keycenter=55 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=14.05 seq_position=1 loop_start=61792 loop_end=133623
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_G3_v2_rr1.wav lokey=66 hikey=67 pitch_keycenter=67 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=16.61 seq_position=1 loop_start=29685 loop_end=208593
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_G4_v2_rr1.wav lokey=78 hikey=79 pitch_keycenter=79 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=11.52 seq_position=1 loop_start=38846 loop_end=183015
+<region> sample=Strings/Solo Violin/Trem/LLVln_trem_G5_v2_rr1.wav lokey=90 hikey=93 pitch_keycenter=91 xfin_locc1=0 xfin_hicc1=127 lovel=0 hivel=127 volume=8.95 seq_position=1 loop_start=38797 loop_end=190953
 
 // Violins, pizzicato (ViolinEnsPizz.sfz)
 <master> locc200=11.1 hicc200=31.2 locc201=64 hicc201=105.3
@@ -671,7 +1199,7 @@ ampeg_attack=0.001 ampeg_release=4
 <region> sample=Strings/Viola Section/pizz/ViolaEns_pizz_C2_v1_rr1.wav lokey=48 hikey=49 pitch_keycenter=48 lovel=0 hivel=62 volume=18.45 lorand=0.0 hirand=0.5
 <region> sample=Strings/Viola Section/pizz/ViolaEns_pizz_C4_v1_rr1.wav lokey=71 hikey=73 pitch_keycenter=72 lovel=0 hivel=62 volume=2.86 lorand=0.0 hirand=0.5
 <region> sample=Strings/Viola Section/pizz/ViolaEns_pizz_D3_v1_rr1.wav lokey=61 hikey=63 pitch_keycenter=62 lovel=0 hivel=62 volume=14 lorand=0.0 hirand=0.5
-<region> sample=Strings/Viola Section/pizz/ViolaEns_pizz_D5_v1_rr1.wav lokey=85 hikey=86 pitch_keycenter=86 lovel=0 hivel=127 volume=3.35 lorand=0.0 hirand=0.5
+<region> sample=Strings/Viola Section/pizz/ViolaEns_pizz_D5_v1_rr1.wav lokey=85 hikey=86 pitch_keycenter=86 lovel=0 hivel=127 volume=12.35 lorand=0.0 hirand=0.5
 <region> sample=Strings/Viola Section/pizz/ViolaEns_pizz_E2_v1_rr1.wav lokey=50 hikey=53 pitch_keycenter=52 lovel=0 hivel=62 volume=23 lorand=0.0 hirand=0.5
 <region> sample=Strings/Viola Section/pizz/ViolaEns_pizz_E4_v1_rr1.wav lokey=74 hikey=77 pitch_keycenter=76 lovel=0 hivel=62 volume=12.29 lorand=0.0 hirand=0.5
 <region> sample=Strings/Viola Section/pizz/ViolaEns_pizz_F3_v1_rr1.wav lokey=64 hikey=66 pitch_keycenter=65 lovel=0 hivel=62 volume=8.2 lorand=0.0 hirand=0.5
@@ -694,7 +1222,7 @@ ampeg_attack=0.001 ampeg_release=4
 <region> sample=Strings/Viola Section/pizz/ViolaEns_pizz_C2_v1_rr2.wav lokey=48 hikey=49 pitch_keycenter=48 lovel=0 hivel=62 volume=20.65 lorand=0.5 hirand=1.0
 <region> sample=Strings/Viola Section/pizz/ViolaEns_pizz_C4_v1_rr2.wav lokey=71 hikey=73 pitch_keycenter=72 lovel=0 hivel=62 volume=7.57 lorand=0.5 hirand=1.0
 <region> sample=Strings/Viola Section/pizz/ViolaEns_pizz_D3_v1_rr2.wav lokey=61 hikey=63 pitch_keycenter=62 lovel=0 hivel=62 volume=9.96 lorand=0.5 hirand=1.0
-<region> sample=Strings/Viola Section/pizz/ViolaEns_pizz_D5_v1_rr2.wav lokey=85 hikey=86 pitch_keycenter=86 lovel=0 hivel=127 volume=3.03 lorand=0.5 hirand=1.0
+<region> sample=Strings/Viola Section/pizz/ViolaEns_pizz_D5_v1_rr2.wav lokey=85 hikey=86 pitch_keycenter=86 lovel=0 hivel=127 volume=12.03 lorand=0.5 hirand=1.0
 <region> sample=Strings/Viola Section/pizz/ViolaEns_pizz_E2_v1_rr2.wav lokey=50 hikey=53 pitch_keycenter=52 lovel=0 hivel=62 volume=10.24 lorand=0.5 hirand=1.0
 <region> sample=Strings/Viola Section/pizz/ViolaEns_pizz_E4_v1_rr2.wav lokey=74 hikey=77 pitch_keycenter=76 lovel=0 hivel=62 volume=13.35 lorand=0.5 hirand=1.0
 <region> sample=Strings/Viola Section/pizz/ViolaEns_pizz_F3_v1_rr2.wav lokey=64 hikey=66 pitch_keycenter=65 lovel=0 hivel=62 volume=4.59 lorand=0.5 hirand=1.0
@@ -872,18 +1400,18 @@ ampeg_attack=0.001 ampeg_release=5
 ampeg_attack=0.001 ampeg_release=3
 <group>
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A#0_v1_rr1.wav lokey=33 hikey=34 pitch_keycenter=34 lovel=0 hivel=62 volume=17.12 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A1_v1_rr1.wav lokey=45 hikey=46 pitch_keycenter=45 lovel=0 hivel=127 volume=7.96 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_B2_v1_rr1.wav lokey=58 hikey=60 pitch_keycenter=59 lovel=0 hivel=127 volume=23.39 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C#2_v1_rr1.wav lokey=47 hikey=50 pitch_keycenter=49 lovel=0 hivel=127 volume=13.1 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A1_v1_rr1.wav lokey=45 hikey=46 pitch_keycenter=45 lovel=0 hivel=127 volume=16.96 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_B2_v1_rr1.wav lokey=58 hikey=60 pitch_keycenter=59 lovel=0 hivel=127 volume=32.39 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C#2_v1_rr1.wav lokey=47 hikey=50 pitch_keycenter=49 lovel=0 hivel=127 volume=22.1 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C1_v1_rr1.wav lokey=35 hikey=36 pitch_keycenter=36 lovel=0 hivel=62 volume=13.08 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_D1_v1_rr1.wav lokey=37 hikey=38 pitch_keycenter=38 lovel=0 hivel=127 volume=14.28 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_D1_v1_rr1.wav lokey=37 hikey=38 pitch_keycenter=38 lovel=0 hivel=127 volume=23.28 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E0_v1_rr1.wav lokey=24 hikey=28 pitch_keycenter=28 lovel=0 hivel=62 volume=27.77 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E1_v1_rr1.wav lokey=39 hikey=40 pitch_keycenter=40 lovel=0 hivel=62 volume=20.14 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E2_v1_rr1.wav lokey=51 hikey=53 pitch_keycenter=52 lovel=0 hivel=127 volume=18.02 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E2_v1_rr1.wav lokey=51 hikey=53 pitch_keycenter=52 lovel=0 hivel=127 volume=27.02 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_F#0_v1_rr1.wav lokey=29 hikey=30 pitch_keycenter=30 lovel=0 hivel=62 volume=28.73 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_F#1_v1_rr1.wav lokey=41 hikey=42 pitch_keycenter=42 lovel=0 hivel=127 volume=17.43 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G#1_v1_rr1.wav lokey=43 hikey=44 pitch_keycenter=44 lovel=0 hivel=127 volume=5.41 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G#2_v1_rr1.wav lokey=54 hikey=57 pitch_keycenter=56 lovel=0 hivel=127 volume=20.25 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_F#1_v1_rr1.wav lokey=41 hikey=42 pitch_keycenter=42 lovel=0 hivel=127 volume=26.43 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G#1_v1_rr1.wav lokey=43 hikey=44 pitch_keycenter=44 lovel=0 hivel=127 volume=14.41 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G#2_v1_rr1.wav lokey=54 hikey=57 pitch_keycenter=56 lovel=0 hivel=127 volume=29.25 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G0_v1_rr1.wav lokey=31 hikey=32 pitch_keycenter=31 lovel=0 hivel=62 volume=27.13 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A#0_v3_rr1.wav lokey=33 hikey=34 pitch_keycenter=34 lovel=63 hivel=127 volume=12.57 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C1_v3_rr1.wav lokey=35 hikey=36 pitch_keycenter=36 lovel=63 hivel=127 volume=15.86 lorand=0.0 hirand=0.5
@@ -892,18 +1420,18 @@ ampeg_attack=0.001 ampeg_release=3
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_F#0_v3_rr1.wav lokey=29 hikey=30 pitch_keycenter=30 lovel=63 hivel=127 volume=20.23 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G0_v3_rr1.wav lokey=31 hikey=32 pitch_keycenter=31 lovel=63 hivel=127 volume=19.61 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A#0_v1_rr2.wav lokey=33 hikey=34 pitch_keycenter=34 lovel=0 hivel=62 volume=13.95 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A1_v1_rr2.wav lokey=45 hikey=46 pitch_keycenter=45 lovel=0 hivel=127 volume=8.63 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_B2_v1_rr2.wav lokey=58 hikey=60 pitch_keycenter=59 lovel=0 hivel=127 volume=20.56 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C#2_v1_rr2.wav lokey=47 hikey=50 pitch_keycenter=49 lovel=0 hivel=127 volume=12.04 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A1_v1_rr2.wav lokey=45 hikey=46 pitch_keycenter=45 lovel=0 hivel=127 volume=17.63 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_B2_v1_rr2.wav lokey=58 hikey=60 pitch_keycenter=59 lovel=0 hivel=127 volume=29.56 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C#2_v1_rr2.wav lokey=47 hikey=50 pitch_keycenter=49 lovel=0 hivel=127 volume=21.04 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C1_v1_rr2.wav lokey=35 hikey=36 pitch_keycenter=36 lovel=0 hivel=62 volume=9.29 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_D1_v1_rr2.wav lokey=37 hikey=38 pitch_keycenter=38 lovel=0 hivel=127 volume=12.91 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_D1_v1_rr2.wav lokey=37 hikey=38 pitch_keycenter=38 lovel=0 hivel=127 volume=21.91 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E0_v1_rr2.wav lokey=24 hikey=28 pitch_keycenter=28 lovel=0 hivel=62 volume=22.73 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E1_v1_rr2.wav lokey=39 hikey=40 pitch_keycenter=40 lovel=0 hivel=62 volume=16.93 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E2_v1_rr2.wav lokey=51 hikey=53 pitch_keycenter=52 lovel=0 hivel=127 volume=17.39 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E2_v1_rr2.wav lokey=51 hikey=53 pitch_keycenter=52 lovel=0 hivel=127 volume=26.39 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_F#0_v1_rr2.wav lokey=29 hikey=30 pitch_keycenter=30 lovel=0 hivel=62 volume=23.59 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_F#1_v1_rr2.wav lokey=41 hikey=42 pitch_keycenter=42 lovel=0 hivel=127 volume=17.62 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G#1_v1_rr2.wav lokey=43 hikey=44 pitch_keycenter=44 lovel=0 hivel=127 volume=8.34 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G#2_v1_rr2.wav lokey=54 hikey=57 pitch_keycenter=56 lovel=0 hivel=127 volume=19.66 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_F#1_v1_rr2.wav lokey=41 hikey=42 pitch_keycenter=42 lovel=0 hivel=127 volume=26.62 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G#1_v1_rr2.wav lokey=43 hikey=44 pitch_keycenter=44 lovel=0 hivel=127 volume=17.34 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G#2_v1_rr2.wav lokey=54 hikey=57 pitch_keycenter=56 lovel=0 hivel=127 volume=28.66 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G0_v1_rr2.wav lokey=31 hikey=32 pitch_keycenter=31 lovel=0 hivel=62 volume=20.45 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A#0_v3_rr2.wav lokey=33 hikey=34 pitch_keycenter=34 lovel=63 hivel=127 volume=16.19 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C1_v3_rr2.wav lokey=35 hikey=36 pitch_keycenter=36 lovel=63 hivel=127 volume=16.48 lorand=0.5 hirand=1.0
@@ -917,16 +1445,16 @@ ampeg_attack=0.001 ampeg_release=3
 ampeg_attack=0.001 ampeg_release=3
 <group>
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A#0_v1_rr1.wav lokey=33 hikey=34 pitch_keycenter=34 lovel=0 hivel=62 volume=17.12 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A1_v1_rr1.wav lokey=45 hikey=46 pitch_keycenter=45 lovel=0 hivel=127 volume=4.95 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C#2_v1_rr1.wav lokey=47 hikey=47 pitch_keycenter=49 lovel=0 hivel=127 volume=10.09 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A1_v1_rr1.wav lokey=45 hikey=46 pitch_keycenter=45 lovel=0 hivel=127 volume=13.95 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C#2_v1_rr1.wav lokey=47 hikey=47 pitch_keycenter=49 lovel=0 hivel=127 volume=19.09 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C1_v1_rr1.wav lokey=35 hikey=35 pitch_keycenter=36 lovel=0 hivel=62 volume=13.08 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C1_v1_rr1.wav lokey=36 hikey=36 pitch_keycenter=36 lovel=0 hivel=62 volume=10.07 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_D1_v1_rr1.wav lokey=37 hikey=38 pitch_keycenter=38 lovel=0 hivel=127 volume=11.27 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_D1_v1_rr1.wav lokey=37 hikey=38 pitch_keycenter=38 lovel=0 hivel=127 volume=20.27 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E0_v1_rr1.wav lokey=24 hikey=28 pitch_keycenter=28 lovel=0 hivel=62 volume=27.77 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E1_v1_rr1.wav lokey=39 hikey=40 pitch_keycenter=40 lovel=0 hivel=62 volume=17.13 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_F#0_v1_rr1.wav lokey=29 hikey=30 pitch_keycenter=30 lovel=0 hivel=62 volume=28.73 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_F#1_v1_rr1.wav lokey=41 hikey=42 pitch_keycenter=42 lovel=0 hivel=127 volume=14.42 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G#1_v1_rr1.wav lokey=43 hikey=44 pitch_keycenter=44 lovel=0 hivel=127 volume=2.4 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_F#1_v1_rr1.wav lokey=41 hikey=42 pitch_keycenter=42 lovel=0 hivel=127 volume=23.42 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G#1_v1_rr1.wav lokey=43 hikey=44 pitch_keycenter=44 lovel=0 hivel=127 volume=11.4 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G0_v1_rr1.wav lokey=31 hikey=32 pitch_keycenter=31 lovel=0 hivel=62 volume=27.13 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A#0_v3_rr1.wav lokey=33 hikey=34 pitch_keycenter=34 lovel=63 hivel=127 volume=12.57 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C1_v3_rr1.wav lokey=35 hikey=35 pitch_keycenter=36 lovel=63 hivel=127 volume=15.86 lorand=0.0 hirand=0.5
@@ -936,16 +1464,16 @@ ampeg_attack=0.001 ampeg_release=3
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_F#0_v3_rr1.wav lokey=29 hikey=30 pitch_keycenter=30 lovel=63 hivel=127 volume=20.23 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G0_v3_rr1.wav lokey=31 hikey=32 pitch_keycenter=31 lovel=63 hivel=127 volume=19.61 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A#0_v1_rr2.wav lokey=33 hikey=34 pitch_keycenter=34 lovel=0 hivel=62 volume=13.95 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A1_v1_rr2.wav lokey=45 hikey=46 pitch_keycenter=45 lovel=0 hivel=127 volume=5.62 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C#2_v1_rr2.wav lokey=47 hikey=47 pitch_keycenter=49 lovel=0 hivel=127 volume=9.03 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A1_v1_rr2.wav lokey=45 hikey=46 pitch_keycenter=45 lovel=0 hivel=127 volume=14.62 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C#2_v1_rr2.wav lokey=47 hikey=47 pitch_keycenter=49 lovel=0 hivel=127 volume=18.03 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C1_v1_rr2.wav lokey=35 hikey=35 pitch_keycenter=36 lovel=0 hivel=62 volume=9.29 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C1_v1_rr2.wav lokey=36 hikey=36 pitch_keycenter=36 lovel=0 hivel=62 volume=6.28 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_D1_v1_rr2.wav lokey=37 hikey=38 pitch_keycenter=38 lovel=0 hivel=127 volume=9.9 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_D1_v1_rr2.wav lokey=37 hikey=38 pitch_keycenter=38 lovel=0 hivel=127 volume=18.9 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E0_v1_rr2.wav lokey=24 hikey=28 pitch_keycenter=28 lovel=0 hivel=62 volume=22.73 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E1_v1_rr2.wav lokey=39 hikey=40 pitch_keycenter=40 lovel=0 hivel=62 volume=13.92 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_F#0_v1_rr2.wav lokey=29 hikey=30 pitch_keycenter=30 lovel=0 hivel=62 volume=23.59 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_F#1_v1_rr2.wav lokey=41 hikey=42 pitch_keycenter=42 lovel=0 hivel=127 volume=14.61 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G#1_v1_rr2.wav lokey=43 hikey=44 pitch_keycenter=44 lovel=0 hivel=127 volume=5.33 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_F#1_v1_rr2.wav lokey=41 hikey=42 pitch_keycenter=42 lovel=0 hivel=127 volume=23.61 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G#1_v1_rr2.wav lokey=43 hikey=44 pitch_keycenter=44 lovel=0 hivel=127 volume=14.33 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G0_v1_rr2.wav lokey=31 hikey=32 pitch_keycenter=31 lovel=0 hivel=62 volume=20.45 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A#0_v3_rr2.wav lokey=33 hikey=34 pitch_keycenter=34 lovel=63 hivel=127 volume=16.19 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C1_v3_rr2.wav lokey=35 hikey=35 pitch_keycenter=36 lovel=63 hivel=127 volume=16.48 lorand=0.5 hirand=1.0
@@ -963,21 +1491,21 @@ ampeg_attack=0.001 ampeg_release=4
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_A4_p_RR1.wav lokey=68 hikey=70 pitch_keycenter=69 lovel=0 hivel=62 volume=27.54 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_A5_p_RR1.wav lokey=80 hikey=84 pitch_keycenter=81 lovel=0 hivel=62 volume=16.48 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_C4_p_RR1.wav lokey=59 hikey=61 pitch_keycenter=60 lovel=0 hivel=62 volume=19.32 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_C5_p_RR1.wav lokey=71 hikey=73 pitch_keycenter=72 lovel=0 hivel=62 volume=14.77 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_C5_p_RR1.wav lokey=71 hikey=73 pitch_keycenter=72 lovel=0 hivel=62 volume=23.77 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_E4_p_RR1.wav lokey=62 hikey=65 pitch_keycenter=64 lovel=0 hivel=62 volume=19.01 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_E5_p_RR1.wav lokey=74 hikey=77 pitch_keycenter=76 lovel=0 hivel=62 volume=13.17 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_E5_p_RR1.wav lokey=74 hikey=77 pitch_keycenter=76 lovel=0 hivel=62 volume=22.17 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_G3_p_RR1.wav lokey=55 hikey=55 pitch_keycenter=55 lovel=0 hivel=62 volume=27.89 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_G4_p_RR1.wav lokey=66 hikey=67 pitch_keycenter=67 lovel=0 hivel=62 volume=10.97 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_G5_p_RR1.wav lokey=78 hikey=79 pitch_keycenter=79 lovel=0 hivel=62 volume=10.48 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_G5_p_RR1.wav lokey=78 hikey=79 pitch_keycenter=79 lovel=0 hivel=62 volume=19.48 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_A3_f_RR1.wav lokey=56 hikey=58 pitch_keycenter=57 lovel=63 hivel=127 volume=20.31 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_A4_f_RR1.wav lokey=68 hikey=70 pitch_keycenter=69 lovel=63 hivel=127 volume=17.37 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_A5_f_RR1.wav lokey=80 hikey=84 pitch_keycenter=81 lovel=63 hivel=127 volume=6.39 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_A6_f_RR1.wav lokey=91 hikey=94 pitch_keycenter=93 lovel=0 hivel=127 volume=9.15 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_A6_f_RR1.wav lokey=91 hikey=94 pitch_keycenter=93 lovel=0 hivel=127 volume=18.15 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_C4_f_RR1.wav lokey=59 hikey=61 pitch_keycenter=60 lovel=63 hivel=127 volume=5.42 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_C5_f_RR1.wav lokey=71 hikey=75 pitch_keycenter=72 lovel=63 hivel=127 volume=3.69 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_E4_f_RR1.wav lokey=62 hikey=65 pitch_keycenter=64 lovel=63 hivel=127 volume=17.89 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_E5_f_RR1.wav lokey=76 hikey=76 pitch_keycenter=76 lovel=63 hivel=127 volume=9.63 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_E6_f_RR1.wav lokey=85 hikey=90 pitch_keycenter=88 lovel=0 hivel=127 volume=16.13 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_E6_f_RR1.wav lokey=85 hikey=90 pitch_keycenter=88 lovel=0 hivel=127 volume=25.13 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_G3_f_RR1.wav lokey=55 hikey=55 pitch_keycenter=55 lovel=63 hivel=127 volume=23.52 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_G4_f_RR1.wav lokey=66 hikey=67 pitch_keycenter=67 lovel=63 hivel=127 volume=11.07 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_G5_f_RR1.wav lokey=77 hikey=79 pitch_keycenter=79 lovel=63 hivel=127 volume=7.15 lorand=0.0 hirand=0.5
@@ -987,19 +1515,19 @@ ampeg_attack=0.001 ampeg_release=4
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_C4_p_RR2.wav lokey=59 hikey=61 pitch_keycenter=60 lovel=0 hivel=62 volume=16.84 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_C5_p_RR2.wav lokey=71 hikey=75 pitch_keycenter=72 lovel=0 hivel=62 volume=14.63 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_E4_p_RR2.wav lokey=62 hikey=65 pitch_keycenter=64 lovel=0 hivel=62 volume=26.88 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_E5_p_RR2.wav lokey=76 hikey=77 pitch_keycenter=76 lovel=0 hivel=62 volume=16.02 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_E5_p_RR2.wav lokey=76 hikey=77 pitch_keycenter=76 lovel=0 hivel=62 volume=25.02 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_G4_p_RR2.wav lokey=66 hikey=67 pitch_keycenter=67 lovel=0 hivel=62 volume=10.52 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_G5_p_RR2.wav lokey=78 hikey=79 pitch_keycenter=79 lovel=0 hivel=62 volume=10.91 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_G5_p_RR2.wav lokey=78 hikey=79 pitch_keycenter=79 lovel=0 hivel=62 volume=19.91 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_A3_f_RR2.wav lokey=56 hikey=58 pitch_keycenter=57 lovel=63 hivel=127 volume=19.49 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_A4_f_RR2.wav lokey=68 hikey=70 pitch_keycenter=69 lovel=63 hivel=127 volume=15.73 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_A5_f_RR2.wav lokey=80 hikey=84 pitch_keycenter=81 lovel=63 hivel=127 volume=5.11 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_A6_f_RR2.wav lokey=91 hikey=94 pitch_keycenter=93 lovel=0 hivel=127 volume=8.92 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_A6_f_RR2.wav lokey=91 hikey=94 pitch_keycenter=93 lovel=0 hivel=127 volume=17.92 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_C4_f_RR2.wav lokey=59 hikey=61 pitch_keycenter=60 lovel=63 hivel=127 volume=7.28 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_C5_f_RR2.wav lokey=71 hikey=75 pitch_keycenter=72 lovel=63 hivel=127 volume=4.07 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_C7_f.wav lokey=95 hikey=96 pitch_keycenter=96 lovel=0 hivel=127 volume=8.69 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_C7_f.wav lokey=95 hikey=96 pitch_keycenter=96 lovel=0 hivel=127 volume=17.69 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_E4_f_RR2.wav lokey=62 hikey=65 pitch_keycenter=64 lovel=63 hivel=127 volume=14.65 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_E5_f_RR2.wav lokey=76 hikey=76 pitch_keycenter=76 lovel=63 hivel=127 volume=9.69 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_E6_f_RR2.wav lokey=85 hikey=90 pitch_keycenter=88 lovel=0 hivel=127 volume=12.23 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_E6_f_RR2.wav lokey=85 hikey=90 pitch_keycenter=88 lovel=0 hivel=127 volume=21.23 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_G3_f_RR2.wav lokey=55 hikey=55 pitch_keycenter=55 lovel=0 hivel=127 volume=13.34 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_G4_f_RR2.wav lokey=66 hikey=67 pitch_keycenter=67 lovel=63 hivel=127 volume=9.16 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Violin/Pizz/LLVln_Pizz_G5_f_RR2.wav lokey=77 hikey=79 pitch_keycenter=79 lovel=63 hivel=127 volume=7.04 lorand=0.5 hirand=1.0
@@ -1319,18 +1847,18 @@ ampeg_attack=0.001 ampeg_release=4
 ampeg_attack=0.001 ampeg_release=3
 <group>
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_A#0_v1_rr1.wav lokey=33 hikey=34 pitch_keycenter=34 lovel=0 hivel=62 volume=10.16 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_A1_v1_rr1.wav lokey=45 hikey=46 pitch_keycenter=45 lovel=0 hivel=127 volume=5.84 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_B2_v1_rr1.wav lokey=58 hikey=60 pitch_keycenter=59 lovel=0 hivel=127 volume=11.57 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_C#2_v1_rr1.wav lokey=47 hikey=50 pitch_keycenter=49 lovel=0 hivel=127 volume=12.72 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_A1_v1_rr1.wav lokey=45 hikey=46 pitch_keycenter=45 lovel=0 hivel=127 volume=14.84 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_B2_v1_rr1.wav lokey=58 hikey=60 pitch_keycenter=59 lovel=0 hivel=127 volume=20.57 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_C#2_v1_rr1.wav lokey=47 hikey=50 pitch_keycenter=49 lovel=0 hivel=127 volume=21.72 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_C1_v1_rr1.wav lokey=35 hikey=36 pitch_keycenter=36 lovel=0 hivel=62 volume=11.59 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_D1_v1_rr1.wav lokey=37 hikey=38 pitch_keycenter=38 lovel=0 hivel=62 volume=13.68 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_E0_v1_rr1.wav lokey=24 hikey=28 pitch_keycenter=28 lovel=0 hivel=62 volume=23.39 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_E1_v1_rr1.wav lokey=39 hikey=40 pitch_keycenter=40 lovel=0 hivel=62 volume=22.18 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_E2_v1_rr1.wav lokey=51 hikey=53 pitch_keycenter=52 lovel=0 hivel=127 volume=16.03 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_E2_v1_rr1.wav lokey=51 hikey=53 pitch_keycenter=52 lovel=0 hivel=127 volume=25.03 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#0_v1_rr1.wav lokey=29 hikey=30 pitch_keycenter=30 lovel=0 hivel=62 volume=16.36 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#1_v1_rr1.wav lokey=41 hikey=42 pitch_keycenter=42 lovel=0 hivel=127 volume=13.88 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_G#1_v1_rr1.wav lokey=43 hikey=44 pitch_keycenter=44 lovel=0 hivel=127 volume=2.56 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_G#2_v1_rr1.wav lokey=54 hikey=57 pitch_keycenter=56 lovel=0 hivel=127 volume=15.32 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#1_v1_rr1.wav lokey=41 hikey=42 pitch_keycenter=42 lovel=0 hivel=127 volume=22.88 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_G#1_v1_rr1.wav lokey=43 hikey=44 pitch_keycenter=44 lovel=0 hivel=127 volume=11.56 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_G#2_v1_rr1.wav lokey=54 hikey=57 pitch_keycenter=56 lovel=0 hivel=127 volume=24.32 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_G0_v1_rr1.wav lokey=31 hikey=32 pitch_keycenter=31 lovel=0 hivel=62 volume=14.87 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_A#0_v3_rr1.wav lokey=33 hikey=34 pitch_keycenter=34 lovel=63 hivel=127 volume=8.25 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_C1_v3_rr1.wav lokey=35 hikey=36 pitch_keycenter=36 lovel=63 hivel=127 volume=13.1 lorand=0.0 hirand=0.5
@@ -1340,18 +1868,18 @@ ampeg_attack=0.001 ampeg_release=3
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#0_v3_rr1.wav lokey=29 hikey=30 pitch_keycenter=30 lovel=63 hivel=127 volume=16.41 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_G0_v3_rr1.wav lokey=31 hikey=32 pitch_keycenter=31 lovel=63 hivel=127 volume=14.59 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_A#0_v1_rr2.wav lokey=33 hikey=34 pitch_keycenter=34 lovel=0 hivel=62 volume=11.16 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_A1_v1_rr2.wav lokey=45 hikey=46 pitch_keycenter=45 lovel=0 hivel=127 volume=6.28 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_B2_v1_rr2.wav lokey=58 hikey=60 pitch_keycenter=59 lovel=0 hivel=127 volume=7.49 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_C#2_v1_rr2.wav lokey=47 hikey=50 pitch_keycenter=49 lovel=0 hivel=127 volume=10.15 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_A1_v1_rr2.wav lokey=45 hikey=46 pitch_keycenter=45 lovel=0 hivel=127 volume=15.28 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_B2_v1_rr2.wav lokey=58 hikey=60 pitch_keycenter=59 lovel=0 hivel=127 volume=16.49 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_C#2_v1_rr2.wav lokey=47 hikey=50 pitch_keycenter=49 lovel=0 hivel=127 volume=19.15 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_C1_v1_rr2.wav lokey=35 hikey=36 pitch_keycenter=36 lovel=0 hivel=62 volume=13.57 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_D1_v1_rr2.wav lokey=37 hikey=38 pitch_keycenter=38 lovel=0 hivel=62 volume=12.42 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_E0_v1_rr2.wav lokey=24 hikey=28 pitch_keycenter=28 lovel=0 hivel=62 volume=18.53 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_E1_v1_rr2.wav lokey=39 hikey=40 pitch_keycenter=40 lovel=0 hivel=62 volume=22.52 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_E2_v1_rr2.wav lokey=51 hikey=53 pitch_keycenter=52 lovel=0 hivel=127 volume=17.62 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_E2_v1_rr2.wav lokey=51 hikey=53 pitch_keycenter=52 lovel=0 hivel=127 volume=26.62 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#0_v1_rr2.wav lokey=29 hikey=30 pitch_keycenter=30 lovel=0 hivel=62 volume=13.99 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#1_v1_rr2.wav lokey=41 hikey=42 pitch_keycenter=42 lovel=0 hivel=127 volume=14.15 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_G#1_v1_rr2.wav lokey=43 hikey=44 pitch_keycenter=44 lovel=0 hivel=127 volume=0.63 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_G#2_v1_rr2.wav lokey=54 hikey=57 pitch_keycenter=56 lovel=0 hivel=127 volume=10.48 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#1_v1_rr2.wav lokey=41 hikey=42 pitch_keycenter=42 lovel=0 hivel=127 volume=23.15 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_G#1_v1_rr2.wav lokey=43 hikey=44 pitch_keycenter=44 lovel=0 hivel=127 volume=9.63 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_G#2_v1_rr2.wav lokey=54 hikey=57 pitch_keycenter=56 lovel=0 hivel=127 volume=19.48 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_G0_v1_rr2.wav lokey=31 hikey=32 pitch_keycenter=31 lovel=0 hivel=62 volume=14.75 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_A#0_v3_rr2.wav lokey=33 hikey=34 pitch_keycenter=34 lovel=63 hivel=127 volume=8.12 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_C1_v3_rr2.wav lokey=35 hikey=36 pitch_keycenter=36 lovel=63 hivel=127 volume=10.91 lorand=0.5 hirand=1.0
@@ -1366,16 +1894,16 @@ ampeg_attack=0.001 ampeg_release=3
 ampeg_attack=0.001 ampeg_release=3
 <group>
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_A#0_v1_rr1.wav lokey=33 hikey=34 pitch_keycenter=34 lovel=0 hivel=62 volume=10.16 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_A1_v1_rr1.wav lokey=45 hikey=46 pitch_keycenter=45 lovel=0 hivel=127 volume=2.83 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_C#2_v1_rr1.wav lokey=47 hikey=47 pitch_keycenter=49 lovel=0 hivel=127 volume=9.71 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_A1_v1_rr1.wav lokey=45 hikey=46 pitch_keycenter=45 lovel=0 hivel=127 volume=11.83 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_C#2_v1_rr1.wav lokey=47 hikey=47 pitch_keycenter=49 lovel=0 hivel=127 volume=18.71 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_C1_v1_rr1.wav lokey=35 hikey=35 pitch_keycenter=36 lovel=0 hivel=62 volume=11.59 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_C1_v1_rr1.wav lokey=36 hikey=36 pitch_keycenter=36 lovel=0 hivel=62 volume=8.58 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_D1_v1_rr1.wav lokey=37 hikey=38 pitch_keycenter=38 lovel=0 hivel=62 volume=10.67 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_E0_v1_rr1.wav lokey=24 hikey=28 pitch_keycenter=28 lovel=0 hivel=62 volume=23.39 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_E1_v1_rr1.wav lokey=39 hikey=40 pitch_keycenter=40 lovel=0 hivel=62 volume=19.17 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#0_v1_rr1.wav lokey=29 hikey=30 pitch_keycenter=30 lovel=0 hivel=62 volume=16.36 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#1_v1_rr1.wav lokey=41 hikey=42 pitch_keycenter=42 lovel=0 hivel=127 volume=10.87 lorand=0.0 hirand=0.5
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_G#1_v1_rr1.wav lokey=43 hikey=44 pitch_keycenter=44 lovel=0 hivel=127 volume=-0.45 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#1_v1_rr1.wav lokey=41 hikey=42 pitch_keycenter=42 lovel=0 hivel=127 volume=19.87 lorand=0.0 hirand=0.5
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_G#1_v1_rr1.wav lokey=43 hikey=44 pitch_keycenter=44 lovel=0 hivel=127 volume=8.55 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_G0_v1_rr1.wav lokey=31 hikey=32 pitch_keycenter=31 lovel=0 hivel=62 volume=14.87 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_A#0_v3_rr1.wav lokey=33 hikey=34 pitch_keycenter=34 lovel=63 hivel=127 volume=8.25 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_C1_v3_rr1.wav lokey=35 hikey=35 pitch_keycenter=36 lovel=63 hivel=127 volume=13.1 lorand=0.0 hirand=0.5
@@ -1386,16 +1914,16 @@ ampeg_attack=0.001 ampeg_release=3
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#0_v3_rr1.wav lokey=29 hikey=30 pitch_keycenter=30 lovel=63 hivel=127 volume=16.41 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_G0_v3_rr1.wav lokey=31 hikey=32 pitch_keycenter=31 lovel=63 hivel=127 volume=14.59 lorand=0.0 hirand=0.5
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_A#0_v1_rr2.wav lokey=33 hikey=34 pitch_keycenter=34 lovel=0 hivel=62 volume=11.16 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_A1_v1_rr2.wav lokey=45 hikey=46 pitch_keycenter=45 lovel=0 hivel=127 volume=3.27 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_C#2_v1_rr2.wav lokey=47 hikey=47 pitch_keycenter=49 lovel=0 hivel=127 volume=7.14 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_A1_v1_rr2.wav lokey=45 hikey=46 pitch_keycenter=45 lovel=0 hivel=127 volume=12.27 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_C#2_v1_rr2.wav lokey=47 hikey=47 pitch_keycenter=49 lovel=0 hivel=127 volume=16.14 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_C1_v1_rr2.wav lokey=35 hikey=35 pitch_keycenter=36 lovel=0 hivel=62 volume=13.57 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_C1_v1_rr2.wav lokey=36 hikey=36 pitch_keycenter=36 lovel=0 hivel=62 volume=10.56 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_D1_v1_rr2.wav lokey=37 hikey=38 pitch_keycenter=38 lovel=0 hivel=62 volume=9.41 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_E0_v1_rr2.wav lokey=24 hikey=28 pitch_keycenter=28 lovel=0 hivel=62 volume=18.53 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_E1_v1_rr2.wav lokey=39 hikey=40 pitch_keycenter=40 lovel=0 hivel=62 volume=19.51 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#0_v1_rr2.wav lokey=29 hikey=30 pitch_keycenter=30 lovel=0 hivel=62 volume=13.99 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#1_v1_rr2.wav lokey=41 hikey=42 pitch_keycenter=42 lovel=0 hivel=127 volume=11.14 lorand=0.5 hirand=1.0
-<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_G#1_v1_rr2.wav lokey=43 hikey=44 pitch_keycenter=44 lovel=0 hivel=127 volume=-2.38 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#1_v1_rr2.wav lokey=41 hikey=42 pitch_keycenter=42 lovel=0 hivel=127 volume=20.14 lorand=0.5 hirand=1.0
+<region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_G#1_v1_rr2.wav lokey=43 hikey=44 pitch_keycenter=44 lovel=0 hivel=127 volume=6.62 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_G0_v1_rr2.wav lokey=31 hikey=32 pitch_keycenter=31 lovel=0 hivel=62 volume=14.75 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_A#0_v3_rr2.wav lokey=33 hikey=34 pitch_keycenter=34 lovel=63 hivel=127 volume=8.12 lorand=0.5 hirand=1.0
 <region> sample=Strings/Solo Contrabass/Spic/BKCtbss_Spic_C1_v3_rr2.wav lokey=35 hikey=35 pitch_keycenter=36 lovel=63 hivel=127 volume=10.91 lorand=0.5 hirand=1.0

@@ -448,7 +448,10 @@ own (found by measuring, `live-keys-orchestra`'s `analyse_samples`) played with 
 20 dB and more from key to key). Details: `docs/architecture/instruments.md`.
 
 **Strings, done 2026-12-11** (`builtin:strings`): Full / Violins / Violas / Cellos / Contrabass /
-Solo violin / Harp × Sustain / Tremolo / Pizzicato / Spiccato. Next, by ear: the section
+Solo violin / Harp × Sustain / Tremolo / Pizzicato / Spiccato. For live playing, not composing
+(decided 2026-12-11): velocity always sets the level; the sustains' soft and loud recordings
+blend by velocity by default, or by the mod wheel while held (Layers: Mod wheel) — the
+libraries' CC 1 "dynamics" —; Expression (a control, and CC 11) is plain volume, never needed. Next, by ear: the section
 balance in Full, the loops over long holds, the velocity crossfades. Later: Brass and
 Woodwinds; Bigcat Cello as a second cello section once SFZ v2's LFOs/envelopes exist; a
 synthesised "aah" pad in place of a choir.

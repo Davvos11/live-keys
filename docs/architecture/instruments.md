@@ -46,7 +46,8 @@ play at key-up regardless. `off_by`, `polyphony` (per group) and `note_polyphony
 oldest voices (`off_mode`/`off_time`) — `note_selfmask` (default on) spares voices louder than the
 new note, so a softer re-strike plays alongside a louder one, as on a piano; a full pool steals the oldest fading, then released,
 then sounding voice. Gains: velocity curve with `amp_veltrack` (sfizz's formula), velocity
-crossfades, `amp_keytrack`, then a 2×2 width/pan matrix ramped per block. **Modulation**
+crossfades, controller crossfades (`xfin_loccN`/`xfin_hiccN`, `xfout_*`, `xf_cccurve`; followed
+live, like `amplitude_onccN`), `amp_keytrack`, then a 2×2 width/pan matrix ramped per block. **Modulation**
 (from `live-keys-dsp`): one filter per voice when `cutoff` is given (`fil_type`, `resonance`,
 `fil_gain`, key/velocity tracking), the filter and pitch envelopes (`fileg_*`/`pitcheg_*`,
 depth in cents; sustain defaults to 0 as in SFZ) and SFZ v1's three LFOs (`amplfo_*` in dB,
@@ -283,8 +284,9 @@ file under its own name is complete, `is_installed` is every listed file present
 interrupted install picks up where it stopped. Same TLS set-up as the piano's (rustls with the
 system's certificates, ring).
 
-**Strings** (`strings.rs`, `strings.sfz`): `CONTROLS` (8: Section and Articulation, choices;
-Dynamics, Brightness, Attack, Release, Stereo width, Tune) driving controllers 200–207 —
+**Strings** (`strings.rs`, `strings.sfz`): `CONTROLS` (10: Section and Articulation, choices;
+Dynamics, Brightness, Attack, Release, Stereo width, Tune, Expression, Layers) driving
+controllers 200–209 —
 beyond MIDI's 0–127, so a keyboard's knobs can't move them; a choice's value selects its
 regions by `locc`/`hicc` — and `PRESETS`. Sections: Full, Violins, Violas, Cellos, Contrabass
 (solo), Solo violin, Harp (one articulation); articulations: Sustain (with vibrato), Tremolo,
@@ -294,8 +296,12 @@ keys. The SFZ is generated (a one-off script, not kept) from VSCO's own SFZ file
 and velocity mapping and round robins — and from `examples/analyse_samples.rs`' measurements:
 VSCO's recordings vary 20 dB and more from key to key, so each region's `volume` brings its
 sample to one level (a sustain's loop RMS, a short note's loudest 100 ms) for the loudest
-velocity layer and 9 dB less per softer one, Dynamics (velocity tracking, 60 % by default)
-adding the rest; the sustained layers crossfade over ±10 velocity steps around VSCO's split.
+velocity layer and 9 dB less per softer one (layers counted per key: some keys have fewer
+recordings), Dynamics (velocity tracking, 60 % by default) adding the rest. **Layers** picks how
+a sustain's or tremolo's recordings blend: Velocity — they crossfade over ±10 velocity steps
+around VSCO's split, at note-on — or Mod wheel — the wheel crossfades them live over its whole
+travel (layer k of n full at k/(n−1), soft at rest), velocity then only setting the level
+(each sustained region is in the SFZ twice, one copy per mode, chosen by `locc209`).
 VSCO's sustains aren't looped and end after 6–20 s: `analyse_samples` finds a loop in each
 sustain and tremolo — the steady part is where the 20 ms level is within 3 dB of the median
 (an accented tremolo attack isn't the level), the loop runs from early in it to late in it at
@@ -304,7 +310,8 @@ the start moves to where the audio correlates best with the end's; played as `lo
 with `loop_crossfade` 0.5 s (sections) or 0.25 s (solo), and the recording's own release after
 the key. Median loop 6 s; level steps between a loop's ends 0.01 dB median, a few up to 2.5 dB
 (soft viola F3, two solo samples). Attack and Release apply to sustains and tremolos; the short
-articulations keep VSCO's release. CC 11 is expression. `load(sample_dir, preload)` as the
+articulations keep VSCO's release. Expression is a control (live, `x²`, so MIDI learn can put it
+on a pedal or the mod wheel) and CC 11 too; the two multiply. `load(sample_dir, preload)` as the
 piano's.
 
 

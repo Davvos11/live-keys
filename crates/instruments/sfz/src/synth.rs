@@ -5,7 +5,7 @@
 //! shared, immutable instrument.
 
 use crate::instrument::{CC_COUNT, Instrument};
-use crate::region::{Generator, LfoSettings, LoopMode, OffMode, Region, Source, Target, Trigger};
+use crate::region::{CcRange, Generator, LfoSettings, LoopMode, OffMode, Region, Source, Target, Trigger};
 use crate::sample::Sample;
 use crate::stream::{StreamClient, StreamData};
 use live_keys_dsp::convert::{cents_to_ratio, db_to_gain};
@@ -674,6 +674,21 @@ fn crossfade_out(velocity: u8, lo: u8, hi: u8) -> f32 {
     }
 }
 
+/// A controller crossfade's gain at `value` (0..=127): rising over the range
+/// (`fade_in`) or falling; equal-power if `power`.
+fn controller_fade(range: &CcRange, value: f32, fade_in: bool, power: bool) -> f32 {
+    // The end that's full first, so an empty range (the defaults) is full.
+    let x = match fade_in {
+        true if value >= range.hi => 1.0,
+        true if value <= range.lo => 0.0,
+        false if value <= range.lo => 1.0,
+        false if value >= range.hi => 0.0,
+        true => (value - range.lo) / (range.hi - range.lo),
+        false => (range.hi - value) / (range.hi - range.lo),
+    };
+    if power { x.sqrt() } else { x }
+}
+
 /// What follows the controllers while a voice plays, read once per block.
 struct Live {
     /// Output = [ll·L + rl·R, lr·L + rr·R].
@@ -738,6 +753,12 @@ fn live_values(instrument: &Instrument, region: &Region, cc: &[f32; CC_COUNT], v
             Target::PitchLfoFreq => live.pitchlfo_freq += value,
             _ => {}
         }
+    }
+    for range in &region.xfin_cc {
+        amplitude *= controller_fade(range, cc[range.cc as usize % CC_COUNT] * 127.0, true, region.xf_cc_power);
+    }
+    for range in &region.xfout_cc {
+        amplitude *= controller_fade(range, cc[range.cc as usize % CC_COUNT] * 127.0, false, region.xf_cc_power);
     }
     let gain = voice.base_gain * amplitude * db_to_gain(volume);
     // Width mixes the channels (100: as recorded, 0: mono, −100: swapped), then
@@ -1068,6 +1089,32 @@ mod tests {
         };
         assert_eq!(crossings(0), 21); // 440 Hz for 50 ms, from phase 0
         assert!(crossings(127) > 25, "{}", crossings(127));
+    }
+
+    #[test]
+    fn controller_crossfades_follow_the_controller() {
+        let mut s = synth(
+            "<region> key=60 sample=*square xfout_locc1=0 xfout_hicc1=127 xf_cccurve=gain
+             <region> key=72 sample=*square xfin_locc1=0 xfin_hicc1=127 xf_cccurve=gain
+             <region> key=50 sample=*square xfin_hicc2=0 xfout_locc3=127",
+        );
+        let level = |s: &mut Synth, key| {
+            s.all_sound_off();
+            s.note_on(0, key, 127);
+            peak(s, 200)
+        };
+        s.control_change(0, 1, 0);
+        let (soft, loud) = (level(&mut s, 60), level(&mut s, 72));
+        assert!(soft > 0.9 && loud < 1e-3, "{soft} {loud}");
+        // Held, the note follows the controller.
+        s.control_change(0, 1, 127);
+        let after = peak(&mut s, 200);
+        assert!(after > 0.9, "{after}");
+        s.control_change(0, 1, 32);
+        assert!((level(&mut s, 60) - 0.75).abs() < 0.03);
+        // Only one end given: the defaults leave the region full.
+        s.control_change(0, 3, 127);
+        assert!(level(&mut s, 50) > 0.9);
     }
 
     #[test]

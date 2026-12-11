@@ -8,7 +8,9 @@
     { "id": "attack", "label": "Attack", "target": { "param": "attack" } },
     { "id": "release", "label": "Release", "target": { "param": "release" } },
     { "id": "width", "label": "Width", "name": "Stereo width", "target": { "param": "width" } },
-    { "id": "tune", "label": "Tune", "target": { "param": "tune" } }
+    { "id": "tune", "label": "Tune", "target": { "param": "tune" } },
+    { "id": "expression", "label": "Expr", "name": "Expression", "target": { "param": "expression" } },
+    { "id": "layers", "label": "Layers", "widget": "lever", "choices": ["Vel.", "Wheel"], "target": { "param": "layers" } }
   ],
-  "row": ["section", "articulation", "dynamics", "brightness", "attack", "release", "width", "tune"]
+  "row": ["section", "articulation", "layers", "expression", "dynamics", "brightness", "attack", "release", "width", "tune"]
 }
