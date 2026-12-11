@@ -416,22 +416,45 @@ Presets as starting points (warm, airy, dark, string-ish).
 ## 4. Other sampled instruments
 
 Orchestral sounds (strings, brass, woodwinds, choir) and others, built from freely licensed
-SFZ or SF2 sets. Candidates to check one by one (licence, quality, size):
+SFZ or SF2 sets. Only **CC0 / CC BY** sets (without NonCommercial or ShareAlike strings attached
+to our code), delivered like the piano's samples: downloaded on request, never shipped.
 
-- **VSCO 2 Community Edition** (orchestral, believed CC0);
-- **Sonatina Symphonic Orchestra** (orchestral, Creative Commons Sampling Plus — check
-  whether that allows redistribution in our case);
-- **sfzinstruments.github.io** and **FreePats** (various, licence per instrument);
-- Karoryfer and similar (various licences).
+**Candidates, checked 2026-12-11** (licence read on each set's own page or LICENSE file):
+- **VSCO 2 Community Edition** (Versilian Studios, sgossner/VSCO-2-CE, tag 1.1.0): **CC0 1.0**.
+  Strings: violin, viola and cello sections, solo violin, solo contrabass (sustain with
+  vibrato, tremolo, pizzicato, spiccato), harp; brass: trumpet (two mutes), horn, trombones,
+  tuba; woodwinds: flute, piccolo, oboe, clarinet, bassoon; timpani, mallets, organ. 3.2 GB of
+  16/24-bit 44.1 kHz WAV, two velocity layers mostly, very plain SFZ (all of it ours already
+  parses); sustains **not looped** (6–20 s). **Chosen.**
+- Karoryfer's free sets on sfzinstruments (each **CC0**): Bigcat Cello (4- and 8-player cello
+  section; uses SFZ v2 numbered LFOs/envelopes and legato, which we lack), D. Smolken Double
+  Bass, War Tuba, Bear Sax, Weresax; **CC BY 4.0**: MTG Solo Sax, Ixox Flute. Additions later.
+- VCSL (Versilian Community Sample Library, CC0): no bowed strings, brass or choir.
+- Ruled out: Sonatina Symphonic Orchestra (CC Sampling Plus 1.0, retired: whole-work
+  redistribution non-commercial only — also the only free choir found), Virtual Playing
+  Orchestra (mixed: Sampling Plus, CC BY-SA), Philharmonia samples (terms not readable),
+  University of Iowa MIS (free use, no named licence; raw chromatic scales), FreePats' GM set
+  (GPL-3), FluidR3 / MuseScore General (MIT, outside our rule; GM quality), Karoryfer's
+  commercial sets. **No usable choir.**
 
-Only **CC0 / CC-BY** (or similar, without NonCommercial or ShareAlike strings attached to our
-code) sets get shipped. Delivered like the piano's samples: downloaded on request.
+**Decided (2026-12-11):** one built-in instrument **per family** (Strings first; Brass and
+Woodwinds later on the same samples), not one Orchestra with everything: a family's download
+is its own (the strings need 700 MB of VSCO's 3.2 GB), and fewer samples are held in memory.
+Within a family, a choice of sound (Section, Articulation) and a few controls, on the SFZ
+engine. The samples are fetched file by file at a pinned commit into one shared folder
+(`samples/vsco2/`), each family listing what it needs. VSCO's sustains get loop points of our
+own (found by measuring, `live-keys-orchestra`'s `analyse_samples`) played with a crossfade
+(the engine's new `loop_crossfade`), and its regions' levels evened out (its recordings vary
+20 dB and more from key to key). Details: `docs/architecture/instruments.md`.
 
-This could be one built-in **sampler instrument** with a curated library (a choice of sound,
-then a few controls per sound), sharing the piano's sampler core, rather than one plugin per
-sound. The engine question from the piano decides this too. Note: FluidSynth, the usual SF2
-player, is LGPL-2.1, which `cargo deny` would refuse; SF2 files would be converted, or read by
-our own core.
+**Strings, done 2026-12-11** (`builtin:strings`): Full / Violins / Violas / Cellos / Contrabass /
+Solo violin / Harp × Sustain / Tremolo / Pizzicato / Spiccato. Next, by ear: the section
+balance in Full, the loops over long holds, the velocity crossfades. Later: Brass and
+Woodwinds; Bigcat Cello as a second cello section once SFZ v2's LFOs/envelopes exist; a
+synthesised "aah" pad in place of a choir.
+
+Note: FluidSynth, the usual SF2 player, is LGPL-2.1, which `cargo deny` would refuse; SF2 files
+would be converted, or read by our own core.
 
 ## Sources
 
@@ -442,5 +465,10 @@ our own core.
   [repository](https://github.com/sfzinstruments/SalamanderGrandPiano) (CC-BY 3.0),
   [FreePats](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html),
   [Accurate-Salamander](https://www.ir.isas.jaxa.jp/~cyamauch/AccurateSalamander/)
+- Orchestral samples: [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) (CC0),
+  [sfzinstruments' strings](https://sfzinstruments.github.io/strings),
+  [Sonatina](https://github.com/peastman/sso),
+  [Virtual Playing Orchestra](http://virtualplaying.com/virtual-playing-orchestra/),
+  [Iowa MIS](https://theremin.music.uiowa.edu/MIS.html)
 - Modelled pianos: [OpenWurli](https://github.com/hal0zer0/openwurli),
   [FigBug/Piano](https://github.com/figbug/piano)

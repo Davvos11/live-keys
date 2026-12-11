@@ -57,6 +57,7 @@ assets = [
     ["ui/assets/icons/LICENSE", "usr/share/doc/live-keys/Lucide-LICENSE.txt", "644"],
     ["ui/assets/photos/CREDITS.md", "usr/share/doc/live-keys/photo-credits.md", "644"],
     ["../instruments/piano/CREDITS.md", "usr/share/doc/live-keys/piano-credits.md", "644"],
+    ["../instruments/orchestra/CREDITS.md", "usr/share/doc/live-keys/orchestra-credits.md", "644"],
 ]
 
 # The same package, plus the APT repository as a source (and its key), so later releases come

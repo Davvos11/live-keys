@@ -63,7 +63,7 @@ cargo run -p live-keys-plugin-check --release [-- <filter>]
 cargo test -p live-keys-core -p live-keys-lv2-host -p live-keys-engine -p live-keys-vst3-host \
   -p live-keys-clap-host -p live-keys-gui -p live-keys-sfz -p live-keys-dsp -p live-keys-piano \
   -p live-keys-builtin -p live-keys-surfaces -p live-keys-instrument \
-  -p live-keys-epiano   # the crates with unit tests
+  -p live-keys-epiano -p live-keys-orchestra   # the crates with unit tests
 ```
 
 Smoke tests, examples (the instruments' offline renders and live play included) and GUI dev modes (`SLINT_LIVE_PREVIEW`, `LIVE_KEYS_MOCK_DATA`):
@@ -96,7 +96,8 @@ intermediate edit) and fix what it flags. There is no lint/test CI.
   in `photos/CREDITS.md`, checked on the file's own page (no CC BY(-SA), Unsplash/Pexels/Pixabay).
   These licence files ship in the tarball (`licenses/`) and `.deb`; a new kind of asset adds its own.
 - Our instruments' sample sets are downloaded on request, never shipped: CC0 or CC BY only,
-  credited. The piano SFZ is adapted from Salamander (CC BY 3.0); its `CREDITS.md` ships too.
+  credited. The piano SFZ is adapted from Salamander (CC BY 3.0), the strings' from VSCO 2 CE
+  (CC0); their `CREDITS.md` files ship too.
 
 ## Releases and dependencies
 
@@ -161,10 +162,10 @@ A Cargo workspace isolating format- and UI-specific unsafe/FFI code behind forma
 - **`crates/surfaces`** — control surfaces (MIDI controllers as banks of controls) as JSON:
   ports, pages, variants, shift twins, drivers (Nektar LX88+), default mappings, feedback.
   → `docs/architecture/surfaces.md`
-- **`crates/instruments/{common,sfz,dsp,piano,epiano}`**, **`crates/builtin`** — what cores
+- **`crates/instruments/{common,sfz,dsp,piano,orchestra,epiano}`**, **`crates/builtin`** — what cores
   share (`Control`, the state format, the `Engine` trait), our SFZ sampler (streaming, real-time
-  safe), DSP blocks, the Salamander piano and its sample download, the modelled electric piano
-  (tine and reed), and the `Builtin` plugin format wrapping any core. → `docs/architecture/instruments.md`
+  safe), DSP blocks, the Salamander piano and its sample download, the orchestral instruments
+  on VSCO 2 CE (strings so far), the modelled electric piano (tine and reed), and the `Builtin` plugin format wrapping any core. → `docs/architecture/instruments.md`
 - **`crates/plugin-check`** — end-to-end check against real plugins. → `docs/architecture/plugin-check.md`
 - **`crates/instrument-compare`** — renders fixed MIDI tests (notes, chords) offline on our
   instruments, LV2 plugins, GM soundfonts and SFZ instruments; levels, harmonics, decay, spectrograms side by side.

@@ -1,0 +1,14 @@
+{
+  "plugins": ["builtin:strings"],
+  "controls": [
+    { "id": "section", "label": "Section", "target": { "param": "section" } },
+    { "id": "articulation", "label": "Bowing", "name": "Articulation", "target": { "param": "articulation" } },
+    { "id": "dynamics", "label": "Touch", "name": "Dynamics", "target": { "param": "dynamics" } },
+    { "id": "brightness", "label": "Bright", "name": "Brightness", "target": { "param": "brightness" } },
+    { "id": "attack", "label": "Attack", "target": { "param": "attack" } },
+    { "id": "release", "label": "Release", "target": { "param": "release" } },
+    { "id": "width", "label": "Width", "name": "Stereo width", "target": { "param": "width" } },
+    { "id": "tune", "label": "Tune", "target": { "param": "tune" } }
+  ],
+  "row": ["section", "articulation", "dynamics", "brightness", "attack", "release", "width", "tune"]
+}

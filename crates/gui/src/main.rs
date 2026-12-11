@@ -112,10 +112,10 @@ struct SampleDownload {
 /// Offers the download (`AppState.download-state` 1).
 fn offer_download(app: &AppWindow, samples: &MissingSamples) {
     let state = app.global::<AppState>();
-    state.set_download_title(format!("Download the {}'s samples?", samples.instrument).into());
+    state.set_download_title(format!("Download samples for {}?", samples.instrument).into());
     state.set_download_text(
         format!(
-            "The {} plays the {} samples: {}. They're downloaded once, about {} MB ({} MB on disk), into {}.",
+            "{} needs the {} samples: {}. They're downloaded once, about {} MB ({} MB on disk), into {}.",
             samples.instrument,
             samples.name,
             samples.credit,
@@ -2039,7 +2039,7 @@ fn main() -> anyhow::Result<()> {
             let progress = Arc::new(DownloadProgress::default());
             current.progress = progress.clone();
             let samples = current.samples.clone();
-            let title = format!("Downloading the {}'s samples…", samples.instrument);
+            let title = format!("Downloading samples for {}…", samples.instrument);
             current.worker = Some(
                 std::thread::Builder::new()
                     .name("sample-download".into())

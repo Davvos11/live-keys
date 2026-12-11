@@ -223,6 +223,9 @@ pub struct Region {
     pub loop_mode: Option<LoopMode>,
     pub loop_start: Option<u32>,
     pub loop_end: Option<u32>,
+    /// Seconds before `loop_end` over which the loop's end fades into the
+    /// audio before its start (`loop_crossfade`, ARIA's), equal-power.
+    pub loop_crossfade: f32,
 
     // Conditions.
     /// Inclusive; `None` = the region has no key (it's triggered by a controller).
@@ -334,6 +337,7 @@ impl Default for Region {
             loop_mode: None,
             loop_start: None,
             loop_end: None,
+            loop_crossfade: 0.0,
             keys: Some((0, 127)),
             lovel: 1,
             hivel: 127,
@@ -469,6 +473,7 @@ impl Region {
             .map(|m| self.loop_mode = Some(m))),
             ("loop_start" | "loopstart", None) => ok(int(value).map(|v| self.loop_start = Some(v.max(0) as u32))),
             ("loop_end" | "loopend", None) => ok(int(value).map(|v| self.loop_end = Some(v.max(0) as u32))),
+            ("loop_crossfade", None) => ok(float(value).map(|v| self.loop_crossfade = v.max(0.0))),
 
             ("key", None) => ok(self.note_or_none(value, ctx).map(|k| {
                 self.keys = k.map(|k| (k, k));

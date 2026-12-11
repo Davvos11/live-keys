@@ -3,14 +3,16 @@
 //! next to the target, checks every file against the SHA-256 list compiled in
 //! (`salamander.sha256`; the tarball's own bytes aren't guaranteed stable, its
 //! files are), and only then moves the folder into place. Blocking: run it on a
-//! thread of its own, watching and cancelling it through a [`Progress`].
+//! thread of its own, watching and cancelling it through a [`DownloadProgress`].
 
 use anyhow::{Context, Result, bail};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::Ordering::Relaxed;
+
+use live_keys_instrument::DownloadProgress;
 
 /// The commit of sfzinstruments/SalamanderGrandPiano the manifest is for.
 pub const COMMIT: &str = "3382bf9496bba2486f5ab0de55a264d1dfc38404";
@@ -42,20 +44,9 @@ pub fn is_installed(dir: &Path) -> bool {
     manifest().all(|(path, _)| dir.join(path).is_file())
 }
 
-/// An install's progress, shared with whoever watches it.
-#[derive(Debug, Default)]
-pub struct Progress {
-    /// Files written and checked so far, of [`file_count`].
-    pub files: AtomicU32,
-    /// Bytes downloaded so far.
-    pub bytes: AtomicU64,
-    /// Set to stop the install; it then fails with "cancelled".
-    pub cancel: AtomicBool,
-}
-
 /// Downloads and installs the samples into `dir` (replacing whatever is
 /// there once the new copy is complete and checked).
-pub fn install(dir: &Path, progress: &Progress) -> Result<()> {
+pub fn install(dir: &Path, progress: &DownloadProgress) -> Result<()> {
     let staging = sibling(dir, "download")?;
     if staging.exists() {
         std::fs::remove_dir_all(&staging).with_context(|| format!("removing {}", staging.display()))?;
@@ -85,7 +76,7 @@ fn sibling(dir: &Path, suffix: &str) -> Result<PathBuf> {
     Ok(dir.with_file_name(format!("{name}.{suffix}")))
 }
 
-fn unpack(staging: &Path, progress: &Progress) -> Result<()> {
+fn unpack(staging: &Path, progress: &DownloadProgress) -> Result<()> {
     let mut expected: HashMap<&str, &str> = manifest().collect();
     let tls = ureq::tls::TlsConfig::builder()
         .root_certs(ureq::tls::RootCerts::PlatformVerifier)
@@ -133,7 +124,7 @@ fn unpack(staging: &Path, progress: &Progress) -> Result<()> {
 /// Counts what's read, and fails once cancelled.
 struct Counting<'a, R> {
     inner: R,
-    progress: &'a Progress,
+    progress: &'a DownloadProgress,
 }
 
 impl<R: Read> Read for Counting<'_, R> {

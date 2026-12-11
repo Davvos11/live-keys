@@ -13,7 +13,7 @@
 //! and missing ones take their default, so controls can be added.
 
 use anyhow::{Context, Result};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -111,6 +111,18 @@ impl Monitor {
     pub fn get(&self, index: usize) -> f32 {
         self.values.get(index).map_or(0.0, |slot| f32::from_bits(slot.load(Ordering::Relaxed)))
     }
+}
+
+/// A sample download's progress, shared between the thread installing and
+/// whoever watches it.
+#[derive(Debug, Default)]
+pub struct DownloadProgress {
+    /// Files written and checked so far.
+    pub files: AtomicU32,
+    /// Bytes downloaded so far.
+    pub bytes: AtomicU64,
+    /// Set to stop the install; it then fails with "cancelled".
+    pub cancel: AtomicBool,
 }
 
 /// The controls' values (by index) as state text.

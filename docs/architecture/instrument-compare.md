@@ -8,7 +8,8 @@ test set on each instrument given and writes a comparison to `target/instrument-
 cargo run -p live-keys-instrument-compare --release -- [--out <dir>] [instrument…]
 ```
 
-An instrument is `builtin:<id>[@<preset>]`, an LV2 URI (through `live-keys-lv2-host`), or
+An instrument is `builtin:<id>[@<preset>]` (SFZ cores load every sample whole: streaming
+can't keep up with an offline render), an LV2 URI (through `live-keys-lv2-host`), or
 `sf2:<file>[#<program>]` (a General MIDI soundfont, bank 0, rendered by `rustysynth` with reverb
 and chorus off; program 4, Electric Piano 1, by default), or `sfz:<file>` (an SFZ instrument
 through `live-keys-sfz`, every sample loaded whole), each optionally followed by

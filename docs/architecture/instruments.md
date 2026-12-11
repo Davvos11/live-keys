@@ -54,7 +54,12 @@ depth in cents; sustain defaults to 0 as in SFZ) and SFZ v1's three LFOs (`amplf
 for cutoff, resonance, the envelopes' depths and the LFOs' depths and rates. `render_voice`
 works in `CONTROL_BLOCK`s (32 frames): pitch, cutoff and the amplitude LFO (ramped) are set
 per block from `Live` (what follows the controllers, read once per `render`), then per
-frame source (`next_frame`) → filter → amplitude envelope × LFO → matrix. Generators
+frame source (`next_frame`) → filter → amplitude envelope × LFO → matrix. **Loops**:
+`loop_mode` (`loop_continuous`, `loop_sustain`: looping while the key is held, then on to the
+sample's end) between `loop_start` and `loop_end`, and `loop_crossfade` (ARIA's, seconds): over
+that long before `loop_end` the audio fades into what precedes `loop_start` (equal-power,
+sine/cosine — a square-root fade's steep start left a step), so the jump back lands on audio
+already playing; at most `loop_start` and the loop's length. Generators
 (`sample=*sine`, `*saw`, `*noise`…) are the hook for modelled layers. Not yet: SFZ v2's
 numbered `lfoN_*`/`egN_*`, a second filter, effects, loop points from the file.
 
@@ -69,7 +74,8 @@ default, unit, choices, `group` — a parameter list's heading; `Control::new`/`
 `set_control(index, value)`, all real-time safe — and optionally `monitor()`: a `Monitor`
 (`MONITOR_VALUES` (16) atomic floats the core writes as it renders and a GUI reads from any thread;
 what each index means is the core's own), taken before the core starts running. What a control
-drives is the core's own business.
+drives is the core's own business. `DownloadProgress` (files, bytes, cancel; atomics) is shared
+by the cores' sample installers and whoever watches one.
 
 
 ## crates/instruments/sfz controls
@@ -251,16 +257,55 @@ tune and width, neutral by default), `CONTROLS` (nine `live_keys_instrument::Con
 groups) and `TARGETS` (what each drives, same order: an SFZ controller of that file or the
 natural/retuned keyswitch; the controls' defaults equal the SFZ's `set_hdcc`s, unit-tested), `PRESETS` (shipped: name + the controls that differ from their
 defaults), `default_sample_dir()` (`<data dir>/live-keys/samples/salamander/`) and
-`load(sample_dir)` (an error saying the samples aren't installed if they aren't).
+`load(sample_dir, preload)` (streamed — `Preload::default()` — or whole for offline rendering;
+an error saying the samples aren't installed if they aren't).
 `samples.rs` installs them: GitHub's tarball of sfzinstruments/SalamanderGrandPiano at a
 pinned `COMMIT` (ureq; TLS with the system's certificates through rustls-platform-verifier
 and ring, not webpki-roots), unpacked (flate2 + tar) into `<dir>.download/`, each file
 checked against `salamander.sha256` (`sha256sum` output for that commit, compiled in — the
 tarball's own bytes aren't guaranteed stable, its files are; only listed files are
 written), then swapped in for `<dir>`. `is_installed` = every listed file present (a manual
-`git clone` counts); `Progress` (files, bytes, cancel) is shared with the caller. Blocking:
+`git clone` counts); a `DownloadProgress` is shared with the caller. Blocking:
 run it on a thread. `cargo run -p live-keys-piano --example install_samples --release --
 [folder]` does it from the command line.
+
+
+## crates/instruments/orchestra (live-keys-orchestra)
+
+Sampled orchestral instruments on Versilian Studios' Chamber Orchestra 2 Community Edition
+(VSCO 2 CE 1.1.0, CC0; design: `docs/design/own-plugins.md` §4), one instrument per family, each
+with its own download; so far `strings`. `vsco.rs`: the samples come file by file from GitHub's
+raw files of sgossner/VSCO-2-CE at a pinned `COMMIT` (the repository is 3.2 GB, the strings need
+700 MB of it) into one folder every instrument on them shares, `<data dir>/live-keys/samples/vsco2/`;
+an instrument's manifest (`sha256sum` output, compiled in) lists what it needs. `install` fetches
+only the missing files, four at a time, each as `<name>.part`, checked, then renamed — so a
+file under its own name is complete, `is_installed` is every listed file present, and an
+interrupted install picks up where it stopped. Same TLS set-up as the piano's (rustls with the
+system's certificates, ring).
+
+**Strings** (`strings.rs`, `strings.sfz`): `CONTROLS` (8: Section and Articulation, choices;
+Dynamics, Brightness, Attack, Release, Stereo width, Tune) driving controllers 200–207 —
+beyond MIDI's 0–127, so a keyboard's knobs can't move them; a choice's value selects its
+regions by `locc`/`hicc` — and `PRESETS`. Sections: Full, Violins, Violas, Cellos, Contrabass
+(solo), Solo violin, Harp (one articulation); articulations: Sustain (with vibrato), Tremolo,
+Pizzicato, Spiccato. **Full** layers the contrabass (C1–B2), cellos (C2–G4), violas (C3–D5) and
+violins (G3–D6) in unison, each region turned down by 10·log10 of the sections sounding at its
+keys. The SFZ is generated (a one-off script, not kept) from VSCO's own SFZ files — their key
+and velocity mapping and round robins — and from `examples/analyse_samples.rs`' measurements:
+VSCO's recordings vary 20 dB and more from key to key, so each region's `volume` brings its
+sample to one level (a sustain's loop RMS, a short note's loudest 100 ms) for the loudest
+velocity layer and 9 dB less per softer one, Dynamics (velocity tracking, 60 % by default)
+adding the rest; the sustained layers crossfade over ±10 velocity steps around VSCO's split.
+VSCO's sustains aren't looped and end after 6–20 s: `analyse_samples` finds a loop in each
+sustain and tremolo — the steady part is where the 20 ms level is within 3 dB of the median
+(an accented tremolo attack isn't the level), the loop runs from early in it to late in it at
+the points whose level (weighted 3×) and brightness match best, longer loops preferred, then
+the start moves to where the audio correlates best with the end's; played as `loop_sustain`
+with `loop_crossfade` 0.5 s (sections) or 0.25 s (solo), and the recording's own release after
+the key. Median loop 6 s; level steps between a loop's ends 0.01 dB median, a few up to 2.5 dB
+(soft viola F3, two solo samples). Attack and Release apply to sustains and tremolos; the short
+articulations keep VSCO's release. CC 11 is expression. `load(sample_dir, preload)` as the
+piano's.
 
 
 ## crates/builtin (live-keys-builtin)
@@ -270,7 +315,8 @@ Our instruments as plugins of the built-in format
 plugin API. `DEFINITIONS` lists the cores (id, name, controls, presets, and a `Core` — what
 makes the sound: `Core::Sfz` with its control targets, voices, loader and sample set, or
 `Core::Modelled` with a constructor — `builtin:epiano`, nothing to load or download);
-`BuiltinHost` lists them (`builtin:` + id), instantiates a `BuiltinPlugin` (a `HostedPlugin`
+`BuiltinHost` (`new()` for playing live — SFZ cores stream —, `offline()` for rendering faster
+than real time — they load every sample whole) lists them (`builtin:` + id), instantiates a `BuiltinPlugin` (a `HostedPlugin`
 around a `Box<dyn Engine>`: renders between MIDI events' frame offsets; `set_param` =
 `Engine::set_control`; an SFZ core is an `SfzEngine`, its instrument loaded once and shared
 — a `Weak` per core — while any instance holds it), and handles presets: shipped ones (`shipped\t<name>` ids) and user ones as files in

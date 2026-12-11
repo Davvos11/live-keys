@@ -83,6 +83,20 @@ pub const CASES: &[Case] = &[
         warmup: NO_WAIT,
     },
     Case {
+        name: "builtin-strings",
+        plugin: "builtin:strings",
+        quirks: "our own instrument (live-keys-builtin): streamed, looped samples, no GUI of its own, \
+                 needs the VSCO 2 strings downloaded",
+        role: Role::Instrument,
+        sound: true,
+        param: param("Brightness", Target::Min, None),
+        resize: Resize::NoGui,
+        atoms: false,
+        inline_display: false,
+        meters: false,
+        warmup: NO_WAIT,
+    },
+    Case {
         name: "builtin-epiano",
         plugin: "builtin:epiano",
         quirks: "our own modelled instrument (live-keys-builtin): nothing to load, no GUI of its own",

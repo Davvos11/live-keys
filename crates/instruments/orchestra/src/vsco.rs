@@ -1,0 +1,171 @@
+//! VSCO 2 Community Edition's samples: downloaded file by file from its
+//! repository at a pinned commit (GitHub serves each file raw; the whole
+//! repository is 3.2 GB, an instrument needs a part of it), into one folder that
+//! every instrument on them shares. Each instrument lists the files it needs
+//! with their SHA-256 (`sha256sum` output, compiled in); a file is written as
+//! `<name>.part`, checked, then renamed, so a file under its own name is
+//! complete. Installing fetches only what's missing. Blocking: run it on a
+//! thread of its own, watching and cancelling it through a [`DownloadProgress`].
+
+use anyhow::{Context, Result, bail};
+use live_keys_instrument::DownloadProgress;
+use sha2::{Digest, Sha256};
+use std::io::{Read, Write};
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+use std::sync::Mutex;
+
+/// The commit of sgossner/VSCO-2-CE the manifests are for (tag 1.1.0).
+pub const COMMIT: &str = "28092772094b2d9f1148d84cea97f4545b8c687d";
+/// Who to credit (CC0 asks for nothing; we credit anyway).
+pub const CREDIT: &str = "VSCO 2 Community Edition by Versilian Studios (CC0)";
+
+/// Downloads at once.
+const THREADS: usize = 4;
+
+/// Where the samples go: `<data dir>/live-keys/samples/vsco2/`.
+pub fn default_sample_dir() -> Option<PathBuf> {
+    Some(dirs::data_dir()?.join("live-keys").join("samples").join("vsco2"))
+}
+
+/// A manifest's files and their hashes.
+pub fn files(manifest: &'static str) -> impl Iterator<Item = (&'static str, &'static str)> {
+    manifest.lines().filter_map(|line| line.split_once("  ").map(|(hash, path)| (path, hash)))
+}
+
+/// Whether every file of `manifest` is in `dir`.
+pub fn is_installed(dir: &Path, manifest: &'static str) -> bool {
+    files(manifest).all(|(path, _)| dir.join(path).is_file())
+}
+
+/// Downloads the files of `manifest` that `dir` lacks. `progress.files`
+/// counts every file there, `progress.bytes` what was downloaded.
+pub fn install(dir: &Path, manifest: &'static str, progress: &DownloadProgress) -> Result<()> {
+    let mut missing = Vec::new();
+    for (path, hash) in files(manifest) {
+        if !Path::new(path).components().all(|c| matches!(c, Component::Normal(_))) {
+            bail!("a bad path in the manifest: {path}");
+        }
+        if dir.join(path).is_file() {
+            progress.files.fetch_add(1, Relaxed);
+        } else {
+            missing.push((path, hash));
+        }
+    }
+    let tls = ureq::tls::TlsConfig::builder()
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .unversioned_rustls_crypto_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
+        .build();
+    let agent: ureq::Agent = ureq::Agent::config_builder().tls_config(tls).build().into();
+    let next = AtomicUsize::new(0);
+    let failed = AtomicBool::new(false);
+    let error = Mutex::new(None);
+    std::thread::scope(|scope| {
+        for _ in 0..THREADS {
+            scope.spawn(|| {
+                while !failed.load(Relaxed) && !progress.cancel.load(Relaxed) {
+                    let Some(&(path, hash)) = missing.get(next.fetch_add(1, Relaxed)) else { break };
+                    match fetch(&agent, dir, path, hash, progress) {
+                        Ok(()) => {
+                            progress.files.fetch_add(1, Relaxed);
+                        }
+                        Err(err) => {
+                            failed.store(true, Relaxed);
+                            error.lock().unwrap().get_or_insert(err);
+                        }
+                    }
+                }
+            });
+        }
+    });
+    if let Some(err) = error.into_inner().unwrap() {
+        return Err(err);
+    }
+    if progress.cancel.load(Relaxed) {
+        bail!("cancelled");
+    }
+    Ok(())
+}
+
+fn fetch(agent: &ureq::Agent, dir: &Path, path: &str, hash: &str, progress: &DownloadProgress) -> Result<()> {
+    let target = dir.join(path);
+    let parent = target.parent().context("a file without a folder")?;
+    std::fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
+    let part = target.with_file_name(format!("{}.part", target.file_name().context("no file name")?.to_string_lossy()));
+    let result = (|| {
+        let response = agent.get(&url(path)).call().with_context(|| format!("downloading {path}"))?;
+        let mut body = Counting { inner: response.into_body().into_reader(), progress };
+        let file = std::fs::File::create(&part).with_context(|| format!("writing {}", part.display()))?;
+        let mut writer = Hashing { inner: std::io::BufWriter::new(file), hasher: Sha256::new() };
+        std::io::copy(&mut body, &mut writer).with_context(|| format!("downloading {path}"))?;
+        writer.inner.flush()?;
+        if format!("{:x}", writer.hasher.finalize()) != hash {
+            bail!("{path} doesn't match its checksum (a damaged download?)");
+        }
+        std::fs::rename(&part, &target).with_context(|| format!("writing {}", target.display()))
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    result
+}
+
+/// The file's raw URL at [`COMMIT`], its path percent-encoded (names have
+/// spaces and `#`).
+fn url(path: &str) -> String {
+    let mut encoded = String::with_capacity(path.len() * 3 / 2);
+    for byte in path.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => encoded.push(byte as char),
+            _ => encoded.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    format!("https://raw.githubusercontent.com/sgossner/VSCO-2-CE/{COMMIT}/{encoded}")
+}
+
+/// Counts what's read, and fails once cancelled.
+struct Counting<'a, R> {
+    inner: R,
+    progress: &'a DownloadProgress,
+}
+
+impl<R: Read> Read for Counting<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.progress.cancel.load(Relaxed) {
+            return Err(std::io::Error::other("cancelled"));
+        }
+        let n = self.inner.read(buf)?;
+        self.progress.bytes.fetch_add(n as u64, Relaxed);
+        Ok(n)
+    }
+}
+
+struct Hashing<W> {
+    inner: W,
+    hasher: Sha256,
+}
+
+impl<W: Write> Write for Hashing<W> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let n = self.inner.write(buf)?;
+        self.hasher.update(&buf[..n]);
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn urls_encode_spaces_and_sharps() {
+        assert_eq!(
+            url("Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A#0_v1_rr1.wav"),
+            format!("https://raw.githubusercontent.com/sgossner/VSCO-2-CE/{COMMIT}/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_A%230_v1_rr1.wav")
+        );
+    }
+}

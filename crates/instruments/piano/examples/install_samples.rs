@@ -3,7 +3,8 @@
 //!
 //! cargo run -p live-keys-piano --example install_samples --release -- [folder]
 
-use live_keys_piano::samples::{self, Progress};
+use live_keys_instrument::DownloadProgress;
+use live_keys_piano::samples;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 
@@ -13,7 +14,7 @@ fn main() -> anyhow::Result<()> {
         None => live_keys_piano::default_sample_dir().expect("no data folder"),
     };
     println!("installing into {}", dir.display());
-    let progress = Arc::new(Progress::default());
+    let progress = Arc::new(DownloadProgress::default());
     let watched = progress.clone();
     let started = std::time::Instant::now();
     let worker = std::thread::spawn(move || samples::install(&dir, &watched));

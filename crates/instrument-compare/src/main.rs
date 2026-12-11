@@ -284,7 +284,7 @@ fn main() -> Result<()> {
     }
     std::fs::create_dir_all(&out)?;
 
-    let builtin = BuiltinHost::new();
+    let builtin = BuiltinHost::offline();
     let mut lv2 = None;
     let mut results = Vec::new();
     for spec in &specs {

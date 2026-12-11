@@ -2,8 +2,8 @@
 //! (`PluginFormat::Builtin`): the front-end that wraps an instrument core in a
 //! [`HostedPlugin`], with presets. A core is an [`Engine`] with its
 //! [`Control`]s (`live-keys-instrument`); what makes the sound is the core's
-//! own ([`Core`]): an SFZ instrument (`live-keys-piano`) or a model
-//! (`live-keys-epiano`).
+//! own ([`Core`]): an SFZ instrument (`live-keys-piano`, `live-keys-orchestra`)
+//! or a model (`live-keys-epiano`).
 //!
 //! - **Ids**: [`ID_PREFIX`] + the core's id (`builtin:piano`).
 //! - **Parameters**: the core's controls, in order: id = index, symbol = the
@@ -18,7 +18,7 @@
 use anyhow::{Context, Result, bail};
 use live_keys_core::{HostedPlugin, MidiEvent, ParamChoice, ParamInfo, ParamKind, PluginFormat, PluginInfo, PluginKind, PresetInfo};
 use live_keys_instrument::{Control, Engine};
-use live_keys_sfz::{ControlTarget, Instrument, SfzEngine, Synth};
+use live_keys_sfz::{ControlTarget, Instrument, Preload, SfzEngine, Synth};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
@@ -47,7 +47,7 @@ enum Core {
     Sfz {
         targets: &'static [ControlTarget],
         voices: usize,
-        load: fn() -> Result<Instrument>,
+        load: fn(Preload) -> Result<Instrument>,
         /// The samples it downloads, if any.
         samples: Option<SampleSet>,
     },
@@ -88,6 +88,26 @@ const DEFINITIONS: &[Definition] = &[Definition {
         }),
     },
 }, Definition {
+    id: live_keys_orchestra::strings::ID,
+    name: live_keys_orchestra::strings::NAME,
+    controls: &live_keys_orchestra::strings::CONTROLS,
+    presets: live_keys_orchestra::strings::PRESETS,
+    core: Core::Sfz {
+        targets: &live_keys_orchestra::strings::TARGETS,
+        voices: live_keys_orchestra::strings::VOICES,
+        load: load_strings,
+        samples: Some(SampleSet {
+            name: "VSCO 2 Community Edition",
+            credit: live_keys_orchestra::vsco::CREDIT,
+            download_mb: live_keys_orchestra::strings::DOWNLOAD_MB,
+            installed_mb: live_keys_orchestra::strings::INSTALLED_MB,
+            files: live_keys_orchestra::strings::file_count,
+            dir: live_keys_orchestra::vsco::default_sample_dir,
+            is_installed: live_keys_orchestra::strings::is_installed,
+            install: live_keys_orchestra::strings::install,
+        }),
+    },
+}, Definition {
     id: live_keys_epiano::ID,
     name: live_keys_epiano::NAME,
     controls: &live_keys_epiano::CONTROLS,
@@ -96,7 +116,7 @@ const DEFINITIONS: &[Definition] = &[Definition {
 }];
 
 /// A sample download's progress: files done, bytes, and a cancel flag.
-pub use live_keys_piano::samples::Progress as DownloadProgress;
+pub use live_keys_instrument::DownloadProgress;
 /// What a running instrument shows a GUI (see [`BuiltinPlugin::monitor`]).
 pub use live_keys_instrument::Monitor;
 
@@ -148,9 +168,14 @@ pub fn missing_samples(plugin_id: &str) -> Option<MissingSamples> {
     })
 }
 
-fn load_piano() -> Result<Instrument> {
+fn load_piano(preload: Preload) -> Result<Instrument> {
     let dir = live_keys_piano::default_sample_dir().context("no data folder to find the samples in")?;
-    live_keys_piano::load(&dir)
+    live_keys_piano::load(&dir, preload)
+}
+
+fn load_strings(preload: Preload) -> Result<Instrument> {
+    let dir = live_keys_orchestra::vsco::default_sample_dir().context("no data folder to find the samples in")?;
+    live_keys_orchestra::strings::load(&dir, preload)
 }
 
 fn definition(plugin_id: &str) -> Result<&'static Definition> {
@@ -163,11 +188,20 @@ fn definition(plugin_id: &str) -> Result<&'static Definition> {
 pub struct BuiltinHost {
     /// Loaded instruments by core id, shared while any instance holds them.
     loaded: Mutex<HashMap<&'static str, Weak<Instrument>>>,
+    /// How SFZ cores hold their samples.
+    preload: Preload,
 }
 
 impl BuiltinHost {
+    /// For playing live: SFZ cores stream their samples.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// For rendering offline, faster than real time, where streaming would fall
+    /// behind: SFZ cores load every sample whole.
+    pub fn offline() -> Self {
+        Self { preload: Preload::Whole, ..Self::default() }
     }
 
     pub fn list_plugins(&self) -> Vec<PluginInfo> {
@@ -199,7 +233,7 @@ impl BuiltinHost {
                     match loaded.get(definition.id).and_then(Weak::upgrade) {
                         Some(instrument) => instrument,
                         None => {
-                            let instrument = Arc::new(load()?);
+                            let instrument = Arc::new(load(self.preload)?);
                             loaded.insert(definition.id, Arc::downgrade(&instrument));
                             instrument
                         }

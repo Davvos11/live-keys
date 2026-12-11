@@ -55,6 +55,8 @@ struct Voice {
     loop_mode: LoopMode,
     loop_start: f64,
     loop_end: f64,
+    /// Frames of crossfade before `loop_end` (at most `loop_start`'s and the loop's length).
+    loop_crossfade: f64,
     noise: u32,
     /// The streamer slot this voice counts as a user of, if its sample streams.
     stream_slot: Option<u32>,
@@ -98,6 +100,7 @@ impl Voice {
         loop_mode: LoopMode::NoLoop,
         loop_start: 0.0,
         loop_end: 0.0,
+        loop_crossfade: 0.0,
         noise: 1,
         stream_slot: None,
         stream: StreamPtr(std::ptr::null()),
@@ -572,6 +575,9 @@ impl Synth {
                 if voice.loop_end <= voice.loop_start {
                     voice.loop_mode = LoopMode::NoLoop;
                 }
+                voice.loop_crossfade = (region.loop_crossfade as f64 * sample.rate() as f64)
+                    .min(voice.loop_start)
+                    .min(voice.loop_end - voice.loop_start);
             }
             Source::Generator(generator) => {
                 let frequency = 440.0 * 2f64.powf((region.pitch_keycenter as f64 - 69.0) / 12.0);
@@ -840,6 +846,22 @@ fn render_voice(
     underrun
 }
 
+/// A sample's frame at `index + t`, interpolated; silence on an underrun.
+#[inline]
+fn read_frame(sample: &Sample, stream: Option<&StreamData>, index: usize, t: f32, underrun: &mut bool) -> (f32, f32) {
+    match sample.window(index, stream) {
+        Some(w) if sample.channels() == 2 => (hermite(w[0], w[2], w[4], w[6], t), hermite(w[1], w[3], w[5], w[7], t)),
+        Some(w) => {
+            let s = hermite(w[0], w[1], w[2], w[3], t);
+            (s, s)
+        }
+        None => {
+            *underrun = true;
+            (0.0, 0.0)
+        }
+    }
+}
+
 /// The voice's next source frame (left, right), advancing its position.
 #[inline]
 fn next_frame(voice: &mut Voice, sample: Option<&Sample>, stream: Option<&StreamData>, step: f64, underrun: &mut bool) -> (f32, f32) {
@@ -852,17 +874,18 @@ fn next_frame(voice: &mut Voice, sample: Option<&Sample>, stream: Option<&Stream
                 LoopMode::Sustain => !voice.released,
                 _ => false,
             };
-            let frame = match sample.window(index, stream) {
-                Some(w) if sample.channels() == 2 => (hermite(w[0], w[2], w[4], w[6], t), hermite(w[1], w[3], w[5], w[7], t)),
-                Some(w) => {
-                    let s = hermite(w[0], w[1], w[2], w[3], t);
-                    (s, s)
-                }
-                None => {
-                    *underrun = true;
-                    (0.0, 0.0)
-                }
-            };
+            let mut frame = read_frame(sample, stream, index, t, underrun);
+            // Approaching the loop's end, fade into what precedes its start, so the
+            // jump back lands on the audio already playing.
+            let fade_from = voice.loop_end - voice.loop_crossfade;
+            if looping && voice.loop_crossfade > 0.0 && voice.pos >= fade_from {
+                let x = ((voice.pos - fade_from) / voice.loop_crossfade).min(1.0) as f32;
+                let earlier = voice.pos - (voice.loop_end - voice.loop_start);
+                let index = earlier as usize;
+                let other = read_frame(sample, stream, index, (earlier - index as f64) as f32, underrun);
+                let (b, a) = (x * std::f32::consts::FRAC_PI_2).sin_cos();
+                frame = (frame.0 * a + other.0 * b, frame.1 * a + other.1 * b);
+            }
             voice.pos += step;
             if looping && voice.pos >= voice.loop_end {
                 voice.pos -= voice.loop_end - voice.loop_start;
@@ -1108,6 +1131,35 @@ mod streaming_tests {
         assert_eq!(underruns, 0);
         assert!(expected.iter().any(|&s| s != 0.0));
         assert_eq!(expected, actual);
+    }
+
+    #[test]
+    fn loop_crossfade_hides_the_jump_back() {
+        // A ramp: a loop without a crossfade jumps back by its length's worth.
+        let dir = std::env::temp_dir().join(format!("live-keys-sfz-xfade-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let spec = hound::WavSpec { channels: 1, sample_rate: 1000, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+        let mut writer = hound::WavWriter::create(dir.join("ramp.wav"), spec).unwrap();
+        for i in 0..4000 {
+            writer.write_sample((i * 8) as i16).unwrap();
+        }
+        writer.finalize().unwrap();
+        let largest_step = |crossfade: &str| {
+            let sfz = format!("<region> sample=ramp.wav pitch_keycenter=60 loop_start=1000 loop_end=2999 {crossfade}");
+            let instrument = Arc::new(Instrument::from_sfz_with(&sfz, Some(&dir), Preload::Whole).unwrap());
+            let mut synth = Synth::new(instrument, 1000.0, 4);
+            synth.note_on(0, 60, 127);
+            let (mut l, mut r) = (vec![0.0; 9000], vec![0.0; 9000]);
+            synth.render(&mut l, &mut r);
+            assert_eq!(synth.active_voices(), 1, "still looping");
+            l[100..].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max)
+        };
+        let hard = largest_step("");
+        let faded = largest_step("loop_crossfade=0.5");
+        std::fs::remove_dir_all(&dir).unwrap();
+        let slope = 8.0 / 32768.0;
+        assert!(hard > 1500.0 * slope, "{hard}");
+        assert!(faded < 60.0 * slope, "{faded}");
     }
 
     #[test]

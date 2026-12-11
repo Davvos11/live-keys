@@ -595,7 +595,7 @@ its licence, its size, and an Install button (plus "Install all"):
   them or not from the `.deb`);
 - **Plugins only available as a `.deb` of their own** (Surge XT; Helm perhaps): downloaded from
   their release page, checked, and installed as a package;
-- **Our instruments' samples** (Salamander for the piano): downloaded into
+- **Our instruments' samples** (Salamander for the piano, VSCO 2 for the strings): downloaded into
   `<data dir>/live-keys/samples/`, checksummed, no root needed. (A first version is done,
   2026-11-22: picking the piano without its samples offers the download in a dialog; the
   window listing everything comes later.)

@@ -15,7 +15,7 @@ pub mod samples;
 
 use anyhow::{Context, Result};
 use live_keys_instrument::Control;
-use live_keys_sfz::{ControlTarget, Instrument};
+use live_keys_sfz::{ControlTarget, Instrument, Preload};
 use std::path::{Path, PathBuf};
 
 /// Stable name of this instrument (front-ends derive their ids from it).
@@ -73,15 +73,16 @@ pub fn default_sample_dir() -> Option<PathBuf> {
     Some(dirs::data_dir()?.join("live-keys").join("samples").join("salamander"))
 }
 
-/// Loads the piano from the Salamander sample folder (streaming its samples).
-pub fn load(sample_dir: &Path) -> Result<Instrument> {
+/// Loads the piano from the Salamander sample folder: streaming its samples
+/// (`Preload::default()`), or whole for offline rendering.
+pub fn load(sample_dir: &Path, preload: Preload) -> Result<Instrument> {
     if !samples::is_installed(sample_dir) {
         anyhow::bail!(
             "the Salamander Grand Piano samples aren't installed (expected in {})",
             sample_dir.display()
         );
     }
-    Instrument::from_sfz(SFZ, Some(sample_dir)).context("loading the piano")
+    Instrument::from_sfz_with(SFZ, Some(sample_dir), preload).context("loading the piano")
 }
 
 #[cfg(test)]
