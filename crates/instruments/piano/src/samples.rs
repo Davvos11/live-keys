@@ -128,7 +128,7 @@ fn unpack(staging: &Path, progress: &DownloadProgress) -> Result<()> {
         let mut writer = Hashing { inner: std::io::BufWriter::new(file), hasher: Sha256::new() };
         std::io::copy(&mut entry, &mut writer).with_context(|| format!("writing {}", target.display()))?;
         writer.inner.flush()?;
-        let actual = format!("{:x}", writer.hasher.finalize());
+        let actual = hex(&writer.hasher.finalize());
         if actual != hash {
             bail!("{name} doesn't match its checksum (a damaged download?)");
         }
@@ -205,4 +205,9 @@ mod tests {
         listed.sort();
         assert_eq!(played, listed);
     }
+}
+
+/// Lowercase hex of a digest (sha2 0.11's output type has no `LowerHex`).
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
