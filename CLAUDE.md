@@ -8,7 +8,8 @@ Guidance for Claude Code in this repository. Details live in `docs/`:
 - `docs/licensing.md` — licence rules in full.
 - `docs/releases.md` — release workflow, `.deb`s, APT repository, Renovate.
 - `docs/design/*.md` — designs and decisions: `plugins.md` (panel profiles, inline displays,
-  first-party plugins, recommended plugins), `own-plugins.md`, `midi-learn.md`,
+  first-party plugins, recommended plugins), `own-plugins.md`, `sounds.md` (the sounds to
+  cover, by category, and where each comes from), `midi-learn.md`,
   `nektar-impact.md` (LX88+ protocol, pages/drivers), `plugin-extensions.md`.
 
 ## Keeping docs current

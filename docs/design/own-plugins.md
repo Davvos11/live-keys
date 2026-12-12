@@ -415,6 +415,8 @@ Presets as starting points (warm, airy, dark, string-ish).
 
 ## 4. Other sampled instruments
 
+(Which sounds to cover next, by category, and their sources: `sounds.md`.)
+
 Orchestral sounds (strings, brass, woodwinds, choir) and others, built from freely licensed
 SFZ or SF2 sets. Only **CC0 / CC BY** sets (without NonCommercial or ShareAlike strings attached
 to our code), delivered like the piano's samples: downloaded on request, never shipped.
