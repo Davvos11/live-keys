@@ -641,7 +641,8 @@ Next, to build later:
 - **A categorised curated effects picker**: sections for EQ, compression/limiting, reverb,
   distortion/saturation, modulation, delay… Picks: Dragonfly Hall/Room/Plate; LSP Parametric
   Equalizer, x42-eq; LSP Compressor/Limiter, x42-dpl, ZamComp, ZaMaximX2; ZamTube,
-  ZamAutoSat, Guitarix pedals; x42 Whirl; LSP Chorus and Artistic Delay, ZamDelay.
+  ZamAutoSat, Guitarix pedals, **Sledge Distortion** (Monolit Beatz, VST3, GPL-3; where users
+  get it from is still to settle); x42 Whirl; LSP Chorus and Artistic Delay, ZamDelay.
 - **MIDI utilities as built-in options** rather than plugins, like the slot's velocity and
   note filters today: the developer's Fake Sustain should ship this way, and the x42 MIDI
   tools (chord, keysplit, sustain, velocity) show what else belongs there. QMidiArp is a
@@ -649,6 +650,10 @@ Next, to build later:
 - Later candidates: General MIDI (ACE Fluid Synth with `FluidR3_GM.sf2`, needs the app to load
   the soundfont), ZynAddSubFX/Yoshimi (own bank system, so our preset dropdown shows only
   "Default"), padthv1/synthv1 (no presets shipped).
+- **Missing presets**: look into giving curated plugins that ship few or no presets a useful
+  set (ours, shipped with the app, or a package that provides them): setBfree's package has
+  none (the "Full" preset on the developer's machine is a user preset), Vital lists none
+  through CLAP preset discovery, synthv1/padthv1/samplv1/drumkv1 ship none.
 - The app follows the desktop's accent colour; a setting to override it may come later.
 
 Open:
