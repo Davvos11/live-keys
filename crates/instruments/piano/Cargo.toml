@@ -15,6 +15,7 @@ flate2 = "1"
 sha2 = "0.10"
 tar = "0.4"
 # TLS with the system's certificates (rustls-platform-verifier), not Mozilla's
-# bundled list (webpki-roots, CDLA-Permissive-2.0); ring as rustls' crypto.
+# bundled list (webpki-roots, CDLA-Permissive-2.0); aws-lc-rs as rustls' crypto (its
+# ring provider is deprecated: no post-quantum key exchange).
 ureq = { version = "3", default-features = false, features = ["gzip", "rustls-no-provider", "platform-verifier"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }

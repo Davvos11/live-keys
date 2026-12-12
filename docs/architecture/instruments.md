@@ -262,7 +262,7 @@ defaults), `default_sample_dir()` (`<data dir>/live-keys/samples/salamander/`) a
 an error saying the samples aren't installed if they aren't).
 `samples.rs` installs them: GitHub's tarball of sfzinstruments/SalamanderGrandPiano at a
 pinned `COMMIT` (ureq; TLS with the system's certificates through rustls-platform-verifier
-and ring, not webpki-roots), unpacked (flate2 + tar) into `<dir>.download/`, each file
+and aws-lc-rs, not webpki-roots), unpacked (flate2 + tar) into `<dir>.download/`, each file
 checked against `salamander.sha256` (`sha256sum` output for that commit, compiled in — the
 tarball's own bytes aren't guaranteed stable, its files are; only listed files are
 written), then swapped in for `<dir>`. `is_installed` = every listed file present (a manual
@@ -294,7 +294,7 @@ start with the source's folder, which picks the repository. `install` fetches on
 files, four at a time, each as `<name>.part`, checked, then renamed — so a file under its own
 name is complete, `is_installed` is every listed file present, and an interrupted install picks
 up where it stopped. Same TLS set-up as the piano's (rustls with the system's certificates,
-ring).
+aws-lc-rs).
 
 **The SFZs are generated** by the Python scripts in `gen/` (one per family on a shared
 `sfzgen.py`; steps in `gen/README.md`) from the sources' own SFZ files — their key and velocity
