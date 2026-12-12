@@ -641,10 +641,13 @@ Next, to build later:
 - **A categorised curated effects picker**: sections for EQ, compression/limiting, reverb,
   distortion/saturation, modulation, delay… Picks: Dragonfly Hall/Room/Plate; LSP Parametric
   Equalizer, x42-eq; LSP Compressor/Limiter, x42-dpl, ZamComp, ZaMaximX2; ZamTube,
-  ZamAutoSat, Guitarix pedals, **Sledge Distortion** (Monolit Beatz, VST3, GPL-3; where users
-  get it from is still to settle); x42 Whirl; LSP Chorus and Artistic Delay, ZamDelay.
+  ZamAutoSat, Guitarix pedals, **Sledge Distortion** (Monolit Beatz, JUCE, VST3, GPL-3,
+  [github.com/elarmuzik1993/Distortion](https://github.com/elarmuzik1993/Distortion); a small
+  one-developer project; not in any distribution: its GitHub releases carry a Linux
+  `.tar.gz` for `~/.vst3/` with `SHA256SUMS`, so the plugin-download path. It sends anonymous
+  bug reports and a daily usage ping by default, opt-out in its Settings; tell users); x42 Whirl; LSP Chorus and Artistic Delay, ZamDelay.
 - **MIDI utilities as built-in options** rather than plugins, like the slot's velocity and
-  note filters today: the developer's Fake Sustain should ship this way, and the x42 MIDI
+  note filters today: the developer's own Fake Sustain (source in their `midi-toolies` repository) should ship this way, and the x42 MIDI
   tools (chord, keysplit, sustain, velocity) show what else belongs there. QMidiArp is a
   candidate arpeggiator.
 - Later candidates: General MIDI (ACE Fluid Synth with `FluidR3_GM.sf2`, needs the app to load
