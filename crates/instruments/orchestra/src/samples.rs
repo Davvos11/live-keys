@@ -140,7 +140,7 @@ fn fetch(agent: &ureq::Agent, dir: &Path, path: &str, hash: &str, progress: &Dow
         let mut writer = Hashing { inner: std::io::BufWriter::new(file), hasher: Sha256::new() };
         std::io::copy(&mut body, &mut writer).with_context(|| format!("downloading {path}"))?;
         writer.inner.flush()?;
-        if format!("{:x}", writer.hasher.finalize()) != hash {
+        if hex(&writer.hasher.finalize()) != hash {
             bail!("{path} doesn't match its checksum (a damaged download?)");
         }
         std::fs::rename(&part, &target).with_context(|| format!("writing {}", target.display()))
@@ -212,4 +212,9 @@ mod tests {
         );
         assert_eq!(url("elsewhere/a.wav"), None);
     }
+}
+
+/// Lowercase hex of a digest (sha2 0.11's output type has no `LowerHex`).
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
