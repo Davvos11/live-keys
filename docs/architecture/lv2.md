@@ -33,7 +33,10 @@ latency — LSP's meters are these) are stored after every `run` into a `Control
 control thread reads through a `ControlOutputWatcher` (`changed`: the ones that moved since
 it last looked; unit-tested) — LV2 GUIs learn them only from the host. `plugin_kind` classifies at scan time: an instrument by class (or audio out + MIDI in
 and no audio in), a MIDI effect by having atom outputs (or the "MIDI Plugin" class) and no
-audio ports at all, an audio effect otherwise (onset triggers — audio in, MIDI out — included,
+audio ports at all — a class counts when the plugin declares it as an `rdf:type` or lilv's
+class tree says so; the tree exists only when lv2core's own bundle is installed (Ubuntu ships
+it in `lv2-dev`), so without it livi's `classes()`/`is_instrument()` see plain `lv2:Plugin`
+and synthv1/padthv1/samplv1/drumkv1 (audio inputs too) would read as effects — an audio effect otherwise (onset triggers — audio in, MIDI out — included,
 since a MIDI chain has no audio to give them). `Lv2Plugin::process` pushes
 MIDI into a persistent `LV2AtomSequence` per atom-sequence input port — the same MIDI in each
 (most effects have none, unlike instruments) — and renders

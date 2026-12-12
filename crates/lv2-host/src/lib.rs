@@ -104,15 +104,16 @@ pub struct UiChannel {
 /// always (a synth's UI-state messages), so a class saying "instrument" wins over
 /// ports. Audio → MIDI plugins (onset triggers) count as audio effects: a MIDI
 /// chain has no audio to give them.
-fn plugin_kind(plugin: &livi::Plugin) -> PluginKind {
+fn plugin_kind(world: &livi::World, plugin: &livi::Plugin) -> PluginKind {
     let ports = plugin.port_counts();
     if ports.audio_outputs > 0
-        && (plugin.is_instrument() || (ports.audio_inputs == 0 && ports.atom_sequence_inputs > 0))
+        && (has_class(world, plugin, "InstrumentPlugin", "Instrument Plugin")
+            || (ports.audio_inputs == 0 && ports.atom_sequence_inputs > 0))
     {
         PluginKind::Instrument
     } else if ports.audio_inputs == 0
         && ports.audio_outputs == 0
-        && (ports.atom_sequence_outputs > 0 || plugin.classes().any(|class| class == "MIDI Plugin"))
+        && (ports.atom_sequence_outputs > 0 || has_class(world, plugin, "MIDIPlugin", "MIDI Plugin"))
     {
         PluginKind::MidiEffect
     } else {
@@ -120,7 +121,20 @@ fn plugin_kind(plugin: &livi::Plugin) -> PluginKind {
     }
 }
 
+/// Whether `plugin` is of the `lv2:` class `class` (`label` its lv2core label):
+/// declared directly as an `rdf:type`, or by lilv's class tree (subclasses).
+/// lilv only knows the class tree when lv2core's own bundle is installed (Ubuntu
+/// ships it in `lv2-dev`); without it every plugin's class is plain `lv2:Plugin`,
+/// so livi's `classes()` and `is_instrument()` say nothing — synthv1 & co., which
+/// have audio inputs, read as effects. The `rdf:type` check needs no schema.
+fn has_class(world: &livi::World, plugin: &livi::Plugin, class: &str, label: &str) -> bool {
+    let world = world.raw();
+    let types = plugin.raw().value(&world.new_uri(RDF_TYPE));
+    types.contains(&world.new_uri(&format!("{LV2_CORE}{class}"))) || plugin.classes().any(|c| c == label)
+}
+
 const LV2_CORE: &str = "http://lv2plug.in/ns/lv2core#";
+const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const PORT_PROPS: &str = "http://lv2plug.in/ns/ext/port-props#";
 const UNITS: &str = "http://lv2plug.in/ns/extensions/units#";
 const RESIZE_PORT: &str = "http://lv2plug.in/ns/ext/resize-port#";
@@ -370,7 +384,7 @@ impl Lv2Host {
                 id: p.uri(),
                 name: p.name(),
                 format: PluginFormat::Lv2,
-                kind: plugin_kind(&p),
+                kind: plugin_kind(&self.world, &p),
             })
             .collect()
     }
