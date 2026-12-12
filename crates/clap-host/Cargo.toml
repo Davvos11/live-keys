@@ -7,7 +7,7 @@ publish.workspace = true
 
 [dependencies]
 live-keys-core = { path = "../core" }
-clap-sys = "0.5"
+clap-sys = "0.6"
 libloading = "0.9"
 anyhow = "1"
 log = "0.4"

@@ -12,7 +12,7 @@ live-keys-instrument = { path = "../common" }
 anyhow = "1"
 dirs = "7"
 flate2 = "1"
-sha2 = "0.10"
+sha2 = "0.11"
 tar = "0.4"
 # TLS with the system's certificates (rustls-platform-verifier), not Mozilla's
 # bundled list (webpki-roots, CDLA-Permissive-2.0); ring as rustls' crypto.
