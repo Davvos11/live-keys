@@ -1105,14 +1105,21 @@ impl Engine {
     /// another host) in the format's standard user folder.
     pub fn presets(&self, key: PluginKey) -> Vec<PresetInfo> {
         match self.plugin(key) {
-            Some(meta) => match (&self.hosts, meta.format) {
-                (Some(hosts), PluginFormat::Lv2) => hosts.lv2.presets(&meta.id),
-                (Some(hosts), PluginFormat::Vst3) => hosts.vst3.presets(&meta.id),
-                (Some(hosts), PluginFormat::Clap) => hosts.clap.presets(&meta.id),
-                (Some(hosts), PluginFormat::Builtin) => hosts.builtin.presets(&meta.id),
-                (None, _) => Vec::new(),
-            },
+            Some(meta) => self.plugin_presets(meta.format, &meta.id),
             None => Vec::new(),
+        }
+    }
+
+    /// Like [`Engine::presets`], for a plugin that needn't be loaded: `plugin_id`
+    /// of `format`, as [`Engine::list_plugins`] lists it. Cheap after the first
+    /// call (a CLAP plugin's preset discovery is cached).
+    pub fn plugin_presets(&self, format: PluginFormat, plugin_id: &str) -> Vec<PresetInfo> {
+        match (&self.hosts, format) {
+            (Some(hosts), PluginFormat::Lv2) => hosts.lv2.presets(plugin_id),
+            (Some(hosts), PluginFormat::Vst3) => hosts.vst3.presets(plugin_id),
+            (Some(hosts), PluginFormat::Clap) => hosts.clap.presets(plugin_id),
+            (Some(hosts), PluginFormat::Builtin) => hosts.builtin.presets(plugin_id),
+            (None, _) => Vec::new(),
         }
     }
 

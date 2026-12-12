@@ -204,23 +204,40 @@ assigned devices that reappeared. Each slot has a numbered toggle button per inp
 input starts off in every slot, and removing one shifts later inputs' bits down
 (`remove_input_bit`). Changes go through `apply_midi_inputs`. Plugins are added through one **plugin picker** popup
 (`ui/plugin_picker.slint`: `PluginPicker`, a `PopupWindow` over the whole window, wrapping
-`PickerPanel`) with a tab per `PluginKind` (`Category` global: 0 instrument, 1 MIDI effect,
-2 audio effect), a search field (focused on open; Enter picks the first match) and a star per
-row to pin it; each slot section's "+ Add"/"+ Choose"/"Replace" button opens it on that
-section's tab. A popup's own properties can't be set from outside it, so its slot and tab
-live in the `PickerTarget` global. The list is filtered in Rust (`Picker`: every plugin
-sorted by name; `AppLogic.filter-picker(category, query)` refills `AppState.picker-rows` —
-every search word must appear in name + format, pinned first, the first unpinned row flagged
-`after-pinned` for a divider); pins are `AppConfig.pinned_plugins`, toggled by `toggle-pin`.
-Picking calls `pick-plugin(slot, category, id)`, which loads an instrument (replacing) or
-appends to the matching effect section — except a built-in instrument whose samples are
+`PickerPanel`) for one `PluginKind` (`Category` global: 0 instrument, 1 MIDI effect,
+2 audio effect), with a search field (focused on open; Enter picks the first match). Each slot
+section's "+ Add"/"+ Choose"/"Replace" button opens it for that section's kind; the master
+chain's for audio effects. An effect picker is just a hint line, the search and that kind's
+list. The **instrument picker** has two tabs (`PickerTarget.tab`, reset to 0 on open):
+**Instruments**, a scrolling two-column grid of curated cards, and **Custom**, the full list.
+A popup's own properties can't be set from outside it, so its slot, kind and tab live in the
+`PickerTarget` global. Everything is filtered in Rust (`Picker`: every plugin sorted by name;
+`AppLogic.filter-picker(category, query)` refills `AppState.picker-rows` — every search word
+must appear in name + format, pinned first, the first unpinned row flagged `after-pinned` for a
+divider — and, for instruments, `AppState.picker-cards`). Pins (a row's or a card's star) are
+`AppConfig.pinned_plugins`, toggled by `toggle-pin`.
+The cards (`InstrumentCard`, built by `curated.rs`) come from the fixed table
+`curated::CURATED`: per instrument the id of its one default format variant (built-ins, setBfree
+LV2, Surge XT and Vital CLAP), an alias, a description (what the search matches, with the
+format), an `Artwork` index and a default preset; pinned cards first, otherwise in table order.
+A card shows the photo under its tint, the alias, format and star, the description, a preset
+`Select` and an **Insert** button. Its presets are listed without loading the plugin
+(`Engine::plugin_presets`: built-ins' tables and preset files, LV2 presets via lilv, VST3
+`.vstpreset` files, CLAP preset discovery — cached per run, so the first listing after a scan
+pays for it — plus our own state files); with none, the dropdown has one "Default" entry (id
+"", no preset applied). The default preset is selected if present, else the first. A curated
+plugin not found by the scan gives a greyed card (`installed: false`) whose button is a
+disabled "Not installed" (installing is designed separately).
+Picking a row calls `pick-plugin(slot, category, id)` and a card's Insert
+`insert-instrument(slot, id, preset id)`; both go through `pick` in `main`, which loads an
+instrument (replacing) or appends to the matching effect section, then applies the preset
+(`load_plugin_preset`) — except a built-in instrument whose samples are
 missing (`live_keys_builtin::missing_samples`): that offers the **sample download** instead,
 a dialog over the whole window (`AppState.download-state`: 1 offered, 2 downloading with a
 `ProgressIndicator` and a files/MB line, 3 failed; `start-download`/`cancel-download`).
-`SampleDownload` in `main` keeps the slot, the plugin and the worker thread; the poll timer's
-`poll_download` updates the progress and, once it's done, invokes `pick-plugin` again, which
-now loads it; for `AppState.master-slot` the picker shows audio
-effects only (no tabs). **The sidebar** (`ui/sidebar.slint`, after the design's
+`SampleDownload` in `main` keeps the slot, the plugin, the preset and the worker thread; the
+poll timer's `poll_download` updates the progress and, once it's done, invokes
+`insert-instrument` again, which now loads it. **The sidebar** (`ui/sidebar.slint`, after the design's
 sidebar): a row of icon buttons — Settings, MIDI panic (`midi-panic` → `Engine::panic`)
 and, at its end, fullscreen (`ToolbarSection`) —, the master transposition (`TransposeSection`: a `Stepper`,
 `set-master-transpose` → `AppConfig.master_transpose`, ±`MAX_TRANSPOSE`, added to every

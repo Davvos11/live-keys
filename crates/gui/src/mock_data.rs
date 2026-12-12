@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
 use crate::{
-    AppState, AppWindow, SettingsWindow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SurfaceControlView, SurfaceView, ParamRow, PickerRow, PresetRow,
+    AppState, AppWindow, SettingsWindow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SurfaceControlView, SurfaceView, ParamRow, PickerRow, InstrumentCard, PresetRow,
     SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, LearnControl, LearnLevel, ColourPair,
     LearnTargetRow,
 };
@@ -115,6 +115,7 @@ macro_rules! slint_struct {
 }
 
 slint_struct!(PickerRow { id, name, format, pinned, after_pinned });
+slint_struct!(InstrumentCard { id, name, description, format, artwork, pinned, installed, presets, preset_ids, preset_index });
 slint_struct!(ParamRow {
     param_id, name, heading, kind, min_value, max_value, steps, logarithmic, value, text, choices,
     choice_values, choice_index,
@@ -167,7 +168,7 @@ pub fn generate(app: &AppWindow, settings: &SettingsWindow, params_window: (Shar
         "// Generated from a running session by `LIVE_KEYS_MOCK_DATA=1 cargo run -p live-keys-gui`\n\
          // (see `src/mock_data.rs`), for the editor's preview: `AppState` and `ParamsWindow` fall\n\
          // back to these when `Platform.uses-mock-data`. Regenerate rather than edit by hand.\n\n\
-         import { PickerRow, ParamRow, PresetRow, EffectRow, MidiDeviceRow, MidiInputRow, \
+         import { PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, MidiDeviceRow, MidiInputRow, \
          SceneRow, SlotState, SurfaceView, SurfaceControlView, LearnControl, LearnTargetRow, PanelPoolRow, LearnParamRow } \
          from \"types.slint\";\n\n\
          export global MockData {\n",
@@ -193,6 +194,7 @@ pub fn generate(app: &AppWindow, settings: &SettingsWindow, params_window: (Shar
     property(&mut out, "[string]", "extra-plugin-folders", &settings.get_extra_plugin_folders());
     property(&mut out, "[string]", "discovered-plugins", &settings.get_discovered_plugins());
     property(&mut out, "[PickerRow]", "picker-rows", &state.get_picker_rows());
+    property(&mut out, "[InstrumentCard]", "picker-cards", &state.get_picker_cards());
     property(&mut out, "[SlotState]", "slots", &state.get_slots());
     property(&mut out, "int", "preset-browser-key", &state.get_preset_browser_key());
     property(&mut out, "[PresetRow]", "preset-rows", &state.get_preset_rows());

@@ -1,10 +1,14 @@
-import { Button, LineEdit, ListView, Palette, Spinner, VerticalBox } from "std-widgets.slint";
-import { AppState, AppLogic, Category, PickerRow } from "globals.slint";
+import { Button, LineEdit, ListView, Palette, ScrollView, Spinner, VerticalBox } from "std-widgets.slint";
+import { AppState, AppLogic, Category, InstrumentCard, PickerRow } from "globals.slint";
+import { Artwork } from "theme.slint";
+import { KButton, Select } from "widgets.slint";
 
-// Which slot the picker adds to, and which category it shows.
+// Which slot the picker adds to, and which category it shows; for
+// instruments, which tab: 0 the curated cards, 1 the full list ("Custom").
 export global PickerTarget {
     in-out property <int> slot;
     in-out property <int> category;
+    in-out property <int> tab;
 }
 
 component CategoryTab inherits Rectangle {
@@ -81,19 +85,121 @@ component PickerItem inherits Rectangle {
     }
 }
 
-// The picker's contents: one tab per category, a search field, and the matching
-// plugins with pinned ones on top. Picking an instrument replaces the slot's;
-// picking an effect appends it to that chain.
+
+// A curated instrument (`InstrumentCard`): its photo under its colour, name,
+// format and pin star, a line about it, and a preset to insert it with. One
+// that isn't installed is greyed out and can't be inserted.
+component InstrumentCardItem inherits Rectangle {
+    in property <InstrumentCard> card;
+    // Loads it with the selected preset (its id, or "" for none).
+    callback insert(/* preset id */ string);
+
+    property <color> tint: root.card.installed ? Artwork.tints[root.card.artwork] : #3a3a3a;
+
+    height: 146px;
+    border-radius: 8px;
+    clip: true;
+    background: #2a2a2a;
+
+    Image {
+        width: 100%;
+        height: 100%;
+        source: Artwork.photos[root.card.artwork];
+        image-fit: cover;
+        opacity: root.card.installed ? 1 : 0.25;
+    }
+    // As the slot header's: the colour fading in from the left keeps the
+    // white text readable on any photo.
+    Rectangle {
+        background: @linear-gradient(90deg, root.tint 0%, root.tint.transparentize(0.15) 50%, root.tint.transparentize(0.5) 100%);
+    }
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 4px;
+        opacity: root.card.installed ? 1 : 0.6;
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                text: root.card.name;
+                font-size: 24px;
+                color: white;
+                overflow: elide;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: root.card.format;
+                font-size: 11px;
+                color: #d2d2d2;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                width: 22px;
+                Text {
+                    text: root.card.pinned ? "★" : "☆";
+                    font-size: 20px;
+                    color: root.card.pinned ? #e0a020 : star-area.has-hover ? white : #d2d2d2;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                star-area := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { AppLogic.toggle-pin(root.card.id); }
+                }
+            }
+        }
+        Text {
+            text: root.card.description;
+            font-size: 14px;
+            color: #e8e8e8;
+            wrap: word-wrap;
+            vertical-alignment: top;
+            vertical-stretch: 1;
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            presets := Select {
+                model: root.card.presets;
+                // The card is created fresh each time the picker opens.
+                current-index: root.card.preset-index;
+                horizontal-stretch: 1;
+            }
+            if root.card.installed : KButton {
+                text: "Insert";
+                active: true;
+                clicked => { root.insert(root.card.preset-ids[presets.current-index]); }
+            }
+            if !root.card.installed : KButton {
+                text: "Not installed";
+                enabled: false;
+            }
+        }
+    }
+}
+
+// The picker's contents. For an instrument: two tabs, the curated cards
+// ("Instruments") and every instrument as a list ("Custom"); for an effect,
+// just that category's list. A search field filters either, pinned plugins on
+// top. Picking an instrument replaces the slot's; picking an effect appends it
+// to that chain.
 export component PickerPanel inherits Rectangle {
     property <int> slot: PickerTarget.slot;
     property <int> category: PickerTarget.category;
     // The master chain takes audio effects only.
     property <bool> master: root.slot == AppState.master-slot;
+    property <bool> instrument: root.category == Category.instrument;
+    property <bool> cards: root.instrument && PickerTarget.tab == 0;
     // After a pick, or when the close button is clicked.
     callback done();
 
     function choose(id: string) {
         AppLogic.pick-plugin(root.slot, root.category, id);
+        root.done();
+    }
+
+    function insert(id: string, preset-id: string) {
+        AppLogic.insert-instrument(root.slot, id, preset-id);
         root.done();
     }
 
@@ -111,7 +217,10 @@ export component PickerPanel inherits Rectangle {
     VerticalBox {
         HorizontalLayout {
             Text {
-                text: root.master ? "Add an effect to the master output" : "Add a plugin to slot \{root.slot + 1}";
+                text: root.master ? "Add an effect to the master output"
+                    : root.instrument ? "Add instrument to slot \{root.slot + 1}"
+                    : root.category == Category.midi-effect ? "Add a MIDI effect to slot \{root.slot + 1}"
+                    : "Add an audio effect to slot \{root.slot + 1}";
                 font-size: 15px;
                 font-weight: 600;
                 vertical-alignment: center;
@@ -123,22 +232,18 @@ export component PickerPanel inherits Rectangle {
             }
         }
 
-        if !root.master : HorizontalLayout {
+        if root.instrument : HorizontalLayout {
             spacing: 4px;
-            for label[index] in ["Instruments", "MIDI effects", "Audio effects"] : CategoryTab {
+            for label[index] in ["Instruments", "Custom"] : CategoryTab {
                 text: label;
-                active: root.category == index;
+                active: PickerTarget.tab == index;
                 horizontal-stretch: 1;
-                clicked => {
-                    PickerTarget.category = index;
-                    root.filter();
-                }
+                clicked => { PickerTarget.tab = index; }
             }
         }
 
-        Text {
-            text: root.category == Category.instrument ? "MIDI in → audio out. Replaces the slot's instrument."
-                : root.category == Category.midi-effect ? "MIDI in → MIDI out. Runs in front of the instrument."
+        if !root.instrument : Text {
+            text: root.category == Category.midi-effect ? "MIDI in → MIDI out. Runs in front of the instrument."
                 : root.master ? "Audio in → audio out. Runs on the mix of every slot."
                 : "Audio in → audio out. Runs after the instrument.";
             font-size: 11px;
@@ -152,7 +257,15 @@ export component PickerPanel inherits Rectangle {
             init => { self.focus(); }
             edited => { root.filter(); }
             accepted => {
-                if (!AppState.scanning && AppState.picker-rows.length > 0) {
+                if (AppState.scanning) {
+                    return;
+                }
+                if (root.cards) {
+                    if (AppState.picker-cards.length > 0 && AppState.picker-cards[0].installed) {
+                        root.insert(AppState.picker-cards[0].id,
+                            AppState.picker-cards[0].preset-ids[AppState.picker-cards[0].preset-index]);
+                    }
+                } else if (AppState.picker-rows.length > 0) {
                     root.choose(AppState.picker-rows[0].id);
                 }
             }
@@ -179,7 +292,21 @@ export component PickerPanel inherits Rectangle {
             }
         }
 
-        if !AppState.scanning : ListView {
+        // Two columns of cards, 8px apart.
+        if !AppState.scanning && root.cards : grid := ScrollView {
+            vertical-stretch: 1;
+            property <length> card-width: (self.visible-width - 8px) / 2;
+            content-height: Math.ceil(AppState.picker-cards.length / 2) * (146px + 8px) - 8px;
+            for card[index] in AppState.picker-cards : InstrumentCardItem {
+                x: Math.mod(index, 2) * (grid.card-width + 8px);
+                y: Math.floor(index / 2) * (146px + 8px);
+                width: grid.card-width;
+                card: card;
+                insert(preset-id) => { root.insert(card.id, preset-id); }
+            }
+        }
+
+        if !AppState.scanning && !root.cards : ListView {
             vertical-stretch: 1;
             for row in AppState.picker-rows : PickerItem {
                 plugin: row;
@@ -188,7 +315,7 @@ export component PickerPanel inherits Rectangle {
             }
         }
 
-        if !AppState.scanning && AppState.picker-rows.length == 0 : Text {
+        if !AppState.scanning && (root.cards ? AppState.picker-cards.length == 0 : AppState.picker-rows.length == 0) : Text {
             text: search.text == "" ? "No plugins of this kind found." : "No plugins match \"\{search.text}\".";
             color: gray;
             horizontal-alignment: center;
@@ -197,7 +324,7 @@ export component PickerPanel inherits Rectangle {
 }
 
 // Opened over the window by a slot's "Add"/"Choose" buttons, for
-// `PickerTarget`'s slot and category.
+// `PickerTarget`'s slot and category (instruments on the Instruments tab).
 export component PluginPicker inherits PopupWindow {
     close-policy: PopupClosePolicy.close-on-click-outside;
 

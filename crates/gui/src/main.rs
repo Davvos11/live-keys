@@ -1,6 +1,7 @@
 slint::include_modules!();
 
 mod config;
+mod curated;
 mod epiano;
 mod inline_displays;
 mod learn;
@@ -104,6 +105,8 @@ impl OpenEditor {
 struct SampleDownload {
     slot: usize,
     plugin_id: String,
+    /// The preset to apply once it's loaded, or "" (see `AppLogic.insert-instrument`).
+    preset_id: String,
     samples: MissingSamples,
     progress: Arc<DownloadProgress>,
     worker: Option<std::thread::JoinHandle<anyhow::Result<()>>>,
@@ -169,7 +172,11 @@ fn poll_download(app: &AppWindow, download: &RefCell<Option<SampleDownload>>) {
             state.set_download_state(0);
             log::info!("installed {} into {}", done.samples.name, done.samples.dir.display());
             // Loading it now finds its samples.
-            app.global::<AppLogic>().invoke_pick_plugin(done.slot as i32, 0, done.plugin_id.into());
+            app.global::<AppLogic>().invoke_insert_instrument(
+                done.slot as i32,
+                done.plugin_id.into(),
+                done.preset_id.into(),
+            );
         }
         Err(_) if cancelled => {
             *current = None;
@@ -219,6 +226,8 @@ struct Picker {
     /// formats side by side.
     plugins: RefCell<Vec<PluginInfo>>,
     rows: Rc<VecModel<PickerRow>>,
+    /// The instrument picker's curated cards (`curated::CURATED`).
+    cards: Rc<VecModel<InstrumentCard>>,
     /// The last `filter` arguments, to refilter with after pinning.
     filter: RefCell<(PluginKind, String)>,
 }
@@ -228,6 +237,7 @@ impl Picker {
         Self {
             plugins: RefCell::new(Vec::new()),
             rows: Rc::new(VecModel::default()),
+            cards: Rc::new(VecModel::default()),
             filter: RefCell::new((PluginKind::Instrument, String::new())),
         }
     }
@@ -238,10 +248,15 @@ impl Picker {
     }
 
     /// Shows `kind`'s plugins whose name and format contain every word of
-    /// `query` (case-insensitively), pinned ones first.
-    fn filter(&self, kind: PluginKind, query: &str, pinned: &[String]) {
+    /// `query` (case-insensitively), pinned ones first; for instruments also
+    /// the curated cards matching it, with their presets from `engine`.
+    fn filter(&self, engine: &Engine, kind: PluginKind, query: &str, pinned: &[String]) {
         *self.filter.borrow_mut() = (kind, query.to_string());
         let plugins = self.plugins.borrow();
+        if kind == PluginKind::Instrument {
+            let cards = curated::cards(&plugins, query, pinned, |entry| curated::presets(engine, entry));
+            self.cards.set_vec(cards);
+        }
         let matches = plugins.iter().filter(|plugin| {
             plugin.kind == kind
                 && matches_query(&format!("{} {}", plugin.name, plugin.format.label()), query)
@@ -265,17 +280,21 @@ impl Picker {
         self.rows.set_vec(rows);
     }
 
-    fn refilter(&self, pinned: &[String]) {
+    fn refilter(&self, engine: &Engine, pinned: &[String]) {
         let (kind, query) = self.filter.borrow().clone();
-        self.filter(kind, &query, pinned);
+        self.filter(engine, kind, &query, pinned);
     }
 }
 
 /// Whether `text` contains every word of `query`, case-insensitively.
-fn matches_query(text: &str, query: &str) -> bool {
+pub(crate) fn matches_query(text: &str, query: &str) -> bool {
     let text = text.to_lowercase();
     query.split_whitespace().all(|word| text.contains(&word.to_lowercase()))
 }
+
+/// Loads a plugin into a slot and applies a preset to it: `(slot, kind,
+/// plugin id, preset id or "")`, set up in `main`.
+type PickFn = dyn Fn(usize, PluginKind, &str, &str);
 
 /// Toggles `id`'s membership of `pinned`.
 fn toggle_pinned(pinned: &mut Vec<String>, id: &str) {
@@ -1512,6 +1531,7 @@ fn main() -> anyhow::Result<()> {
     state.set_max_midi_effects(MAX_MIDI_EFFECTS as i32);
     state.set_max_effects(MAX_EFFECTS as i32);
     state.set_picker_rows(ModelRc::from(picker.rows.clone()));
+    state.set_picker_cards(ModelRc::from(picker.cards.clone()));
     state.set_preset_rows(ModelRc::from(rack.preset_rows.clone()));
     state.set_param_search_rows(ModelRc::from(rack.param_search_rows.clone()));
     state.set_effect_control_pool(ModelRc::from(rack.effect_pool_rows.clone()));
@@ -1984,7 +2004,7 @@ fn main() -> anyhow::Result<()> {
             engine.borrow_mut().install_plugins(scan);
             refresh_plugin_list(&settings, &engine.borrow(), &picker);
             // The picker may be open, waiting for the list.
-            picker.refilter(&config.borrow().pinned_plugins);
+            picker.refilter(&engine.borrow(), &config.borrow().pinned_plugins);
             rack.refresh_all(&engine.borrow());
             set_scanning(&app, &settings, false);
             if !started.get() {
@@ -2009,19 +2029,21 @@ fn main() -> anyhow::Result<()> {
 
     {
         let config = config.clone();
+        let engine = engine.clone();
         let picker = picker.clone();
         logic.on_filter_picker(move |category, query| {
-            picker.filter(kind_from(category), &query, &config.borrow().pinned_plugins);
+            picker.filter(&engine.borrow(), kind_from(category), &query, &config.borrow().pinned_plugins);
         });
     }
 
     {
         let config = config.clone();
+        let engine = engine.clone();
         let picker = picker.clone();
         logic.on_toggle_pin(move |plugin_id| {
             let mut config = config.borrow_mut();
             toggle_pinned(&mut config.pinned_plugins, &plugin_id);
-            picker.refilter(&config.pinned_plugins);
+            picker.refilter(&engine.borrow(), &config.pinned_plugins);
             log_on_err(config::save(&config));
         });
     }
@@ -2075,19 +2097,20 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    {
+    // Loads a plugin into a slot (an instrument replacing the slot's, an effect
+    // appended to its chain), then, if `preset_id` isn't empty, applies that
+    // preset: a picked plugin, or a card's Insert.
+    let pick: Rc<PickFn> = {
         let config = config.clone();
         let engine = engine.clone();
         let rack = rack.clone();
         let download = download.clone();
         let app_weak = app.as_weak();
-        logic.on_pick_plugin(move |slot, category, plugin_id| {
-            let slot = slot as usize;
-            let kind = kind_from(category);
+        Rc::new(move |slot, kind, plugin_id, preset_id| {
             // A built-in instrument without its samples: offer them first; the
             // instrument loads once they're in (`poll_download`).
             if kind == PluginKind::Instrument
-                && let Some(samples) = live_keys_builtin::missing_samples(&plugin_id)
+                && let Some(samples) = live_keys_builtin::missing_samples(plugin_id)
             {
                 if download.borrow().as_ref().is_some_and(|d| d.worker.is_some()) {
                     return;
@@ -2098,6 +2121,7 @@ fn main() -> anyhow::Result<()> {
                 *download.borrow_mut() = Some(SampleDownload {
                     slot,
                     plugin_id: plugin_id.to_string(),
+                    preset_id: preset_id.to_string(),
                     samples,
                     progress: Arc::default(),
                     worker: None,
@@ -2117,24 +2141,40 @@ fn main() -> anyhow::Result<()> {
                 }
             }
             let result = with_running_engine(&engine, &config.borrow(), |engine| match kind {
-                PluginKind::Instrument => engine.load_instrument(slot, &plugin_id),
-                PluginKind::MidiEffect => engine.add_effect(slot, Section::Midi, &plugin_id),
-                PluginKind::AudioEffect => engine.add_effect(slot, Section::Audio, &plugin_id),
+                PluginKind::Instrument => engine.load_instrument(slot, plugin_id),
+                PluginKind::MidiEffect => engine.add_effect(slot, Section::Midi, plugin_id),
+                PluginKind::AudioEffect => engine.add_effect(slot, Section::Audio, plugin_id),
             });
-            let error = match result {
-                Ok(_) => {
+            let (key, error) = match result {
+                Ok(key) => {
                     rack.session_changed();
                     rack.mark_slot_changed(slot);
-                    None
+                    (Some(key), None)
                 }
                 Err(err) => {
                     log::error!("failed to load {} '{plugin_id}' into slot {slot}: {err:#}", kind.label());
-                    Some(format!("loading failed: {err}"))
+                    (None, Some(format!("loading failed: {err}")))
                 }
             };
             rack.refresh_slot(&engine.borrow(), slot, error);
+            let preset = key.filter(|_| !preset_id.is_empty()).and_then(|key| {
+                let preset = engine.borrow().presets(key).into_iter().find(|preset| preset.id == preset_id)?;
+                Some((key, preset))
+            });
+            if let Some((key, preset)) = preset {
+                load_plugin_preset(&engine, &rack, key, preset);
+            }
+        })
+    };
+    {
+        let pick = pick.clone();
+        logic.on_pick_plugin(move |slot, category, plugin_id| {
+            pick(slot as usize, kind_from(category), &plugin_id, "");
         });
     }
+    logic.on_insert_instrument(move |slot, plugin_id, preset_id| {
+        pick(slot as usize, PluginKind::Instrument, &plugin_id, &preset_id);
+    });
 
     {
         let engine = engine.clone();

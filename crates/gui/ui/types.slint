@@ -13,6 +13,28 @@ export struct PickerRow {
     after-pinned: bool,
 }
 
+// One card of the instrument picker's Instruments tab: a curated instrument
+// (`curated.rs`), in its one default format.
+export struct InstrumentCard {
+    // `PluginInfo::id` of the variant it loads.
+    id: string,
+    // The card's own name for it, and a line about it.
+    name: string,
+    description: string,
+    // "Built-in", "LV2", "CLAP".
+    format: string,
+    // As `SlotState.artwork`: the photo and tint behind it.
+    artwork: int,
+    pinned: bool,
+    // Found by the last scan; if not, the card is greyed out and can't insert.
+    installed: bool,
+    // Its presets' names and ids for the dropdown ("Default" with id "" when it
+    // can't list them without loading the plugin), and the one selected first.
+    presets: [string],
+    preset-ids: [string],
+    preset-index: int,
+}
+
 export struct ParamRow {
     param-id: int,
     name: string,

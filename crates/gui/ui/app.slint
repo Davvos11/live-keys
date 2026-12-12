@@ -46,6 +46,7 @@ export component AppWindow inherits Window {
         AppLogic.filter-picker(category, "");
         PickerTarget.slot = slot;
         PickerTarget.category = category;
+        PickerTarget.tab = 0;
         picker.show();
     }
 

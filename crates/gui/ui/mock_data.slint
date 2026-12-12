@@ -2,7 +2,7 @@
 // (see `src/mock_data.rs`), for the editor's preview: `AppState` and `ParamsWindow` fall
 // back to these when `Platform.uses-mock-data`. Regenerate rather than edit by hand.
 
-import { PickerRow, ParamRow, PresetRow, EffectRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, SurfaceView, SurfaceControlView, LearnControl, LearnTargetRow, PanelPoolRow, LearnParamRow } from "types.slint";
+import { PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, SurfaceView, SurfaceControlView, LearnControl, LearnTargetRow, PanelPoolRow, LearnParamRow } from "types.slint";
 
 export global MockData {
     out property <[string]> audio-devices: [
@@ -1126,6 +1126,120 @@ export global MockData {
             format: "VST3",
             pinned: false,
             after-pinned: false,
+        },
+    ];
+    out property <[InstrumentCard]> picker-cards: [
+        {
+            id: "builtin:piano",
+            name: "Grand Piano",
+            description: "Salamander concert grand, or an upright",
+            format: "Built-in",
+            artwork: 1,
+            pinned: true,
+            installed: true,
+            presets: [
+                "Concert Grand",
+                "Soft and Warm",
+                "Bright Pop",
+                "Felt",
+                "Upright",
+            ],
+            preset-ids: [
+                "builtin:Concert Grand",
+                "builtin:Soft and Warm",
+                "builtin:Bright Pop",
+                "builtin:Felt",
+                "builtin:Upright",
+            ],
+            preset-index: 0,
+        },
+        {
+            id: "builtin:epiano",
+            name: "Electric Piano",
+            description: "Modelled tine and reed pianos",
+            format: "Built-in",
+            artwork: 2,
+            pinned: false,
+            installed: true,
+            presets: [
+                "Tine Classic",
+                "Suitcase",
+                "Reed",
+            ],
+            preset-ids: [
+                "builtin:Tine Classic",
+                "builtin:Suitcase",
+                "builtin:Reed",
+            ],
+            preset-index: 0,
+        },
+        {
+            id: "http://gareus.org/oss/lv2/b_synth",
+            name: "setBfree Organ",
+            description: "Drawbar organ with a rotary speaker",
+            format: "LV2",
+            artwork: 3,
+            pinned: false,
+            installed: true,
+            presets: [
+                "Default",
+            ],
+            preset-ids: [
+                "",
+            ],
+            preset-index: 0,
+        },
+        {
+            id: "clap:org.surge-synth-team.surge-xt",
+            name: "Surge XT",
+            description: "Hybrid subtractive synthesizer",
+            format: "CLAP",
+            artwork: 4,
+            pinned: false,
+            installed: true,
+            presets: [
+                "Default",
+            ],
+            preset-ids: [
+                "",
+            ],
+            preset-index: 0,
+        },
+        {
+            id: "clap:audio.vital.synth",
+            name: "Vital",
+            description: "Spectral warping wavetable synth",
+            format: "CLAP",
+            artwork: 6,
+            pinned: false,
+            installed: false,
+            presets: [
+                "Default",
+            ],
+            preset-ids: [
+                "",
+            ],
+            preset-index: 0,
+        },
+        {
+            id: "builtin:strings",
+            name: "Strings",
+            description: "Orchestral strings (VSCO 2)",
+            format: "Built-in",
+            artwork: 5,
+            pinned: false,
+            installed: true,
+            presets: [
+                "String Section",
+                "Slow Strings",
+                "Swell Strings",
+            ],
+            preset-ids: [
+                "builtin:String Section",
+                "builtin:Slow Strings",
+                "builtin:Swell Strings",
+            ],
+            preset-index: 0,
         },
     ];
     out property <[SlotState]> slots: [

@@ -1,7 +1,7 @@
-import { PickerRow, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings } from "types.slint";
+import { PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings } from "types.slint";
 import { MockData } from "mock_data.slint";
 
-export { PickerRow, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings } from "types.slint";
+export { PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings } from "types.slint";
 
 // State the host (Rust) pushes into the UI.
 export global AppState {
@@ -92,6 +92,9 @@ export global AppState {
     // The plugin picker's list for its current category and search, pinned
     // plugins first; refilled by `AppLogic.filter-picker`.
     in property <[PickerRow]> picker-rows: Platform.uses-mock-data ? MockData.picker-rows : [];
+    // The instrument picker's cards (its Instruments tab) matching the search,
+    // pinned ones first; refilled with `picker-rows` for instruments.
+    in property <[InstrumentCard]> picker-cards: Platform.uses-mock-data ? MockData.picker-cards : [];
     in property <int> max-midi-effects: 8;
     in property <int> max-effects: 8;
     // How many sliders an effect's square shows at most (`EffectRow.controls`).
@@ -249,12 +252,16 @@ export global AppLogic {
     callback toggle-midi-device(/* input */ int, /* device name */ string);
     // Makes the slot listen to the input, or stop listening.
     callback toggle-slot-input(/* slot */ int, /* input */ int);
-    // Refills `AppState.picker-rows` with `category`'s plugins matching `query`.
+    // Refills `AppState.picker-rows` with `category`'s plugins matching `query`
+    // (and, for instruments, `picker-cards`).
     callback filter-picker(/* category */ int, /* query */ string);
     callback toggle-pin(/* plugin id */ string);
     // Loads the plugin as the slot's instrument (replacing any) or appends it
     // to the slot's MIDI or audio effects, depending on `category`.
     callback pick-plugin(/* slot */ int, /* category */ int, /* plugin id */ string);
+    // A card's Insert: loads the plugin as the slot's instrument, then applies
+    // the preset (an `InstrumentCard.preset-ids` entry; "" for none).
+    callback insert-instrument(/* slot */ int, /* plugin id */ string, /* preset id */ string);
     // The sample download offered by `download-state`: start (or retry) it,
     // or cancel it / close the dialog.
     callback start-download();

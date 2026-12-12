@@ -208,7 +208,7 @@ records the last value sent per parameter (`Engine::param_value`, falling back t
 default) — every value change goes through `send_param_change`/`set_param`, and preset loads
 record theirs — since the running plugin can't be asked (a CLAP one can, on the main thread:
 its record is seeded from `ClapController::param_value` at load, since Surge XT reports every
-default as 0). Presets: `presets(key)`, `load_preset(key, id)` (LV2 with state: restored while
+default as 0). Presets: `presets(key)` (`plugin_presets(format, id)` for one that isn't loaded, e.g. the instrument picker's cards), `load_preset(key, id)` (LV2 with state: restored while
 lent, port values set on the lent plugin; LV2 without: port values queued as param changes,
 no gap; VST3: `set_state` on the controller, then every parameter read back with
 `getParamNormalized`; CLAP: preset discovery's `from_location` or a state file's

@@ -1,0 +1,183 @@
+//! The instrument picker's Instruments tab: a fixed, curated set of instruments
+//! shown as cards, each the one default format variant of its plugin, with an
+//! alias, a description, a slot photo and a preset to start from.
+
+use live_keys_engine::{Engine, PluginFormat, PluginInfo, PresetInfo};
+use slint::{ModelRc, SharedString, VecModel};
+
+use crate::InstrumentCard;
+
+/// One curated instrument.
+pub struct Curated {
+    /// `PluginInfo::id` of the format variant the card loads.
+    pub id: &'static str,
+    pub format: PluginFormat,
+    /// The card's name, in place of the plugin's own.
+    pub alias: &'static str,
+    pub description: &'static str,
+    /// The photo and tint, as numbered by the UI's `Artwork` (see
+    /// `slot_view::artwork`).
+    pub artwork: i32,
+    /// The preset selected at first, if the plugin has one of that name.
+    pub default_preset: Option<&'static str>,
+}
+
+/// In the order the cards show (pinned ones go first).
+pub const CURATED: &[Curated] = &[
+    Curated {
+        id: "builtin:piano",
+        format: PluginFormat::Builtin,
+        alias: "Grand Piano",
+        description: "Salamander concert grand, or an upright",
+        artwork: 1,
+        default_preset: Some("Concert Grand"),
+    },
+    Curated {
+        id: "builtin:epiano",
+        format: PluginFormat::Builtin,
+        alias: "Electric Piano",
+        description: "Modelled tine and reed pianos",
+        artwork: 2,
+        default_preset: Some("Tine Classic"),
+    },
+    Curated {
+        id: "http://gareus.org/oss/lv2/b_synth",
+        format: PluginFormat::Lv2,
+        alias: "setBfree Organ",
+        description: "Drawbar organ with a rotary speaker",
+        artwork: 3,
+        default_preset: None,
+    },
+    Curated {
+        id: "clap:org.surge-synth-team.surge-xt",
+        format: PluginFormat::Clap,
+        alias: "Surge XT",
+        description: "Hybrid subtractive synthesizer",
+        artwork: 4,
+        default_preset: Some("Init Saw"),
+    },
+    Curated {
+        id: "clap:audio.vital.synth",
+        format: PluginFormat::Clap,
+        alias: "Vital",
+        description: "Spectral warping wavetable synth",
+        artwork: 4,
+        default_preset: None,
+    },
+    Curated {
+        id: "builtin:strings",
+        format: PluginFormat::Builtin,
+        alias: "Strings",
+        description: "Orchestral strings (VSCO 2)",
+        artwork: 5,
+        default_preset: Some("String Section"),
+    },
+    Curated {
+        id: "builtin:brass",
+        format: PluginFormat::Builtin,
+        alias: "Brass",
+        description: "Trumpets, horns, trombones and tuba (VSCO 2)",
+        artwork: 7,
+        default_preset: Some("Brass Section"),
+    },
+    Curated {
+        id: "builtin:woodwinds",
+        format: PluginFormat::Builtin,
+        alias: "Woodwinds",
+        description: "Flutes, oboe, clarinet and bassoon (VSCO 2)",
+        artwork: 8,
+        default_preset: Some("Woodwind Choir"),
+    },
+    Curated {
+        id: "builtin:saxophones",
+        format: PluginFormat::Builtin,
+        alias: "Saxophones",
+        description: "Alto, tenor and baritone sax section",
+        artwork: 10,
+        default_preset: Some("Sax Section"),
+    },
+    Curated {
+        id: "builtin:mallets",
+        format: PluginFormat::Builtin,
+        alias: "Mallets",
+        description: "Vibraphone, marimba, bells and timpani (VCSL)",
+        artwork: 9,
+        default_preset: Some("Vibraphone"),
+    },
+];
+
+/// The cards matching `query` (on alias, description and format), pinned ones
+/// first. `plugins` are the installed ones; the others' cards say so. A
+/// plugin's presets come from `presets` (asked only for installed plugins).
+pub fn cards(
+    plugins: &[PluginInfo],
+    query: &str,
+    pinned: &[String],
+    mut presets: impl FnMut(&Curated) -> Vec<PresetInfo>,
+) -> Vec<InstrumentCard> {
+    let matching = CURATED.iter().filter(|curated| {
+        crate::matches_query(
+            &format!("{} {} {}", curated.alias, curated.description, curated.format.label()),
+            query,
+        )
+    });
+    let (pinned_cards, others): (Vec<_>, Vec<_>) =
+        matching.partition(|curated| pinned.iter().any(|id| id == curated.id));
+    pinned_cards
+        .into_iter()
+        .chain(others)
+        .map(|curated| {
+            let installed = plugins.iter().any(|plugin| plugin.id == curated.id);
+            let presets = if installed { presets(curated) } else { Vec::new() };
+            card(curated, installed, pinned.iter().any(|id| id == curated.id), &presets)
+        })
+        .collect()
+}
+
+/// `curated`'s card. Without presets to list, the dropdown has one entry,
+/// "Default" (no preset applied, id "").
+fn card(curated: &Curated, installed: bool, pinned: bool, presets: &[PresetInfo]) -> InstrumentCard {
+    let (names, ids): (Vec<SharedString>, Vec<SharedString>) = if presets.is_empty() {
+        (vec!["Default".into()], vec![SharedString::new()])
+    } else {
+        presets.iter().map(|preset| (preset.name.as_str().into(), preset.id.as_str().into())).unzip()
+    };
+    let preset_index = curated
+        .default_preset
+        .and_then(|name| presets.iter().position(|preset| preset.name == name))
+        .unwrap_or(0);
+    InstrumentCard {
+        id: curated.id.into(),
+        name: curated.alias.into(),
+        description: curated.description.into(),
+        format: curated.format.label().into(),
+        artwork: curated.artwork,
+        pinned,
+        installed,
+        presets: ModelRc::new(VecModel::from(names)),
+        preset_ids: ModelRc::new(VecModel::from(ids)),
+        preset_index: preset_index as i32,
+    }
+}
+
+/// `curated`'s presets as the engine lists them.
+pub fn presets(engine: &Engine, curated: &Curated) -> Vec<PresetInfo> {
+    engine.plugin_presets(curated.format, curated.id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A renamed shipped preset would silently fall back to the first.
+    #[test]
+    fn builtin_default_presets_exist() {
+        let host = live_keys_builtin::BuiltinHost::new();
+        for curated in CURATED.iter().filter(|c| c.format == PluginFormat::Builtin) {
+            let presets = host.presets(curated.id);
+            if let Some(name) = curated.default_preset {
+                assert!(presets.iter().any(|p| p.name == name), "{}: no preset {name}", curated.id);
+            }
+        }
+    }
+}
