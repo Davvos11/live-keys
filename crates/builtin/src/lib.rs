@@ -108,7 +108,7 @@ const DEFINITIONS: &[Definition] = &[Definition {
         voices: live_keys_piano::VOICES,
         load: load_piano,
         samples: Some(SampleSet {
-            name: "Salamander Grand Piano",
+            name: "Salamander Grand Piano and the VCSL upright",
             credit: live_keys_piano::samples::CREDIT,
             download_mb: live_keys_piano::samples::DOWNLOAD_MB,
             installed_mb: live_keys_piano::samples::INSTALLED_MB,
@@ -140,7 +140,7 @@ pub use live_keys_instrument::Monitor;
 /// Samples a built-in instrument needs and doesn't have yet.
 #[derive(Clone)]
 pub struct MissingSamples {
-    /// The instrument's name ("Grand Piano").
+    /// The instrument's name ("Piano").
     pub instrument: &'static str,
     /// The sample set's name, and who made it under which licence.
     pub name: &'static str,

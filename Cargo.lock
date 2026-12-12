@@ -3200,6 +3200,7 @@ dependencies = [
  "dirs",
  "flate2",
  "live-keys-instrument",
+ "live-keys-orchestra",
  "live-keys-sfz",
  "rustls",
  "sha2",

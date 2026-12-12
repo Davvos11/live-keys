@@ -1,6 +1,6 @@
 [package]
 name = "live-keys-piano"
-description = "live-keys' sampled grand piano, on the Salamander Grand Piano samples"
+description = "live-keys' sampled piano: a grand (Salamander) and an upright (VCSL)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,6 +9,8 @@ publish.workspace = true
 [dependencies]
 live-keys-sfz = { path = "../sfz" }
 live-keys-instrument = { path = "../common" }
+# The upright's samples install file by file, as the orchestra's.
+live-keys-orchestra = { path = "../orchestra" }
 anyhow = "1"
 dirs = "7"
 flate2 = "1"

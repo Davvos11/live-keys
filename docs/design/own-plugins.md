@@ -63,7 +63,7 @@ Next steps, roughly in order:
   `amplfo_*`/`fillfo_*`/`pitchlfo_*`, all controllable by CCs (Brightness can be `cutoff_onccN`
   on a gentle low-pass or shelf).
 - **The built-in front-end** (done, 2026-11-16): `PluginFormat::Builtin` (`crates/builtin`),
-  the piano as `builtin:piano` ("Grand Piano") in the plugin picker, with a panel profile.
+  the piano as `builtin:piano` ("Piano", formerly "Grand Piano") in the plugin picker, with a panel profile.
   Each control drives one SFZ controller of our SFZ (Salamander's own: string resonance, key
   noise, pedal noise, release, velocity tracking; ours: brightness, tune, width) or the
   natural/retuned keyswitch. Five shipped presets; user presets and state files in the
@@ -463,8 +463,13 @@ layers where VSCO's have one; tubular bells and timpani too), **Karoryfer's War 
 of VSCO's tuba (chromatic, round robins), and a **Saxophones** family — Weresax alto, VCSL tenor,
 Bear Sax baritone (all CC0). The generator scripts are kept (`orchestra/gen/`); a pitch check
 over every sample found the transposing instruments the sources map at written pitch. Next, by
-ear: the instruments' balance, the Bear Sax staccatos that measure ~0.6 semitone sharp, VSCO's
-upright pianos as a choice in the piano.
+ear: the instruments' balance, the Bear Sax staccatos that measure ~0.6 semitone sharp.
+
+**An upright in the Piano, done 2026-12-12**: of the free uprights (VSCO 2's two, VCSL's
+Yamaha and Knight) VCSL's **Knight** is the best sampled (every two semitones, two layers,
+release samples, pedal noises; 420 MB; the others a sample every 4–7 semitones); liked by ear
+against the grand. Decided: a **Piano: Grand / Upright choice** in `builtin:piano`, not an
+instrument of its own; the download covers both (~1.1 GB, the grand skipped when present).
 
 Note: FluidSynth, the usual SF2 player, is LGPL-2.1, which `cargo deny` would refuse; SF2 files
 would be converted, or read by our own core.

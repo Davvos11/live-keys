@@ -2,9 +2,11 @@
 
 Plugin host (LV2, VST3 and CLAP) focussed on playing keyboard live.
 
-It also has instruments of its own. The first is a sampled grand piano ("Grand Piano" in the
-plugin picker) on the [Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano)
-samples by Alexander Holm (CC BY 3.0). Its samples (~720 MB) aren't part of the package: the
+It also has instruments of its own. The first is a sampled piano ("Piano" in the plugin picker):
+a grand on the [Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano)
+samples by Alexander Holm (CC BY 3.0), or an upright on the
+[Versilian Community Sample Library](https://github.com/sgossner/VCSL)'s (CC0). Its samples
+(~1.1 GB) aren't part of the package: the
 first time you pick it, the app offers to download them into `~/.local/share/live-keys/samples/`.
 **Strings** (string sections, solo violin and contrabass, harp), **Brass**, **Woodwinds**,
 **Mallets** (vibraphone, marimba, xylophone, glockenspiel, tubular bells, timpani) and

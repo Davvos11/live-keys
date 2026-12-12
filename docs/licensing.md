@@ -28,7 +28,7 @@ Our own instruments' sample sets aren't compiled in or shipped: they're download
 (see `docs/design/own-plugins.md`). Their licence is CC0 or CC BY (no NonCommercial or
 ShareAlike), credited. The piano's SFZ (`crates/instruments/piano/salamander.sfz`, compiled
 into `live-keys-piano`) is adapted from sfzinstruments' Salamander SFZ, CC BY 3.0: its header
-credits the authors and says what changed; `crates/instruments/piano/CREDITS.md` ships with
+credits the authors and says what changed (the upright's, `upright.sfz`, from VCSL's, CC0); `crates/instruments/piano/CREDITS.md` ships with
 the release tarball (`licenses/piano-credits.md`) and the `.deb`
 (`usr/share/doc/live-keys/piano-credits.md`), like the assets above. The orchestra's SFZs
 (`crates/instruments/orchestra/*.sfz`) are adapted from the SFZ files of VSCO 2 Community

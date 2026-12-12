@@ -1,15 +1,17 @@
-//! live-keys' sampled grand piano: the Salamander Grand Piano samples (CC BY 3.0,
-//! Alexander Holm) played by the SFZ engine through our own SFZ
-//! (`salamander.sfz`, adapted from sfzinstruments'; see its header), with the
-//! controls a panel shows ([`CONTROLS`], driving [`TARGETS`]) and shipped
-//! presets ([`PRESETS`]).
+//! live-keys' sampled piano, a grand or an upright (the Piano choice): the
+//! Salamander Grand Piano samples (CC BY 3.0, Alexander Holm) and the Versilian
+//! Community Sample Library's Knight upright (CC0), played by the SFZ engine
+//! through our own SFZ (`salamander.sfz`, adapted from sfzinstruments', then
+//! `upright.sfz`, generated from VCSL's by `gen/upright.py`; see their headers),
+//! with the controls a panel shows ([`CONTROLS`], driving [`TARGETS`]) and
+//! shipped presets ([`PRESETS`]). String resonance and Tuning are the grand's.
 //!
 //! No host code: a front-end (live-keys' built-in one, a standalone plugin later)
 //! loads the instrument and wraps a `Synth` of it in an `SfzEngine`.
 //!
 //! The samples aren't part of the build: they're downloaded into
-//! [`default_sample_dir`] (a copy of sfzinstruments/SalamanderGrandPiano) by
-//! [`samples::install`].
+//! [`default_sample_dir`] (a copy of sfzinstruments/SalamanderGrandPiano) and the
+//! `vcsl/` folder beside it by [`samples::install`].
 
 pub mod samples;
 
@@ -20,10 +22,10 @@ use std::path::{Path, PathBuf};
 
 /// Stable name of this instrument (front-ends derive their ids from it).
 pub const ID: &str = "piano";
-pub const NAME: &str = "Grand Piano";
+pub const NAME: &str = "Piano";
 
 /// The piano's SFZ; its includes and samples resolve against the sample folder.
-pub const SFZ: &str = include_str!("../salamander.sfz");
+pub const SFZ: &str = concat!(include_str!("../salamander.sfz"), include_str!("../upright.sfz"));
 
 /// Polyphony: notes, release noises and resonances, pedal noises.
 pub const VOICES: usize = 256;
@@ -32,7 +34,8 @@ const SOUND: &str = "Sound";
 const NOISE: &str = "Noises and resonance";
 
 /// The controls; [`TARGETS`] says what each drives in `salamander.sfz`.
-pub const CONTROLS: [Control; 9] = [
+pub const CONTROLS: [Control; 10] = [
+    Control::choice("piano", "Piano", &["Grand", "Upright"], 0).in_group(SOUND),
     Control::new("dynamics", "Dynamics", (0.0, 100.0, 73.0), "%").in_group(SOUND),
     Control::new("brightness", "Brightness", (-12.0, 12.0, 0.0), "dB").in_group(SOUND),
     Control::new("release", "Release", (0.0, 2.0, 1.0), "s").in_group(SOUND),
@@ -46,7 +49,10 @@ pub const CONTROLS: [Control; 9] = [
 
 /// What each of [`CONTROLS`] drives, in the same order: an SFZ controller of
 /// `salamander.sfz`, or its keyswitch.
-pub const TARGETS: [ControlTarget; 9] = [
+pub const TARGETS: [ControlTarget; 10] = [
+    // $MODEL (beyond MIDI's controllers, so no knob switches it): the grand's
+    // regions below 64, the upright's above
+    ControlTarget::Cc(200),
     ControlTarget::Cc(99),
     ControlTarget::Cc(23),
     ControlTarget::Cc(72),
@@ -66,6 +72,9 @@ pub const PRESETS: &[(&str, &[(&str, f32)])] = &[
     ("Bright Pop", &[("brightness", 6.0), ("dynamics", 55.0), ("resonance", 80.0), ("width", 80.0)]),
     ("Felt", &[("brightness", -11.0), ("dynamics", 90.0), ("key_noise", 160.0), ("pedal_noise", 150.0), ("release", 0.6)]),
     ("Retuned", &[("tuning", 1.0)]),
+    ("Upright", &[("piano", 1.0)]),
+    ("Warm Upright", &[("piano", 1.0), ("brightness", -5.0), ("dynamics", 85.0), ("release", 1.3)]),
+    ("Bright Upright", &[("piano", 1.0), ("brightness", 5.0), ("dynamics", 60.0), ("width", 80.0)]),
 ];
 
 /// Where the samples are downloaded: `<data dir>/live-keys/samples/salamander/`.
@@ -78,7 +87,7 @@ pub fn default_sample_dir() -> Option<PathBuf> {
 pub fn load(sample_dir: &Path, preload: Preload) -> Result<Instrument> {
     if !samples::is_installed(sample_dir) {
         anyhow::bail!(
-            "the Salamander Grand Piano samples aren't installed (expected in {})",
+            "the piano's samples aren't installed (expected in {} and vcsl/ beside it)",
             sample_dir.display()
         );
     }
@@ -109,7 +118,9 @@ mod tests {
         for name in ["tune_nat", "tune_ret", "notes", "str_res", "hammer", "pedal"] {
             std::fs::write(dir.join(format!("Data/{name}.txt")), "").unwrap();
         }
-        let instrument = Instrument::from_sfz(SFZ, Some(&dir));
+        // The grand's part only: it has the <control> block, and the upright's
+        // samples would be missing.
+        let instrument = Instrument::from_sfz(include_str!("../salamander.sfz"), Some(&dir));
         std::fs::remove_dir_all(&dir).unwrap();
         let instrument = instrument.unwrap();
         for (control, target) in CONTROLS.iter().zip(TARGETS) {

@@ -1,9 +1,11 @@
-//! Installing the Salamander samples: downloads sfzinstruments' repository at
+//! Installing the piano's samples. The grand's (Salamander): downloads sfzinstruments' repository at
 //! a pinned commit (GitHub's tarball of it), unpacks it into a staging folder
 //! next to the target, checks every file against the SHA-256 list compiled in
 //! (`salamander.sha256`; the tarball's own bytes aren't guaranteed stable, its
-//! files are), and only then moves the folder into place. Blocking: run it on a
-//! thread of its own, watching and cancelling it through a [`DownloadProgress`].
+//! files are), and only then moves the folder into place. The upright's (VCSL's
+//! Knight): file by file into the sibling `vcsl/` folder, as the orchestra's
+//! samples (`upright.sha256`, its paths from the samples folder). Blocking: run it
+//! on a thread of its own, watching and cancelling it through a [`DownloadProgress`].
 
 use anyhow::{Context, Result, bail};
 use sha2::{Digest, Sha256};
@@ -17,13 +19,15 @@ use live_keys_instrument::DownloadProgress;
 /// The commit of sfzinstruments/SalamanderGrandPiano the manifest is for.
 pub const COMMIT: &str = "3382bf9496bba2486f5ab0de55a264d1dfc38404";
 /// Roughly what's downloaded, and what it takes on disk.
-pub const DOWNLOAD_MB: u32 = 720;
-pub const INSTALLED_MB: u32 = 750;
-/// Who to credit (CC BY 3.0).
-pub const CREDIT: &str = "Salamander Grand Piano V3 by Alexander Holm (CC BY 3.0)";
+pub const DOWNLOAD_MB: u32 = 1140;
+pub const INSTALLED_MB: u32 = 1170;
+/// Who to credit.
+pub const CREDIT: &str = "Salamander Grand Piano V3 by Alexander Holm (CC BY 3.0) and the Versilian Community Sample Library's upright by Versilian Studios (CC0)";
 
 /// `<sha256>  <path>` per file, as `sha256sum` writes it.
 const MANIFEST: &str = include_str!("../salamander.sha256");
+/// The upright's, paths from the samples folder (`vcsl/…`).
+const UPRIGHT_MANIFEST: &str = include_str!("../upright.sha256");
 
 fn archive_url() -> String {
     format!("https://codeload.github.com/sfzinstruments/SalamanderGrandPiano/tar.gz/{COMMIT}")
@@ -36,17 +40,35 @@ fn manifest() -> impl Iterator<Item = (&'static str, &'static str)> {
 
 /// How many files an install writes.
 pub fn file_count() -> u32 {
-    manifest().count() as u32
+    (manifest().count() + live_keys_orchestra::samples::files(UPRIGHT_MANIFEST).count()) as u32
 }
 
-/// Whether every sample file is in `dir` (a manual `git clone` counts too).
+/// The samples folder the upright's are in: the grand's folder's parent.
+fn upright_dir(dir: &Path) -> Result<&Path> {
+    dir.parent().context("the piano's sample folder has no parent")
+}
+
+/// Whether every sample file is in place: the grand's in `dir` (a manual `git
+/// clone` counts too), the upright's beside it.
 pub fn is_installed(dir: &Path) -> bool {
+    grand_installed(dir) && upright_dir(dir).is_ok_and(|parent| live_keys_orchestra::samples::is_installed(parent, UPRIGHT_MANIFEST))
+}
+
+fn grand_installed(dir: &Path) -> bool {
     manifest().all(|(path, _)| dir.join(path).is_file())
 }
 
-/// Downloads and installs the samples into `dir` (replacing whatever is
-/// there once the new copy is complete and checked).
+/// Downloads and installs the samples: the grand's into `dir` unless they're
+/// there (replacing whatever is there once the new copy is complete and
+/// checked), then the upright's that are missing.
 pub fn install(dir: &Path, progress: &DownloadProgress) -> Result<()> {
+    if !grand_installed(dir) {
+        install_grand(dir, progress)?;
+    }
+    live_keys_orchestra::samples::install(upright_dir(dir)?, UPRIGHT_MANIFEST, progress)
+}
+
+fn install_grand(dir: &Path, progress: &DownloadProgress) -> Result<()> {
     let staging = sibling(dir, "download")?;
     if staging.exists() {
         std::fs::remove_dir_all(&staging).with_context(|| format!("removing {}", staging.display()))?;
@@ -162,12 +184,25 @@ mod tests {
     #[test]
     fn manifest_lists_the_sfz_data_and_samples() {
         let paths: Vec<&str> = manifest().map(|(path, _)| path).collect();
-        assert_eq!(paths.len(), file_count() as usize);
         assert!(paths.contains(&"Data/notes.txt") && paths.contains(&"Samples/C4v16.flac"));
         assert!(manifest().all(|(path, hash)| hash.len() == 64 && !path.contains("..") && !path.starts_with('/')));
         // Every file the piano's SFZ includes is in it.
         for name in ["tune_nat", "tune_ret", "notes", "str_res", "hammer", "pedal", "region", "vel_01", "vel_16"] {
             assert!(paths.contains(&format!("Data/{name}.txt").as_str()), "{name}");
         }
+    }
+
+    #[test]
+    fn the_upright_plays_exactly_its_manifest() {
+        let mut played: Vec<String> = include_str!("../upright.sfz")
+            .lines()
+            .filter_map(|line| line.strip_prefix("sample="))
+            .map(|sample| format!("vcsl/Chordophones/Zithers/{sample}"))
+            .collect();
+        played.sort();
+        played.dedup();
+        let mut listed: Vec<String> = live_keys_orchestra::samples::files(UPRIGHT_MANIFEST).map(|(path, _)| path.to_string()).collect();
+        listed.sort();
+        assert_eq!(played, listed);
     }
 }

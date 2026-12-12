@@ -5,8 +5,10 @@
 // retuned version by Markus Fiedler, SFZ reconstructed by kinwie. Licensed under
 // CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), like the original.
 // Changes (marked "live-keys:"): the key-release noises use trigger=release_key;
-// controllers for brightness (a high shelf), tuning and stereo width.
-// Includes and samples resolve against the downloaded sample folder.
+// controllers for brightness (a high shelf), tuning and stereo width; the Piano
+// choice ($MODEL) selects these regions or upright.sfz's, which follows this file.
+// Includes and samples resolve against the downloaded sample folder (the upright's
+// samples are in a sibling folder, vcsl/).
 
 // --------------------------------------
 // SFZ format v2 with ARIA extensions
@@ -31,6 +33,7 @@
 #define $BRIGHT 23
 #define $TUNE 24
 #define $WIDTH 25
+#define $MODEL 200
 
 //keyswitch
 #define $NATURAL C0
@@ -56,6 +59,7 @@ label_cc$VELTRACK=Veltrack
 label_cc$BRIGHT=Brightness
 label_cc$TUNE=Tune
 label_cc$WIDTH=Width
+label_cc$MODEL=Piano
 
 set_cc7=100
 set_hdcc10=0.5
@@ -68,10 +72,12 @@ set_hdcc$VELTRACK=0.73
 set_hdcc$BRIGHT=0.5
 set_hdcc$TUNE=0.5
 set_hdcc$WIDTH=1
+set_hdcc$MODEL=0
 
 
 //========================
 <global>
+locc$MODEL=0 hicc$MODEL=63
 // live-keys: brightness ±12 dB above 1.5 kHz, tuning ±100 cents, width 0–100 %
 fil_type=hsh cutoff=1500 fil_gain_oncc$BRIGHT=12 fil_gain_curvecc$BRIGHT=1
 pitch_oncc$TUNE=100 pitch_curvecc$TUNE=1
@@ -106,6 +112,7 @@ sw_label=Retuned
 
 //========================
 <global>
+locc$MODEL=0 hicc$MODEL=63
 // live-keys: brightness ±12 dB above 1.5 kHz, tuning ±100 cents, width 0–100 %
 fil_type=hsh cutoff=1500 fil_gain_oncc$BRIGHT=12 fil_gain_curvecc$BRIGHT=1
 pitch_oncc$TUNE=100 pitch_curvecc$TUNE=1
@@ -133,6 +140,7 @@ trigger=release_key
 
 //========================
 <global>
+locc$MODEL=0 hicc$MODEL=63
 // live-keys: brightness ±12 dB above 1.5 kHz, tuning ±100 cents, width 0–100 %
 fil_type=hsh cutoff=1500 fil_gain_oncc$BRIGHT=12 fil_gain_curvecc$BRIGHT=1
 pitch_oncc$TUNE=100 pitch_curvecc$TUNE=1
