@@ -67,6 +67,37 @@ struct SampleSet {
     install: fn(&Path, &DownloadProgress) -> Result<()>,
 }
 
+/// An orchestral family's definition (`live_keys_orchestra::$family::FAMILY`).
+macro_rules! orchestral {
+    ($family:ident) => {{
+        use live_keys_orchestra::$family::FAMILY;
+        Definition {
+            id: FAMILY.id,
+            name: FAMILY.name,
+            controls: FAMILY.controls,
+            presets: FAMILY.presets,
+            core: Core::Sfz {
+                targets: FAMILY.targets,
+                voices: FAMILY.voices,
+                load: |preload| {
+                    let dir = live_keys_orchestra::samples::default_sample_dir().context("no data folder to find the samples in")?;
+                    FAMILY.load(&dir, preload)
+                },
+                samples: Some(SampleSet {
+                    name: FAMILY.sample_set,
+                    credit: FAMILY.credit,
+                    download_mb: FAMILY.download_mb,
+                    installed_mb: FAMILY.installed_mb,
+                    files: || FAMILY.file_count(),
+                    dir: live_keys_orchestra::samples::default_sample_dir,
+                    is_installed: |dir| FAMILY.is_installed(dir),
+                    install: |dir, progress| FAMILY.install(dir, progress),
+                }),
+            },
+        }
+    }};
+}
+
 const DEFINITIONS: &[Definition] = &[Definition {
     id: live_keys_piano::ID,
     name: live_keys_piano::NAME,
@@ -87,27 +118,13 @@ const DEFINITIONS: &[Definition] = &[Definition {
             install: live_keys_piano::samples::install,
         }),
     },
-}, Definition {
-    id: live_keys_orchestra::strings::ID,
-    name: live_keys_orchestra::strings::NAME,
-    controls: &live_keys_orchestra::strings::CONTROLS,
-    presets: live_keys_orchestra::strings::PRESETS,
-    core: Core::Sfz {
-        targets: &live_keys_orchestra::strings::TARGETS,
-        voices: live_keys_orchestra::strings::VOICES,
-        load: load_strings,
-        samples: Some(SampleSet {
-            name: "VSCO 2 Community Edition",
-            credit: live_keys_orchestra::vsco::CREDIT,
-            download_mb: live_keys_orchestra::strings::DOWNLOAD_MB,
-            installed_mb: live_keys_orchestra::strings::INSTALLED_MB,
-            files: live_keys_orchestra::strings::file_count,
-            dir: live_keys_orchestra::vsco::default_sample_dir,
-            is_installed: live_keys_orchestra::strings::is_installed,
-            install: live_keys_orchestra::strings::install,
-        }),
-    },
-}, Definition {
+},
+    orchestral!(strings),
+    orchestral!(brass),
+    orchestral!(woodwinds),
+    orchestral!(mallets),
+    orchestral!(saxophones),
+    Definition {
     id: live_keys_epiano::ID,
     name: live_keys_epiano::NAME,
     controls: &live_keys_epiano::CONTROLS,
@@ -171,11 +188,6 @@ pub fn missing_samples(plugin_id: &str) -> Option<MissingSamples> {
 fn load_piano(preload: Preload) -> Result<Instrument> {
     let dir = live_keys_piano::default_sample_dir().context("no data folder to find the samples in")?;
     live_keys_piano::load(&dir, preload)
-}
-
-fn load_strings(preload: Preload) -> Result<Instrument> {
-    let dir = live_keys_orchestra::vsco::default_sample_dir().context("no data folder to find the samples in")?;
-    live_keys_orchestra::strings::load(&dir, preload)
 }
 
 fn definition(plugin_id: &str) -> Result<&'static Definition> {

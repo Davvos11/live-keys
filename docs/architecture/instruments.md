@@ -273,47 +273,80 @@ run it on a thread. `cargo run -p live-keys-piano --example install_samples --re
 
 ## crates/instruments/orchestra (live-keys-orchestra)
 
-Sampled orchestral instruments on Versilian Studios' Chamber Orchestra 2 Community Edition
-(VSCO 2 CE 1.1.0, CC0; design: `docs/design/own-plugins.md` §4), one instrument per family, each
-with its own download; so far `strings`. `vsco.rs`: the samples come file by file from GitHub's
-raw files of sgossner/VSCO-2-CE at a pinned `COMMIT` (the repository is 3.2 GB, the strings need
-700 MB of it) into one folder every instrument on them shares, `<data dir>/live-keys/samples/vsco2/`;
-an instrument's manifest (`sha256sum` output, compiled in) lists what it needs. `install` fetches
-only the missing files, four at a time, each as `<name>.part`, checked, then renamed — so a
-file under its own name is complete, `is_installed` is every listed file present, and an
-interrupted install picks up where it stopped. Same TLS set-up as the piano's (rustls with the
-system's certificates, ring).
+Sampled orchestral instruments (design: `docs/design/own-plugins.md` §4), one per family —
+`FAMILIES`: Strings, Brass, Woodwinds, Mallets, Saxophones —, each with its own download.
+`family.rs`: a `Family` is data — id, name, its SFZ and sample manifest (compiled in), sample
+set name and credit, voices, download size, controls and the controller each drives, presets —
+with `file_count`/`is_installed`/`install`/`load(sample_dir, preload)` (as the piano's); the
+same control always drives the same controller in every family's SFZ (200 instrument or
+section, 201 articulation, 202 dynamics, 203 brightness, 204 tune, 205 width, 206 attack, 207
+release, 208 expression, 209 layers — beyond MIDI's 0–127, so a keyboard's knobs can't move
+them; a choice's value selects its regions by `locc`/`hicc`), and `sustained_controls` builds
+the ten of a held family. Tests check, for every family: presets name real controls in range,
+the SFZ plays exactly the manifest's samples and its `set_hdcc` defaults match the controls,
+each choice selects one range.
 
-**Strings** (`strings.rs`, `strings.sfz`): `CONTROLS` (10: Section and Articulation, choices;
-Dynamics, Brightness, Attack, Release, Stereo width, Tune, Expression, Layers) driving
-controllers 200–209 —
-beyond MIDI's 0–127, so a keyboard's knobs can't move them; a choice's value selects its
-regions by `locc`/`hicc` — and `PRESETS`. Sections: Full, Violins, Violas, Cellos, Contrabass
-(solo), Solo violin, Harp (one articulation); articulations: Sustain (with vibrato), Tremolo,
-Pizzicato, Spiccato. **Full** layers the contrabass (C1–B2), cellos (C2–G4), violas (C3–D5) and
-violins (G3–D6) in unison, each region turned down by 10·log10 of the sections sounding at its
-keys. The SFZ is generated (a one-off script, not kept) from VSCO's own SFZ files — their key
-and velocity mapping and round robins — and from `examples/analyse_samples.rs`' measurements:
-VSCO's recordings vary 20 dB and more from key to key, so each region's `volume` brings its
-sample to one level (a sustain's loop RMS, a short note's loudest 100 ms) for the loudest
-velocity layer and 9 dB less per softer one (layers counted per key: some keys have fewer
-recordings), Dynamics (velocity tracking, 60 % by default) adding the rest. **Layers** picks how
-a sustain's or tremolo's recordings blend: Velocity — they crossfade over ±10 velocity steps
-around VSCO's split, at note-on — or Mod wheel — the wheel crossfades them live over its whole
-travel (layer k of n full at k/(n−1), soft at rest), velocity then only setting the level
-(each sustained region is in the SFZ twice, one copy per mode, chosen by `locc209`).
-VSCO's sustains aren't looped and end after 6–20 s: `analyse_samples` finds a loop in each
-sustain and tremolo — the steady part is where the 20 ms level is within 3 dB of the median
-(an accented tremolo attack isn't the level), the loop runs from early in it to late in it at
-the points whose level (weighted 3×) and brightness match best, longer loops preferred, then
-the start moves to where the audio correlates best with the end's; played as `loop_sustain`
-with `loop_crossfade` 0.5 s (sections) or 0.25 s (solo), and the recording's own release after
-the key. Median loop 6 s; level steps between a loop's ends 0.01 dB median, a few up to 2.5 dB
-(soft viola F3, two solo samples). Attack and Release apply to sustains and tremolos; the short
-articulations keep VSCO's release. Expression is a control (live, `x²`, so MIDI learn can put it
-on a pedal or the mod wheel) and CC 11 too; the two multiply. `load(sample_dir, preload)` as the
-piano's.
+`samples.rs`: the samples come file by file from GitHub's raw files of each of `SOURCES` —
+VSCO 2 CE (`vsco2`), VCSL (`vcsl`), Karoryfer's War Tuba, Weresax and Bear Sax — each at a
+pinned commit (VSCO's repository is 3.2 GB, a family needs a part of it), into one folder,
+`<data dir>/live-keys/samples/`, a subfolder per source; a manifest's paths (`sha256sum` output)
+start with the source's folder, which picks the repository. `install` fetches only the missing
+files, four at a time, each as `<name>.part`, checked, then renamed — so a file under its own
+name is complete, `is_installed` is every listed file present, and an interrupted install picks
+up where it stopped. Same TLS set-up as the piano's (rustls with the system's certificates,
+ring).
 
+**The SFZs are generated** by the Python scripts in `gen/` (one per family on a shared
+`sfzgen.py`; steps in `gen/README.md`) from the sources' own SFZ files — their key and velocity
+mapping, round robins and tunings (VCSL's velocity crossfades and Bear Sax's mod-wheel ones made
+into split layers) — and from `examples/analyse_samples.rs`' measurements. The recordings'
+levels vary 20 dB and more from key to key, so each region's `volume` brings its sample to one
+level (a sustain's loop RMS, a short note's loudest 100 ms): −14 dBFS for a layer played up to
+velocity 127, less for a softer one by how far below 127 its top velocity is (17.6 dB over the
+whole range: the usual two layers 9 dB apart; a single layer at the full level), Dynamics
+(velocity tracking) adding the rest. Sustains aren't looped in the sources (VSCO's end after
+6–20 s): `analyse_samples` finds a loop in each — the steady part is where the 20 ms level is
+within 3 dB of the median, the loop runs from early in it to late in it at the points whose
+level (weighted 3×) and brightness match best, longer loops preferred, then the start moves to
+where the audio correlates best with the end's — played as `loop_sustain` with
+`loop_crossfade`, then the recording's own release. It also estimates each sample's pitch;
+`gen/check_pitch.py` checks every `pitch_keycenter` against it (confirming an outlier by its
+harmonics), which found the transposing instruments the sources map at their written pitch
+(piccolo, xylophone, glockenspiel: moved to where they sound). **Ensembles** (Full strings, the
+brass and woodwind Ensembles, the sax Section) layer their instruments in unison over
+overlapping key ranges, each region turned down by 10·log10 of the parts sounding at its keys.
+**Layers** picks how a sustain's soft and loud recordings blend: Velocity — they crossfade over
+±10 velocity steps around the split, at note-on — or Mod wheel — the wheel crossfades them live
+over its whole travel (layer k of n full at k/(n−1), soft at rest), velocity then only setting
+the level (each sustained region is in the SFZ twice, one copy per mode, chosen by `locc209`).
+Attack and Release apply to the held articulations; short ones keep their source's release.
+Expression is a control (live, `x²`, so MIDI learn can put it on a pedal) and CC 11 too; the two
+multiply.
+
+- **Strings** (`strings.rs`, VSCO 2): Sections Full, Violins, Violas, Cellos, Contrabass (solo),
+  Solo violin, Harp (one articulation) × Sustain (with vibrato), Tremolo, Pizzicato, Spiccato.
+  Full: contrabass (C1–B2), cellos (C2–G4), violas (C3–D5), violins (G3–D6). Loops crossfade
+  0.5 s (sections) or 0.25 s (solo); Release 0.75 s by default. Median loop 6 s; level steps
+  between a loop's ends 0.01 dB median, a few up to 2.5 dB (soft viola F3, two solo samples).
+- **Brass** (`brass.rs`, VSCO 2's trumpet, horn, trombone; War Tuba, condenser mic): Ensemble
+  (tuba E1–D3, trombone E2–D4, horn D3–C5, trumpet C4–C6), Trumpet, Horn, Trombone, Tuba ×
+  Sustain, Muted (trumpet straight mute, horn mute; the keys they lack, and trombone and tuba,
+  play open), Staccato. War Tuba is chromatic with one sustain per note (its dynamics through
+  Dynamics only) and four staccato layers with round robins.
+- **Woodwinds** (`woodwinds.rs`, VSCO 2): Ensemble (bassoon, clarinet, oboe, flute), Flute,
+  Piccolo, Oboe, Clarinet, Bassoon × Sustain (no vibrato), Vibrato (piccolo and clarinet have
+  none: their sustain), Staccato. The piccolo plays an octave above VSCO's mapping.
+- **Mallets** (`mallets.rs`, VCSL — 2–3 velocity layers, where VSCO's have one): Vibraphone (soft
+  mallets), Marimba, Xylophone (medium mallets), Glockenspiel, Tubular bells (VCSL's two sets
+  together, C4–G5), Timpani, Timpani roll. Six controls (no Articulation, Attack, Release,
+  Layers). Bars, bells and timpani are `one_shot` (undamped: they ring to their end); the
+  vibraphone stops on release (0.25 s), held by the sustain pedal; the roll loops while held.
+  Xylophone and glockenspiel play where they sound (an octave above VCSL's mapping).
+- **Saxophones** (`saxophones.rs`): Section (baritone, tenor, alto), Alto (Weresax, condenser:
+  chromatic, soft and loud × 2 round robins), Tenor (VCSL: a sample every two keys, two
+  layers), Baritone (Bear Sax: chromatic looped sustains soft and loud, staccatos four layers
+  with round robins) × Sustain, Vibrato (the sustains with a delayed pitch LFO, 20 ct at
+  5.2 Hz after 0.35 s), Staccato (the alto has none: its long notes, cut at release).
 
 ## crates/builtin (live-keys-builtin)
 

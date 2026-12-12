@@ -169,7 +169,8 @@ through `slot_view::position`/`knob_value` —, `On`, or `Index`: the nearest ch
 drawbar's level 0..=8; setBfree's drawbars are inverted, `level = rint((127 − v)·8/127)`), and
 `value_text` shows it. Shipped profiles are `crates/gui/profiles/*.json` (setBfree, mda
 EPiano, Helm, Surge XT and Vital — the CLAP builds — and our instruments, `builtin:piano`,
-`builtin:strings` and `builtin:epiano`; for
+`builtin:strings`, `builtin:brass`, `builtin:woodwinds`, `builtin:mallets`, `builtin:saxophones` and
+`builtin:epiano`; for
 effects the LSP compressors' LV2 builds, mono, stereo and sidechain), compiled in (`SHIPPED`; add new ones
 there). A profile's `plugins` lists the ids it applies to (variants sharing parameter
 symbols share one file); a profile's pool is its controls only (more through "More

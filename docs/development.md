@@ -87,10 +87,11 @@ cargo run -p live-keys-sfz --example render --release -- <file.sfz> [out.wav]
 cargo run -p live-keys-sfz --example play --release -- <file.sfz> [midi port filter]
   # plays it live from every MIDI input (or the matching ones) on the default output
 cargo run -p live-keys-piano --example install_samples --release -- [folder]
-cargo run -p live-keys-orchestra --example install_samples --release -- [folder]
-  # the strings' VSCO 2 samples, into ~/.local/share/live-keys/samples/vsco2/ by default
+cargo run -p live-keys-orchestra --example install_samples --release -- <family id> [folder]
+  # a family's samples (strings, brass, …), into ~/.local/share/live-keys/samples/ by default
 cargo run -p live-keys-orchestra --example analyse_samples --release -- <sample folder> <sample>…
-  # each sample's level, and loop points for sustained ones (what strings.sfz was made from)
+  # each sample's level and pitch, and loop points for sustained ones (what the orchestra's
+  # SFZs are made from: crates/instruments/orchestra/gen/README.md)
 ```
 
 Both SFZ examples take `--samples <dir>` (resolve includes and samples there). The piano:

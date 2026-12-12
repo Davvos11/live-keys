@@ -6,9 +6,12 @@ It also has instruments of its own. The first is a sampled grand piano ("Grand P
 plugin picker) on the [Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano)
 samples by Alexander Holm (CC BY 3.0). Its samples (~720 MB) aren't part of the package: the
 first time you pick it, the app offers to download them into `~/.local/share/live-keys/samples/`.
-**Strings** (string sections, solo violin and contrabass, harp) play the
-[VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) samples by Versilian Studios
-(CC0), downloaded the same way (~700 MB).
+**Strings** (string sections, solo violin and contrabass, harp), **Brass**, **Woodwinds**,
+**Mallets** (vibraphone, marimba, xylophone, glockenspiel, tubular bells, timpani) and
+**Saxophones** play CC0 samples, each family downloaded the same way (~280–700 MB): Versilian
+Studios' [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) and
+[Community Sample Library](https://github.com/sgossner/VCSL), and Karoryfer Samples' War Tuba,
+Weresax and Bear Sax.
 
 ## Dev dependencies
 

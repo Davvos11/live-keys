@@ -30,7 +30,9 @@ ShareAlike), credited. The piano's SFZ (`crates/instruments/piano/salamander.sfz
 into `live-keys-piano`) is adapted from sfzinstruments' Salamander SFZ, CC BY 3.0: its header
 credits the authors and says what changed; `crates/instruments/piano/CREDITS.md` ships with
 the release tarball (`licenses/piano-credits.md`) and the `.deb`
-(`usr/share/doc/live-keys/piano-credits.md`), like the assets above. The strings' SFZ
-(`crates/instruments/orchestra/strings.sfz`) is adapted from VSCO 2 Community Edition's SFZ
-files, CC0 like its samples; its header and `crates/instruments/orchestra/CREDITS.md` (shipped
-as `orchestra-credits.md`, the same way) credit it anyway.
+(`usr/share/doc/live-keys/piano-credits.md`), like the assets above. The orchestra's SFZs
+(`crates/instruments/orchestra/*.sfz`) are adapted from the SFZ files of VSCO 2 Community
+Edition, VCSL and Karoryfer's War Tuba, Weresax and Bear Sax, CC0 like their samples; their
+headers and `crates/instruments/orchestra/CREDITS.md` (shipped as `orchestra-credits.md`, the
+same way) credit them anyway. A new sample source is CC0 or CC BY, its licence read in its own
+LICENSE file, and goes into that file.

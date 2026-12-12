@@ -1,8 +1,9 @@
-//! VSCO 2 Community Edition's samples: downloaded file by file from its
-//! repository at a pinned commit (GitHub serves each file raw; the whole
-//! repository is 3.2 GB, an instrument needs a part of it), into one folder that
-//! every instrument on them shares. Each instrument lists the files it needs
-//! with their SHA-256 (`sha256sum` output, compiled in); a file is written as
+//! The orchestra's samples: downloaded file by file from their [`SOURCES`]'
+//! repositories, each at a pinned commit (GitHub serves each file raw; VSCO 2's
+//! repository is 3.2 GB, an instrument needs a part of it), into one folder
+//! that every instrument shares, a subfolder per source (`vsco2/…`). Each
+//! instrument lists the files it needs with their SHA-256 (`sha256sum` output,
+//! compiled in; paths start with the source's folder); a file is written as
 //! `<name>.part`, checked, then renamed, so a file under its own name is
 //! complete. Installing fetches only what's missing. Blocking: run it on a
 //! thread of its own, watching and cancelling it through a [`DownloadProgress`].
@@ -15,17 +16,56 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::Mutex;
 
-/// The commit of sgossner/VSCO-2-CE the manifests are for (tag 1.1.0).
-pub const COMMIT: &str = "28092772094b2d9f1148d84cea97f4545b8c687d";
-/// Who to credit (CC0 asks for nothing; we credit anyway).
-pub const CREDIT: &str = "VSCO 2 Community Edition by Versilian Studios (CC0)";
+/// A sample set on GitHub.
+pub struct Source {
+    /// Its subfolder of the sample folder, and the first part of its files' paths.
+    pub folder: &'static str,
+    /// `owner/repository`, and the commit the manifests are for.
+    repository: &'static str,
+    commit: &'static str,
+    /// Who to credit (CC0 asks for nothing; we credit anyway).
+    pub credit: &'static str,
+}
+
+pub const SOURCES: &[Source] = &[
+    Source {
+        folder: "vsco2",
+        repository: "sgossner/VSCO-2-CE",
+        commit: "28092772094b2d9f1148d84cea97f4545b8c687d", // tag 1.1.0
+        credit: "VSCO 2 Community Edition by Versilian Studios (CC0)",
+    },
+    Source {
+        folder: "vcsl",
+        repository: "sgossner/VCSL",
+        commit: "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+        credit: "Versilian Community Sample Library by Versilian Studios (CC0)",
+    },
+    Source {
+        folder: "war-tuba",
+        repository: "sfzinstruments/karoryfer.war-tuba",
+        commit: "5b62dd6ef6b00281bb734769e44a63f5e013018a",
+        credit: "War Tuba by Karoryfer Samples (CC0)",
+    },
+    Source {
+        folder: "weresax",
+        repository: "sfzinstruments/karoryfer.weresax",
+        commit: "a4d756b21d2a573aca0d840cce7e71ba5effd4c6",
+        credit: "Weresax by Karoryfer Samples (CC0)",
+    },
+    Source {
+        folder: "bear-sax",
+        repository: "sfzinstruments/karoryfer.bear-sax",
+        commit: "7abb3c652525a15dfac80e1b5dfbba9964ee568f",
+        credit: "Bear Sax by Karoryfer Samples (CC0)",
+    },
+];
 
 /// Downloads at once.
 const THREADS: usize = 4;
 
-/// Where the samples go: `<data dir>/live-keys/samples/vsco2/`.
+/// Where the samples go: `<data dir>/live-keys/samples/`, a folder per source.
 pub fn default_sample_dir() -> Option<PathBuf> {
-    Some(dirs::data_dir()?.join("live-keys").join("samples").join("vsco2"))
+    Some(dirs::data_dir()?.join("live-keys").join("samples"))
 }
 
 /// A manifest's files and their hashes.
@@ -43,7 +83,7 @@ pub fn is_installed(dir: &Path, manifest: &'static str) -> bool {
 pub fn install(dir: &Path, manifest: &'static str, progress: &DownloadProgress) -> Result<()> {
     let mut missing = Vec::new();
     for (path, hash) in files(manifest) {
-        if !Path::new(path).components().all(|c| matches!(c, Component::Normal(_))) {
+        if !Path::new(path).components().all(|c| matches!(c, Component::Normal(_))) || url(path).is_none() {
             bail!("a bad path in the manifest: {path}");
         }
         if dir.join(path).is_file() {
@@ -93,7 +133,8 @@ fn fetch(agent: &ureq::Agent, dir: &Path, path: &str, hash: &str, progress: &Dow
     std::fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
     let part = target.with_file_name(format!("{}.part", target.file_name().context("no file name")?.to_string_lossy()));
     let result = (|| {
-        let response = agent.get(&url(path)).call().with_context(|| format!("downloading {path}"))?;
+        let url = url(path).context("a file of no source")?;
+        let response = agent.get(&url).call().with_context(|| format!("downloading {path}"))?;
         let mut body = Counting { inner: response.into_body().into_reader(), progress };
         let file = std::fs::File::create(&part).with_context(|| format!("writing {}", part.display()))?;
         let mut writer = Hashing { inner: std::io::BufWriter::new(file), hasher: Sha256::new() };
@@ -110,9 +151,11 @@ fn fetch(agent: &ureq::Agent, dir: &Path, path: &str, hash: &str, progress: &Dow
     result
 }
 
-/// The file's raw URL at [`COMMIT`], its path percent-encoded (names have
-/// spaces and `#`).
-fn url(path: &str) -> String {
+/// The file's raw URL at its source's commit, its path percent-encoded (names
+/// have spaces and `#`).
+fn url(path: &str) -> Option<String> {
+    let (folder, path) = path.split_once('/')?;
+    let source = SOURCES.iter().find(|s| s.folder == folder)?;
     let mut encoded = String::with_capacity(path.len() * 3 / 2);
     for byte in path.bytes() {
         match byte {
@@ -120,7 +163,7 @@ fn url(path: &str) -> String {
             _ => encoded.push_str(&format!("%{byte:02X}")),
         }
     }
-    format!("https://raw.githubusercontent.com/sgossner/VSCO-2-CE/{COMMIT}/{encoded}")
+    Some(format!("https://raw.githubusercontent.com/{}/{}/{encoded}", source.repository, source.commit))
 }
 
 /// Counts what's read, and fails once cancelled.
@@ -164,8 +207,9 @@ mod tests {
     #[test]
     fn urls_encode_spaces_and_sharps() {
         assert_eq!(
-            url("Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A#0_v1_rr1.wav"),
-            format!("https://raw.githubusercontent.com/sgossner/VSCO-2-CE/{COMMIT}/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_A%230_v1_rr1.wav")
+            url("vsco2/Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A#0_v1_rr1.wav").unwrap(),
+            "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/28092772094b2d9f1148d84cea97f4545b8c687d/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_A%230_v1_rr1.wav"
         );
+        assert_eq!(url("elsewhere/a.wav"), None);
     }
 }

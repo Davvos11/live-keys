@@ -73,6 +73,10 @@ const SHIPPED: &[(&str, &str)] = &[
     ("piano.json", include_str!("../profiles/piano.json")),
     ("epiano.json", include_str!("../profiles/epiano.json")),
     ("strings.json", include_str!("../profiles/strings.json")),
+    ("brass.json", include_str!("../profiles/brass.json")),
+    ("woodwinds.json", include_str!("../profiles/woodwinds.json")),
+    ("mallets.json", include_str!("../profiles/mallets.json")),
+    ("saxophones.json", include_str!("../profiles/saxophones.json")),
 ];
 
 /// The user's rows, in the user's profile folder.

@@ -1,0 +1,12 @@
+{
+  "plugins": ["builtin:mallets"],
+  "controls": [
+    { "id": "instrument", "label": "Instr.", "name": "Instrument", "target": { "param": "instrument" } },
+    { "id": "dynamics", "label": "Touch", "name": "Dynamics", "target": { "param": "dynamics" } },
+    { "id": "brightness", "label": "Bright", "name": "Brightness", "target": { "param": "brightness" } },
+    { "id": "width", "label": "Width", "name": "Stereo width", "target": { "param": "width" } },
+    { "id": "tune", "label": "Tune", "target": { "param": "tune" } },
+    { "id": "expression", "label": "Expr", "name": "Expression", "target": { "param": "expression" } }
+  ],
+  "row": ["instrument", "expression", "dynamics", "brightness", "width", "tune"]
+}

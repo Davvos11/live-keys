@@ -1,0 +1,16 @@
+{
+  "plugins": ["builtin:saxophones"],
+  "controls": [
+    { "id": "instrument", "label": "Instr.", "name": "Instrument", "target": { "param": "instrument" } },
+    { "id": "articulation", "label": "Style", "name": "Articulation", "target": { "param": "articulation" } },
+    { "id": "dynamics", "label": "Touch", "name": "Dynamics", "target": { "param": "dynamics" } },
+    { "id": "brightness", "label": "Bright", "name": "Brightness", "target": { "param": "brightness" } },
+    { "id": "attack", "label": "Attack", "target": { "param": "attack" } },
+    { "id": "release", "label": "Release", "target": { "param": "release" } },
+    { "id": "width", "label": "Width", "name": "Stereo width", "target": { "param": "width" } },
+    { "id": "tune", "label": "Tune", "target": { "param": "tune" } },
+    { "id": "expression", "label": "Expr", "name": "Expression", "target": { "param": "expression" } },
+    { "id": "layers", "label": "Layers", "widget": "lever", "choices": ["Vel.", "Wheel"], "target": { "param": "layers" } }
+  ],
+  "row": ["instrument", "articulation", "layers", "expression", "dynamics", "brightness", "attack", "release", "width", "tune"]
+}

@@ -452,9 +452,19 @@ Solo violin / Harp × Sustain / Tremolo / Pizzicato / Spiccato. For live playing
 (decided 2026-12-11): velocity always sets the level; the sustains' soft and loud recordings
 blend by velocity by default, or by the mod wheel while held (Layers: Mod wheel) — the
 libraries' CC 1 "dynamics" —; Expression (a control, and CC 11) is plain volume, never needed. Next, by ear: the section
-balance in Full, the loops over long holds, the velocity crossfades. Later: Brass and
-Woodwinds; Bigcat Cello as a second cello section once SFZ v2's LFOs/envelopes exist; a
+balance in Full, the loops over long holds, the velocity crossfades. Later: Bigcat Cello as a second cello section once SFZ v2's LFOs/envelopes exist; a
 synthesised "aah" pad in place of a choir.
+
+**Brass, Woodwinds, Mallets and Saxophones, done 2026-12-12** (`builtin:brass`, `builtin:woodwinds`,
+`builtin:mallets`, `builtin:saxophones`), on the same family scheme and controls. Other sets
+were searched first (2026-12-12): nothing free beats VSCO's trumpet, horn, trombone, oboe or
+bassoon, and there's no free celesta. Decided: **mallets from VCSL** (CC0; two or three velocity
+layers where VSCO's have one; tubular bells and timpani too), **Karoryfer's War Tuba** in place
+of VSCO's tuba (chromatic, round robins), and a **Saxophones** family — Weresax alto, VCSL tenor,
+Bear Sax baritone (all CC0). The generator scripts are kept (`orchestra/gen/`); a pitch check
+over every sample found the transposing instruments the sources map at written pitch. Next, by
+ear: the instruments' balance, the Bear Sax staccatos that measure ~0.6 semitone sharp, VSCO's
+upright pianos as a choice in the piano.
 
 Note: FluidSynth, the usual SF2 player, is LGPL-2.1, which `cargo deny` would refuse; SF2 files
 would be converted, or read by our own core.
@@ -469,6 +479,10 @@ would be converted, or read by our own core.
   [FreePats](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html),
   [Accurate-Salamander](https://www.ir.isas.jaxa.jp/~cyamauch/AccurateSalamander/)
 - Orchestral samples: [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) (CC0),
+  [VCSL](https://github.com/sgossner/VCSL) (CC0),
+  [War Tuba](https://github.com/sfzinstruments/karoryfer.war-tuba),
+  [Weresax](https://github.com/sfzinstruments/karoryfer.weresax),
+  [Bear Sax](https://github.com/sfzinstruments/karoryfer.bear-sax) (CC0),
   [sfzinstruments' strings](https://sfzinstruments.github.io/strings),
   [Sonatina](https://github.com/peastman/sso),
   [Virtual Playing Orchestra](http://virtualplaying.com/virtual-playing-orchestra/),

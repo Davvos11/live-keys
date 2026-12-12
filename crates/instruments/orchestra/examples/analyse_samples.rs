@@ -5,7 +5,8 @@
 //! cargo run -p live-keys-orchestra --example analyse_samples --release -- <sample folder> <sample>…
 //!
 //! Prints `<sample>\t<loudest>\t<loop level>\t<loop_start>\t<loop_end>` per
-//! sample, with what the loop's ends differ by as a comment: levels in dBFS
+//! sample, with what the loop's ends differ by and the sample's pitch (as a
+//! MIDI note, to check a mapping's `pitch_keycenter`) as a comment: levels in dBFS
 //! (mono RMS; the loudest 100 ms, and the loop's whole), positions in frames;
 //! the loop fields are empty for a sample too short to loop. A sample's steady
 //! part is where its level is within 3 dB of its median (20 ms windows, those
@@ -33,9 +34,10 @@ fn main() -> Result<()> {
         let path = Path::new(&dir).join(&sample);
         let (mono, rate) = read_mono(&path).with_context(|| format!("reading {}", path.display()))?;
         let loudest = loudest(&mono, (0.1 * rate) as usize);
+        let pitch = pitch(&mono, rate).map_or("?".to_string(), |note| format!("{note:.1}"));
         match find_loop(&mono, rate) {
             Some(found) => println!(
-                "{sample}\t{loudest:.2}\t{:.2}\t{}\t{}\t# {:.1} s, level {:+.2} dB, brightness {:+.2} dB, correlation {:.2}",
+                "{sample}\t{loudest:.2}\t{:.2}\t{}\t{}\t# pitch {pitch}, {:.1} s, level {:+.2} dB, brightness {:+.2} dB, correlation {:.2}",
                 rms_db(&mono[found.start..found.end]),
                 found.start,
                 found.end,
@@ -44,10 +46,46 @@ fn main() -> Result<()> {
                 found.brightness_db,
                 found.correlation
             ),
-            None => println!("{sample}\t{loudest:.2}\t\t\t"),
+            None => println!("{sample}\t{loudest:.2}\t\t\t\t# pitch {pitch}"),
         }
     }
     Ok(())
+}
+
+/// The pitch of the loudest part after the attack, as a MIDI note: the first
+/// strong peak of the normalized difference function (YIN's), 30 Hz–4 kHz.
+fn pitch(x: &[f32], rate: f32) -> Option<f32> {
+    const N: usize = 4096;
+    let window = (0.05 * rate) as usize;
+    let start = (0..x.len().saturating_sub(N + window).max(1))
+        .step_by(window)
+        .skip(2)
+        .max_by(|&a, &b| rms_db(&x[a..a + window]).total_cmp(&rms_db(&x[b..b + window])))?;
+    let frame = x.get(start..start + 2 * N)?;
+    let (min_lag, max_lag) = ((rate / 4000.0) as usize, ((rate / 30.0) as usize).min(N));
+    let mut d = vec![0.0f32; max_lag + 1];
+    for (lag, value) in d.iter_mut().enumerate().skip(1) {
+        *value = (0..N).map(|i| (frame[i] - frame[i + lag]).powi(2)).sum();
+    }
+    let mut sum = 0.0;
+    let normalized: Vec<f32> = (0..=max_lag)
+        .map(|lag| {
+            if lag == 0 {
+                return 1.0;
+            }
+            sum += d[lag];
+            d[lag] * lag as f32 / sum.max(1e-12)
+        })
+        .collect();
+    let mut lag = (min_lag..max_lag).find(|&l| normalized[l] < 0.15)?;
+    while lag + 1 < max_lag && normalized[lag + 1] < normalized[lag] {
+        lag += 1;
+    }
+    // Parabolic interpolation around the minimum.
+    let (a, b, c) = (normalized[lag - 1], normalized[lag], normalized[lag + 1]);
+    let shift = 0.5 * (a - c) / (a - 2.0 * b + c).max(1e-9);
+    let frequency = rate / (lag as f32 + shift.clamp(-0.5, 0.5));
+    Some(69.0 + 12.0 * (frequency / 440.0).log2())
 }
 
 fn rms_db(x: &[f32]) -> f32 {
