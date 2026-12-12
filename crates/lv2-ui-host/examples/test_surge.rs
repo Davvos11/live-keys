@@ -19,10 +19,10 @@ fn main() -> anyhow::Result<()> {
     let plugin = world
         .plugin_by_uri(SURGE_URI)
         .ok_or_else(|| anyhow::anyhow!("plugin not found: {SURGE_URI}"))?;
-    let features = world.build_features(livi::FeaturesBuilder {
+    let features = world.try_build_features(livi::FeaturesBuilder {
         min_block_length: 1,
         max_block_length: MAX_BLOCK_SIZE,
-    });
+    })?;
     let instance = unsafe { plugin.instantiate(features.clone(), SAMPLE_RATE)? };
     println!("Instantiated: {}", plugin.name());
     let instance_handle = instance.raw().instance().handle();

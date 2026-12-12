@@ -90,7 +90,7 @@ intermediate edit) and fix what it flags. There is no lint/test CI.
 - Slint under its royalty-free licence: keep the `AboutSlint` widget in the Settings window.
 - `cargo deny --workspace check` rejects non-permissive licences (Slint crates excepted). Run it
   after adding/updating a dependency. A new licence or Slint crate is the developer's decision.
-- `vendor/livi` is livi 0.8.0 plus `Plugin::instantiate_with_features` (via `[patch.crates-io]`,
+- `vendor/livi` is livi 0.9.0 plus `Plugin::instantiate_with_features` (via `[patch.crates-io]`,
   excluded from the workspace). Updating livi means re-applying that addition.
 - GUI assets (`crates/gui/ui/assets/`) carry licences beside them: Source Sans 3 (OFL), Lucide
   (ISC, lucide-static 0.460.0 — add icons from that version), photos CC0/public domain only, each

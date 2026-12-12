@@ -273,10 +273,9 @@ impl Lv2Host {
     /// The host for the plugins `scan` found; see [`Lv2Host::new`].
     pub fn from_scan(scan: Lv2Scan, max_block_size: usize) -> Self {
         let world = scan.0;
-        let features = world.build_features(livi::FeaturesBuilder {
-            min_block_length: 1,
-            max_block_length: max_block_size,
-        });
+        let features = world
+            .try_build_features(livi::FeaturesBuilder { min_block_length: 1, max_block_length: max_block_size })
+            .expect("block lengths from 1 to max_block_size");
         let workers = Workers::start(features.worker_manager().clone());
         Self {
             world,

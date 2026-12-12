@@ -11,7 +11,7 @@ checks the platforms we build for (`[graph] targets`: Linux, Windows and macOS o
 aarch64), so a dependency only some other platform pulls in (wasm32's `webpki-root-certs`,
 CDLA-Permissive-2.0) doesn't count.
 
-`vendor/livi` is `livi` 0.8.0 (MIT, its `LICENSE` kept) with one addition,
+`vendor/livi` is `livi` 0.9.0 (MIT, its `LICENSE` kept) with one addition,
 `Plugin::instantiate_with_features` (host features beyond livi's own — the inline display's
 `queue_draw`), used through `[patch.crates-io]` and excluded from the workspace (not linted or
 tested as ours). Updating livi means re-applying that addition to the new version (vendored

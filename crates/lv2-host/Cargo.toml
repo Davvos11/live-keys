@@ -8,7 +8,7 @@ publish.workspace = true
 [dependencies]
 live-keys-core = { path = "../core" }
 rtrb = "0.4"
-livi = "0.8"
+livi = "0.9"
 lv2_raw = "0.3"
 lilv-sys = "0.3"
 dirs = "7"

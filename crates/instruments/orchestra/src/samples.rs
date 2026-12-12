@@ -212,6 +212,11 @@ impl<W: Write> Write for Hashing<W> {
     }
 }
 
+/// Lowercase hex of a digest (sha2 0.11's output type has no `LowerHex`).
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -224,9 +229,4 @@ mod tests {
         );
         assert_eq!(url("elsewhere/a.wav"), None);
     }
-}
-
-/// Lowercase hex of a digest (sha2 0.11's output type has no `LowerHex`).
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
