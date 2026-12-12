@@ -602,12 +602,56 @@ its licence, its size, and an Install button (plus "Install all"):
 
 After an install, the app rescans plugins.
 
-Open:
+Decided 2026-12-12 (supersedes the window above where they differ):
 
-- **How to install packages as a normal user.** PackageKit (its D-Bus API, which the desktop's
-  software centre uses too, and which asks for authorisation itself: `InstallPackages`,
-  `InstallFiles` for a `.deb`), or `pkexec apt-get install`. PackageKit is the cleaner one;
-  check that it's on a default Ubuntu desktop.
+- **Target: as out-of-the-box as possible on Ubuntu Studio**; Fedora and Arch where it's easy;
+  Windows/macOS must stay possible (the app is Linux-only today, but nothing here may rule
+  them out).
+- **Installing goes through PackageKit** (on Ubuntu Studio by default, via Discover; also on
+  Fedora and Arch). The distribution's package when the user's repositories have it in a
+  version we accept; otherwise the vendor's `.deb`/`.rpm` (pinned URL and checksum, e.g. Surge
+  XT's GitHub release). **Without PackageKit** (and on Windows/macOS): download the plugin
+  bundle itself (Surge publishes plugin-only archives) into the user's plugin folder. Vital
+  can't be downloaded without an account: a link to its site only.
+- **Installed means found by the scan**, not that a package is present.
+- **A rescan must not reload the rack** (it does today): installing during a session needs a
+  scan that only adds new plugins.
+- **One "Sounds and plugins" view, two places**: a Settings tab and a first-run onboarding
+  popup share the same code and design. It lists our instruments' samples (download, remove,
+  size) and the curated third-party plugins (install buttons), each selectable, with "all".
+- Test bed: a clean Ubuntu Studio 26.04 VM (`~/vms/ubuntu-studio` on the developer's machine).
+  Ubuntu Studio already ships setBfree, AVL Drums, ZynAddSubFX/Yoshimi, synthv1 and friends,
+  LSP, x42, ZAM, Dragonfly Reverb, Guitarix, QMidiArp and General MIDI soundfonts
+  (`/usr/share/sounds/sf2/`); not Surge XT or Vital. It has no `lv2-dev`, so no lv2core
+  bundle (see `docs/architecture/lv2.md`, plugin classes).
+
+### The curated pickers (2026-12-12)
+
+The instrument picker has two tabs: **Instruments**, curated cards (one default format per
+instrument, alias names, a preset dropdown, Insert; greyed out with "Not installed" when the
+scan didn't find it), and **Custom**, the full list (built, `docs/architecture/gui.md`). The
+effect pickers lost the category tabs: search and the list for one kind.
+
+Next, to build later:
+
+- **AVL Drums as a curated instrument** (shipped by Ubuntu Studio; one plugin per kit, so the
+  card's dropdown picks the kit). First investigate the most ergonomic way to play them from
+  a keyboard's **pads** instead of its keys when the connected keyboard has pads (control
+  surfaces know a device's pads, `docs/architecture/surfaces.md`).
+- **A categorised curated effects picker**: sections for EQ, compression/limiting, reverb,
+  distortion/saturation, modulation, delay… Picks: Dragonfly Hall/Room/Plate; LSP Parametric
+  Equalizer, x42-eq; LSP Compressor/Limiter, x42-dpl, ZamComp, ZaMaximX2; ZamTube,
+  ZamAutoSat, Guitarix pedals; x42 Whirl; LSP Chorus and Artistic Delay, ZamDelay.
+- **MIDI utilities as built-in options** rather than plugins, like the slot's velocity and
+  note filters today: the developer's Fake Sustain should ship this way, and the x42 MIDI
+  tools (chord, keysplit, sustain, velocity) show what else belongs there. QMidiArp is a
+  candidate arpeggiator.
+- Later candidates: General MIDI (ACE Fluid Synth with `FluidR3_GM.sf2`, needs the app to load
+  the soundfont), ZynAddSubFX/Yoshimi (own bank system, so our preset dropdown shows only
+  "Default"), padthv1/synthv1 (no presets shipped).
+- The app follows the desktop's accent colour; a setting to override it may come later.
+
+Open:
 - **Where the list comes from**: compiled in (simple, changes with releases) or a small file
   fetched from our repository (download URLs and checksums can change between releases).
 - Hosting Surge XT's `.deb` in our own APT repository instead (allowed with its source; then
