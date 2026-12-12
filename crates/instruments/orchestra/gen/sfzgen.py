@@ -170,7 +170,7 @@ class Writer:
         self.lines.append(line)
 
     def emit(self, choices, regions, sustained, crossfade, key_range=None, layer_count=None,
-             release=None, wheel=None, one_shot=False, extra=""):
+             release=None, wheel=None, one_shot=False, extra="", level_of=None):
         """One `<master>` of `regions`.
 
         `choices`: `(cc, index, count)` per choice control selecting it. `sustained`: looped
@@ -178,7 +178,9 @@ class Writer:
         part (turned down by how many parts sound at a key). `wheel`: None, or whether this is
         the mod-wheel (True) or velocity (False) copy of a sustain's layers, chosen by
         controller 209. `one_shot`: plays to its end whatever the note-off (mallets).
-        `extra`: more opcodes for the `<master>` (a vibrato's LFO).
+        `extra`: more opcodes for the `<master>` (a vibrato's LFO). `level_of`: a sample
+        path → the sample whose level sets its region's volume (ghost notes take their
+        key's plain note's, keeping how far below it they were played).
         """
         a = self.analysis
         if wheel is not None:
@@ -216,7 +218,8 @@ class Writer:
                     cuts = sorted({lo, hi + 1} | {k for k in layer_count.boundaries if lo < k <= hi})
                     pieces = [(cuts[i], cuts[i + 1] - 1) for i in range(len(cuts) - 1)]
                 for (pa, pb) in pieces:
-                    measured = a.loop_level[r["path"]] if sustained else a.loudest[r["path"]]
+                    by = level_of(r["path"]) if level_of else r["path"]
+                    measured = a.loop_level[by] if sustained else a.loudest[by]
                     lovels = layers_at[(r["lokey"], r["hikey"])]
                     layer = lovels.index(int(r.get("lovel", 0)))
                     top = lovels[layer + 1] - 1 if layer + 1 < len(lovels) else 127

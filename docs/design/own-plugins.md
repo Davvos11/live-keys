@@ -457,6 +457,10 @@ libraries' CC 1 "dynamics" —; Expression (a control, and CC 11) is plain volum
 balance in Full, the loops over long holds, the velocity crossfades. Later: Bigcat Cello as a second cello section once SFZ v2's LFOs/envelopes exist; a
 synthesised "aah" pad in place of a choir.
 
+**Bass, done 2026-12-12** (`builtin:bass`): Karoryfer's Black And Blue Basses (fingered and
+picked electric) and Meatbass (upright, bowed), CC0, the first of `sounds.md`'s band sounds;
+at sounding pitch like the other families.
+
 **Brass, Woodwinds, Mallets and Saxophones, done 2026-12-12** (`builtin:brass`, `builtin:woodwinds`,
 `builtin:mallets`, `builtin:saxophones`), on the same family scheme and controls. Other sets
 were searched first (2026-12-12): nothing free beats VSCO's trumpet, horn, trombone, oboe or

@@ -124,6 +124,7 @@ const DEFINITIONS: &[Definition] = &[Definition {
     orchestral!(woodwinds),
     orchestral!(mallets),
     orchestral!(saxophones),
+    orchestral!(bass),
     Definition {
     id: live_keys_epiano::ID,
     name: live_keys_epiano::NAME,

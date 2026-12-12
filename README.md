@@ -10,10 +10,10 @@ samples by Alexander Holm (CC BY 3.0), or an upright on the
 first time you pick it, the app offers to download them into `~/.local/share/live-keys/samples/`.
 **Strings** (string sections, solo violin and contrabass, harp), **Brass**, **Woodwinds**,
 **Mallets** (vibraphone, marimba, xylophone, glockenspiel, tubular bells, timpani) and
-**Saxophones** play CC0 samples, each family downloaded the same way (~280–700 MB): Versilian
+**Saxophones** and **Bass** (electric, upright, bowed) play CC0 samples, each family downloaded the same way (~280–700 MB): Versilian
 Studios' [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) and
 [Community Sample Library](https://github.com/sgossner/VCSL), and Karoryfer Samples' War Tuba,
-Weresax and Bear Sax.
+Weresax, Bear Sax, Black And Blue Basses and Meatbass.
 
 ## Dev dependencies
 

@@ -17,22 +17,23 @@ const MENU_POOL_MAX: usize = 16;
 
 /// The header photo for an instrument, as numbered by the UI's `Artwork`:
 /// 0 generic, 1 piano, 2 electric piano, 3 organ, 4 synth, 5 strings, 6 pad,
-/// 7 brass, 8 woodwinds, 9 mallets, 10 saxophones.
+/// 7 brass, 8 woodwinds, 9 mallets, 10 saxophones, 11 bass.
 /// Matched on words in its name; the first match wins, so the more specific
 /// ones come first.
 pub fn artwork(instrument_name: Option<&str>) -> i32 {
-    const KINDS: [(i32, &[&str]); 10] = [
+    const KINDS: [(i32, &[&str]); 11] = [
         (2, &["electric piano", "epiano", "e-piano", "rhodes", "wurli", "mark i", "suitcase"]),
         (3, &["organ", "hammond", "setbfree", "tonewheel", "drawbar", "b3"]),
         (10, &["sax"]),
         (7, &["brass", "trumpet", "horn", "trombone", "tuba", "cornet", "flugel"]),
-        // Before synth's "bass", which "bassoon" contains.
+        // Before bass, which "bassoon" contains.
         (8, &["woodwind", "flute", "piccolo", "oboe", "clarinet", "bassoon", "recorder"]),
+        (11, &["bass"]),
         (9, &["mallet", "vibraphone", "vibes", "marimba", "xylophone", "glockenspiel", "celesta", "tubular", "timpani"]),
         (5, &["string", "violin", "viola", "cello", "orchestra", "ensemble"]),
         (6, &["pad", "ambient", "atmos", "drone"]),
         (1, &["piano", "grand", "upright", "concert"]),
-        (4, &["synth", "helm", "surge", "vital", "dexed", "odin", "zyn", "juno", "moog", "analog", "bass", "lead"]),
+        (4, &["synth", "helm", "surge", "vital", "dexed", "odin", "zyn", "juno", "moog", "analog", "lead"]),
     ];
     let Some(name) = instrument_name else {
         return 0;
@@ -311,6 +312,7 @@ mod tests {
         assert_eq!(artwork(Some("Surge XT")), 4);
         assert_eq!(artwork(Some("Bassoon")), 8);
         assert_eq!(artwork(Some("Saxophones")), 10);
+        assert_eq!(artwork(Some("Bass")), 11);
         assert_eq!(artwork(Some("Something Else")), 0);
         assert_eq!(artwork(None), 0);
     }

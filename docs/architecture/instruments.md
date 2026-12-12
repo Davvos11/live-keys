@@ -281,7 +281,7 @@ run it on a thread. `cargo run -p live-keys-piano --example install_samples --re
 ## crates/instruments/orchestra (live-keys-orchestra)
 
 Sampled orchestral instruments (design: `docs/design/own-plugins.md` §4), one per family —
-`FAMILIES`: Strings, Brass, Woodwinds, Mallets, Saxophones —, each with its own download.
+`FAMILIES`: Strings, Brass, Woodwinds, Mallets, Saxophones, Bass —, each with its own download.
 `family.rs`: a `Family` is data — id, name, its SFZ and sample manifest (compiled in), sample
 set name and credit, voices, download size, controls and the controller each drives, presets —
 with `file_count`/`is_installed`/`install`/`load(sample_dir, preload)` (as the piano's); the
@@ -294,7 +294,8 @@ the SFZ plays exactly the manifest's samples and its `set_hdcc` defaults match t
 each choice selects one range.
 
 `samples.rs`: the samples come file by file from GitHub's raw files of each of `SOURCES` —
-VSCO 2 CE (`vsco2`), VCSL (`vcsl`), Karoryfer's War Tuba, Weresax and Bear Sax — each at a
+VSCO 2 CE (`vsco2`), VCSL (`vcsl`), Karoryfer's War Tuba, Weresax, Bear Sax, Black And Blue
+Basses and Meatbass — each at a
 pinned commit (VSCO's repository is 3.2 GB, a family needs a part of it), into one folder,
 `<data dir>/live-keys/samples/`, a subfolder per source; a manifest's paths (`sha256sum` output)
 start with the source's folder, which picks the repository. `install` fetches only the missing
@@ -354,6 +355,17 @@ multiply.
   layers), Baritone (Bear Sax: chromatic looped sustains soft and loud, staccatos four layers
   with round robins) × Sustain, Vibrato (the sustains with a delayed pitch LFO, 20 ct at
   5.2 Hz after 0.35 s), Staccato (the alto has none: its long notes, cut at release).
+- **Bass** (`bass.rs`): Fingered and Picked (Karoryfer's Black And Blue Basses, five-string
+  electric basses: fingered 4 velocity layers, picked 2, round robins), Upright and Bowed
+  (Meatbass, a double bass: pizzicato 4 layers, bowed 3 layers on its own looped samples) ×
+  Normal, Staccato, Ghost (only the fingered bass has the last two; the others play their
+  normal notes). Nine controls (no Layers). Black And Blue's maps are an octave above
+  sounding pitch (bass guitar's written pitch): moved down, so the basses play from B0 and
+  A0 where they sound (a slot's transpose moves them up). Plucked notes ring while held and
+  stop on release (Release, 0.15 s by default); bowed ones loop. Ghost notes take their key's
+  plain note's gain (`emit`'s `level_of`), so they stay as far below it as they were played,
+  instead of being levelled up to a note. Meatbass's percussive noises (keys 72 up) are left
+  out.
 
 ## crates/builtin (live-keys-builtin)
 

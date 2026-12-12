@@ -98,9 +98,9 @@ reads most; the orchestra's generator remaps what it doesn't.
 
 | Sound | Status | Source |
 |---|---|---|
-| Electric bass, fingered and picked | next | **Black And Blue Basses** (Karoryfer, CC0; 961 MB, 2208 samples: fingered 4 layers × 4 round robins with ghost notes, staccato, behind-the-bridge, release noises; picked 2 layers × 8/4 round robins). Lighter: **Growlybass** (Squier Jazz, CC0, 159 MB, 4 × 4); **Pastabass** (Bass VI, CC0, 300 MB) for muted picked |
+| Electric bass, fingered and picked | done (`builtin:bass`) | **Black And Blue Basses** (Karoryfer, CC0; 961 MB, 2208 samples: fingered 4 layers × 4 round robins with ghost notes, staccato, behind-the-bridge, release noises; picked 2 layers × 8/4 round robins). Lighter: **Growlybass** (Squier Jazz, CC0, 159 MB, 4 × 4); **Pastabass** (Bass VI, CC0, 300 MB) for muted picked |
 | Fretless, slap | idea | none free: **Ergo** (electric upright, CC0, 191 MB) is closest to fretless; slap only under CC BY-NC-SA (Rickenbacker 4001), so model it or go without |
-| Upright bass | next | **Meatbass** (Karoryfer, CC0, 243 MB: pizzicato 4 layers × 4 round robins, arco 3–5 layers); **Sneakybass** (same bass, soft jazz pizzicato, CC0, 324 MB) |
+| Upright bass | done (`builtin:bass`: Upright, Bowed) | **Meatbass** (Karoryfer, CC0, 243 MB: pizzicato 4 layers × 4 round robins, arco 3–5 layers); **Sneakybass** (same bass, soft jazz pizzicato, CC0, 324 MB) |
 | Drum kit | idea | **Virtuosity Drums** (Versilian + Karoryfer, CC0, 1.17 GB, 6 mics, many articulations) for quality; FreePats' **MuldjordKit** (CC BY 4.0, 157 MB, plain SFZ) as the compact one; Big Rusty Drums (CC0, rock), Naked Drums (CC BY 4.0, 10 round robins). Not usable: AVL, Salamander Drumkit (CC BY-SA), SM Drums (no licence) |
 | Electric guitar, clean | idea | **Black And Green Guitars** (Gretsch + Hofner, CC0, 459 MB); **Shinyguitar** (archtop, CC0) |
 | Electric guitar, driven | idea | a DI set — **Emilyguitar** (CC0, 98 MB, 4 × 3, direct) or FreePats' FSBS direct (CC0) — through an amp model of our own (or an amp plugin) |

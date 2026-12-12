@@ -58,6 +58,18 @@ pub const SOURCES: &[Source] = &[
         commit: "7abb3c652525a15dfac80e1b5dfbba9964ee568f",
         credit: "Bear Sax by Karoryfer Samples (CC0)",
     },
+    Source {
+        folder: "black-and-blue-basses",
+        repository: "sfzinstruments/karoryfer.black-and-blue-basses",
+        commit: "6e7d674cdb41be7a54dbccb15472401ad01099b9",
+        credit: "Black And Blue Basses by Karoryfer Samples (CC0)",
+    },
+    Source {
+        folder: "meatbass",
+        repository: "sfzinstruments/karoryfer.meatbass",
+        commit: "ac9e859564bda286ab5ec672d00ff1aa2fef2895",
+        credit: "Meatbass by Karoryfer Samples (CC0)",
+    },
 ];
 
 /// Downloads at once.

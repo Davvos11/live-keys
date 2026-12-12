@@ -104,6 +104,14 @@ pub const CURATED: &[Curated] = &[
         artwork: 9,
         default_preset: Some("Vibraphone"),
     },
+    Curated {
+        id: "builtin:bass",
+        format: PluginFormat::Builtin,
+        alias: "Bass",
+        description: "Fingered and picked electric, upright and bowed basses",
+        artwork: 11,
+        default_preset: Some("Fingered Bass"),
+    },
 ];
 
 /// The cards matching `query` (on alias, description and format), pinned ones
