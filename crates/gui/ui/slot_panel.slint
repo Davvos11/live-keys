@@ -703,6 +703,7 @@ export component SlotPanel inherits Rectangle {
                     clicked => { AppLogic.undo-clear(root.slot-index); }
                 }
                 KButton {
+                    icon: Icons.close;
                     text: "Dismiss";
                     clicked => { AppLogic.dismiss-closed(root.slot-index); }
                 }
