@@ -11,7 +11,7 @@ live-keys-sfz = { path = "../sfz" }
 live-keys-instrument = { path = "../common" }
 anyhow = "1"
 dirs = "7"
-sha2 = "0.10"
+sha2 = "0.11"
 # TLS with the system's certificates (rustls-platform-verifier), not Mozilla's
 # bundled list (webpki-roots, CDLA-Permissive-2.0); aws-lc-rs as rustls' crypto (its
 # ring provider is deprecated: no post-quantum key exchange).
