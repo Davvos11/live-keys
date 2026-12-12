@@ -286,7 +286,7 @@ one `SlotPanel` (`ui/slot_panel.slint`) per `AppState.slots` entry in a grid of
 `closed-name`, status, routing; an `EffectRow` is one plugin's name/key, whether its
 GUI/parameter window is open, its FX-square curve and its current preset). A slot with
 nothing in it is a big + (picks an instrument); one just cleared
-by ✕ shows 'Closed "<name>"…' with Undo and Dismiss. Otherwise: a **header** — the photo
+by ✕ also shows a card over the bottom of it, 'Closed "<name>"…' with Undo and Dismiss. Otherwise: a **header** — the photo
 (`Artwork.photos[artwork]`, `slot_view::artwork` matching words in the instrument's name)
 under a dark gradient, buttons for the instrument's own GUI (gear; without one — our own
 instruments — it toggles the parameter window, lit while open), mute (`toggle-slot-mute`:

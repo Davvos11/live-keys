@@ -598,7 +598,8 @@ component RowLabel inherits Text {
 // name, its plugin window, mute and clear buttons, the volume knob and its
 // presets), then two tabs — the instrument's first parameters and the audio
 // effects, and its MIDI (MIDI effects and routing). A slot with nothing in it
-// is a big + that picks an instrument; one just cleared offers Undo.
+// is a big + that picks an instrument; one just cleared also shows a card
+// offering Undo.
 export component SlotPanel inherits Rectangle {
     in property <int> slot-index;
     in property <SlotState> slot;
@@ -646,34 +647,8 @@ export component SlotPanel inherits Rectangle {
         clicked => { AppLogic.select-slot(root.slot-index); }
     }
 
-    // Just cleared: what it was, and a way back.
-    if root.slot.closed-name != "" : VerticalLayout {
-        alignment: center;
-        spacing: 12px;
-        Text {
-            text: "Closed \"\{root.slot.closed-name}\"…";
-            color: Theme.text-muted;
-            font-size: Theme.font-size;
-            horizontal-alignment: center;
-            overflow: elide;
-        }
-        HorizontalLayout {
-            alignment: center;
-            spacing: 6px;
-            KButton {
-                icon: Icons.undo;
-                text: "Undo";
-                clicked => { AppLogic.undo-clear(root.slot-index); }
-            }
-            KButton {
-                text: "Dismiss";
-                clicked => { AppLogic.dismiss-closed(root.slot-index); }
-            }
-        }
-    }
-
     // Empty: a + that picks an instrument.
-    if root.slot.closed-name == "" && root.is-empty : Rectangle {
+    if root.is-empty : Rectangle {
         add-area := TouchArea {
             mouse-cursor: pointer;
             clicked => { root.choose-plugin(Category.instrument); }
@@ -689,7 +664,53 @@ export component SlotPanel inherits Rectangle {
         }
     }
 
-    if root.slot.closed-name == "" && !root.is-empty : VerticalLayout {
+    // Just cleared: a card over the empty slot's + saying what it was, with a
+    // way back. Loading anything into the slot dismisses it too.
+    if root.slot.closed-name != "" : Rectangle {
+        x: 12px;
+        width: parent.width - 24px;
+        height: closed-layout.preferred-height;
+        y: parent.height - self.height - 12px;
+        background: Theme.popover;
+        border-width: 1px;
+        border-color: Theme.control-border;
+        border-radius: 6px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: #00000080;
+        // Takes the clicks the card's buttons don't, so they don't reach the +.
+        TouchArea { }
+        closed-layout := VerticalLayout {
+            padding-top: 14px;
+            padding-bottom: 14px;
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 12px;
+            Text {
+                text: "Closed \"\{root.slot.closed-name}\"…";
+                color: Theme.text;
+                font-size: Theme.font-size;
+                font-weight: 600;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                KButton {
+                    icon: Icons.undo;
+                    text: "Undo";
+                    clicked => { AppLogic.undo-clear(root.slot-index); }
+                }
+                KButton {
+                    text: "Dismiss";
+                    clicked => { AppLogic.dismiss-closed(root.slot-index); }
+                }
+            }
+        }
+    }
+
+    if !root.is-empty : VerticalLayout {
         // The header: photo, name, buttons, volume and presets.
         Rectangle {
             height: 154px - 40px * root.squeeze;
