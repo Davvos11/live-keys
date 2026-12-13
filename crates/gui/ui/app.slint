@@ -1,5 +1,6 @@
 import { Palette, ProgressIndicator, ScrollView, Spinner } from "std-widgets.slint";
-import { KButton } from "widgets.slint";
+import { KButton, Tick } from "widgets.slint";
+import { SoundsAndPluginsList } from "sounds.slint";
 import { LiveTab } from "live_tab.slint";
 import { Sidebar } from "sidebar.slint";
 import { PickerTarget, PluginPicker } from "plugin_picker.slint";
@@ -177,6 +178,102 @@ export component AppWindow inherits Window {
         height: max(240px, root.height - 64px);
         x: (root.width - self.width) / 2;
         y: 32px;
+    }
+
+    // The first-start "Sounds and plugins" popup (`AppState.show-sounds-popup`):
+    // the rows it isn't done with, all ticked at first. "Download selected"
+    // queues them and it stays open showing their progress (ticks locked,
+    // Cancel; Close leaves them running, shown on the picker's cards and in
+    // Settings); once the queue is done it says so, each row installed or
+    // failed with why, and Done closes it.
+    if AppState.show-sounds-popup : Rectangle {
+        property <bool> dont-show-again;
+        // "Download selected" was clicked here.
+        property <bool> started;
+        property <bool> finished: started && !SoundsAndPlugins.busy;
+        width: root.width;
+        height: root.height;
+        background: #000000a0;
+        // Clicks don't reach what's under it.
+        TouchArea { }
+        Rectangle {
+            width: min(600px, root.width - 32px);
+            height: popup-card.preferred-height;
+            border-radius: 8px;
+            background: Theme.background;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: #00000099;
+            popup-card := VerticalLayout {
+                padding: 24px;
+                spacing: 14px;
+                Text {
+                    text: "Welcome to Live Keys";
+                    font-size: 20px;
+                    font-weight: 600;
+                    color: Theme.text;
+                }
+                Text {
+                    // Once done, what failed (or was cancelled) is ticked again.
+                    text: finished && SoundsAndPlugins.selected-count > 0 ? "Not everything got installed: see why on its row. Try again now, or later in Settings, under Sounds and plugins."
+                        : finished ? "Done. What's installed is in the instrument picker; you can add or remove more in Settings, under Sounds and plugins."
+                        : started ? "Downloading what you picked. You can close this and play meanwhile: the instrument picker and Settings show how far it is."
+                        : "Pick the sounds and plugins to start with. You can add or remove them later in Settings, under Sounds and plugins.";
+                    color: Theme.text-muted;
+                    wrap: word-wrap;
+                }
+                SoundsAndPluginsList {
+                    max-list-height: max(160px, root.height - 380px);
+                    footer-padding-right: 12px;
+                    locked: SoundsAndPlugins.busy;
+                }
+                if SoundsAndPlugins.samples-folder != "" : Text {
+                    text: "Samples go to \{SoundsAndPlugins.samples-folder}.";
+                    font-size: Theme.small-font-size;
+                    color: Theme.text-muted;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    // Starting a download already marks its rows done with.
+                    if !started : Tick {
+                        text: "Don't show this again";
+                        checked: dont-show-again;
+                        toggled => { dont-show-again = !dont-show-again; }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+                    if !started : KButton {
+                        text: "Later";
+                        clicked => { AppLogic.dismiss-sounds-popup(dont-show-again); }
+                    }
+                    // Before: the primary button. Once done: again (what
+                    // failed or was cancelled is ticked), beside Done.
+                    if !SoundsAndPlugins.busy && (!started || SoundsAndPlugins.selected-count > 0) : KButton {
+                        text: SoundsAndPlugins.selected-size != "" ? "Download selected (\{SoundsAndPlugins.selected-size})" : "Download selected";
+                        active: !started;
+                        enabled: SoundsAndPlugins.selected-count > 0;
+                        clicked => {
+                            SoundsAndPlugins.download-selected();
+                            started = true;
+                        }
+                    }
+                    if started && SoundsAndPlugins.busy : KButton {
+                        text: "Close";
+                        clicked => { AppLogic.dismiss-sounds-popup(false); }
+                    }
+                    if started && SoundsAndPlugins.busy : KButton {
+                        text: "Cancel";
+                        clicked => { SoundsAndPlugins.cancel(); }
+                    }
+                    if finished : KButton {
+                        text: "Done";
+                        active: true;
+                        clicked => { AppLogic.dismiss-sounds-popup(false); }
+                    }
+                }
+            }
+        }
     }
 
     // Built-in instruments' samples to download (see `AppState.download-state`),

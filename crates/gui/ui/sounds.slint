@@ -1,0 +1,207 @@
+// The "Sounds and plugins" view: our instruments' sample sets and the curated
+// plugins (`SoundsAndPlugins`), one component for both places it shows: the
+// Settings window's first tab and the main window's first-start popup (each
+// window has its own `SoundsAndPlugins`, so it shows that window's rows).
+import { ProgressIndicator, ScrollView } from "std-widgets.slint";
+import { AssetRow, AssetState, SoundsAndPlugins } from "globals.slint";
+import { KButton, Tick } from "widgets.slint";
+import { Theme } from "theme.slint";
+
+// A section's heading: "OUR INSTRUMENTS", "PLUGINS".
+component SectionHeading inherits VerticalLayout {
+    in property <string> text;
+    padding-left: 12px;
+    padding-top: 12px;
+    padding-bottom: 2px;
+    Text {
+        text: root.text;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.8px;
+        color: Theme.text-faint;
+    }
+}
+
+// One row: a checkbox (rows not installed, nor queued), the name and the
+// credit (a plugin's description; why it failed), under them a progress bar
+// while it's queued, downloading or being removed; on the right its size or
+// state, and Remove (installed samples) or Get it (website only).
+component AssetItem inherits Rectangle {
+    in property <AssetRow> asset;
+    // The first row of its section: no line above it.
+    in property <bool> first;
+    // Ticks can't be changed (the popup while it downloads).
+    in property <bool> locked;
+
+    property <bool> selectable: !root.asset.get-it
+        && (root.asset.state == AssetState.not-installed || root.asset.state == AssetState.failed);
+    property <bool> in-progress: root.asset.state == AssetState.waiting || root.asset.state == AssetState.running
+        || root.asset.state == AssetState.removing;
+    property <string> right-text:
+        root.asset.state == AssetState.installed ? (root.asset.size != "" ? "Installed · \{root.asset.size}" : "Installed")
+        : root.asset.state == AssetState.waiting ? (root.asset.size != "" ? "Waiting · \{root.asset.size}" : "Waiting")
+        : root.asset.state == AssetState.running || root.asset.state == AssetState.removing ? root.asset.status
+        : root.asset.get-it ? "" : root.asset.size;
+
+    if !root.first : Rectangle {
+        y: 0;
+        height: 1px;
+        background: Theme.divider;
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 9px;
+        padding-bottom: 9px;
+        spacing: 12px;
+        // Always there, so the names line up.
+        Rectangle {
+            width: 18px;
+            if root.selectable : Tick {
+                checked: root.asset.selected;
+                enabled: !root.locked;
+                accessible-label: root.asset.name;
+                toggled => { SoundsAndPlugins.toggle(root.asset.id); }
+            }
+        }
+        VerticalLayout {
+            spacing: 1px;
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.asset.name;
+                font-weight: 600;
+                color: Theme.text;
+                overflow: elide;
+            }
+            Text {
+                text: root.asset.state == AssetState.failed && root.asset.status != "" ? root.asset.status
+                    : root.asset.credit != "" ? root.asset.credit : root.asset.detail;
+                font-size: Theme.small-font-size;
+                color: root.asset.state == AssetState.failed ? #e06c6c : Theme.text-muted;
+                wrap: word-wrap;
+            }
+            if root.in-progress : HorizontalLayout {
+                padding-top: 5px;
+                ProgressIndicator {
+                    max-width: 300px;
+                    height: 4px;
+                    progress: max(root.asset.progress, 0);
+                    indeterminate: root.asset.state != AssetState.running || root.asset.progress < 0;
+                }
+            }
+        }
+        if root.right-text != "" : Text {
+            text: root.right-text;
+            font-size: Theme.small-font-size;
+            color: root.asset.state == AssetState.waiting ? Theme.text-faint : Theme.text-muted;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+        }
+        if root.asset.get-it : VerticalLayout {
+            alignment: center;
+            KButton {
+                text: "Get it";
+                small: true;
+                active: true;
+                clicked => { SoundsAndPlugins.get-it(root.asset.id); }
+            }
+        }
+        if root.asset.can-remove : VerticalLayout {
+            alignment: center;
+            KButton {
+                text: "Remove";
+                small: true;
+                clicked => { SoundsAndPlugins.remove(root.asset.id); }
+            }
+        }
+        // Why it can't be removed now ("In use").
+        if root.asset.state == AssetState.installed && !root.asset.can-remove && root.asset.remove-note != "" : Text {
+            text: root.asset.remove-note;
+            font-size: Theme.small-font-size;
+            color: Theme.text-faint;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// The rows in a frame (scrolling past `max-list-height`), then "Select all"
+// and what's selected, with this place's buttons (the children) beside them,
+// and why the last Remove failed. In a taller space the frame stays as tall as
+// its rows, the footer at the bottom.
+export component SoundsAndPluginsList inherits VerticalLayout {
+    in property <length> max-list-height: 10000px;
+    // Lines what's selected up with the sizes when no buttons follow it.
+    in property <length> footer-padding-right;
+    // The ticks can't be changed (the popup while it downloads).
+    in property <bool> locked;
+
+    spacing: 12px;
+
+    Rectangle {
+        min-height: min(rows.preferred-height + 2px, 120px);
+        preferred-height: min(rows.preferred-height + 2px, root.max-list-height);
+        max-height: rows.preferred-height + 2px;
+        vertical-stretch: 1;
+        border-width: 1px;
+        border-color: Theme.divider;
+        border-radius: Theme.radius;
+        clip: true;
+        list := ScrollView {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            content-height: rows.preferred-height;
+            rows := VerticalLayout {
+                width: list.visible-width;
+                padding-bottom: 2px;
+                for row[i] in SoundsAndPlugins.rows : VerticalLayout {
+                    property <bool> new-section: i == 0 || SoundsAndPlugins.rows[i - 1].section != row.section;
+                    if new-section : SectionHeading {
+                        text: row.section == 0 ? "OUR INSTRUMENTS" : "PLUGINS";
+                    }
+                    AssetItem {
+                        asset: row;
+                        locked: root.locked;
+                        first: new-section;
+                    }
+                }
+            }
+        }
+    }
+    // Takes what the frame doesn't, keeping the footer at the bottom.
+    Rectangle {
+        vertical-stretch: 1;
+    }
+    if SoundsAndPlugins.message != "" : Text {
+        text: SoundsAndPlugins.message;
+        font-size: Theme.small-font-size;
+        color: #e06c6c;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        padding-left: 12px;
+        padding-right: root.footer-padding-right;
+        Tick {
+            text: "Select all";
+            checked: SoundsAndPlugins.all-selected;
+            enabled: !root.locked;
+            toggled => { SoundsAndPlugins.select-all(!SoundsAndPlugins.all-selected); }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        // While the queue runs, how far it is; else what's selected.
+        Text {
+            text: SoundsAndPlugins.busy && SoundsAndPlugins.queue != "" ? SoundsAndPlugins.queue
+                : SoundsAndPlugins.selected-size != "" ? "\{SoundsAndPlugins.selected-size} selected" : "";
+            font-size: Theme.small-font-size;
+            color: Theme.text-muted;
+            vertical-alignment: center;
+        }
+        @children
+    }
+}

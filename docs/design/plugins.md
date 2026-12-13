@@ -642,6 +642,13 @@ Decided 2026-12-12 (supersedes the window above where they differ):
     progress shows on the card and it turns active when done (it isn't inserted). Downloads
     from the cards and from the view share one queue, so either shows the other's.
   - Design: Penpot boards "Sounds and plugins 1", "Settings 1–3" and "Add instrument 4".
+  - **Built 2026-12-13** (`docs/architecture/gui.md`): one accent colour, the desktop's
+    (`Palette.accent-background`); no intro line under the Settings tabs. After "Download
+    selected" the popup stays open showing the progress (ticks locked, Close leaves the
+    downloads running, Cancel), then ends in a finished state closed with Done (failures on
+    their rows, with Download selected to try again). Rows show the credit for samples and
+    the description for plugins (the board's source lines like "Surge's own package" and
+    plugin sizes aren't in the data yet).
   - **Startup's sample check (built 2026-12-13):** on every start, before the session is
     restored, the session, every scene and every scene's draft are checked for built-in
     instruments without their samples; one dialog lists each missing set with what uses it

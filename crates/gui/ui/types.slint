@@ -59,6 +59,13 @@ export struct InstrumentCard {
     preset-index: int,
 }
 
+// A plugin the scan found, in the Settings window's list: "Surge XT",
+// "Instrument (CLAP)".
+export struct DiscoveredPlugin {
+    name: string,
+    kind: string,
+}
+
 // Where an `AssetRow` is.
 export enum AssetState {
     // Not on this computer: a checkbox (or "Get it"), selected at first.
@@ -101,7 +108,8 @@ export struct AssetRow {
     // Ticked for "Download selected"; only rows not installed (nor waiting or
     // running) and without `get-it` are ever selected.
     selected: bool,
-    // Only its website has it (Vital): "Get it" instead of a checkbox.
+    // Only its website has it (Vital) and it isn't installed: "Get it"
+    // instead of a checkbox.
     get-it: bool,
     // Installed samples that can be removed now; if not, `remove-note` says
     // why ("In use": an instrument in the rack streams from them).

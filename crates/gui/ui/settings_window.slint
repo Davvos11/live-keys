@@ -1,93 +1,238 @@
-// The Settings window, opened from the sidebar: plugin folders and scanning.
-// A window of its own has its own globals, so it can't use `AppState`/
-// `AppLogic`: Rust fills its properties and handles its callbacks.
-import { AboutSlint, Button, GroupBox, ListView, Palette, Spinner, VerticalBox, HorizontalBox } from "std-widgets.slint";
+// The Settings window, opened from the sidebar, in three tabs: "Sounds and
+// plugins" (our instruments' samples and the curated plugins: the view the
+// first-start popup shows too), "Plugin folders" (folders, Rescan and every
+// plugin found) and "About" (Slint's attribution). A window of its own has its
+// own globals, so it can't use `AppState`/`AppLogic`: Rust fills its
+// properties and handles its callbacks (and its own `SoundsAndPlugins`).
+import { AboutSlint, ListView, Spinner } from "std-widgets.slint";
+import { DiscoveredPlugin, SoundsAndPlugins } from "globals.slint";
+import { KButton, PillTab } from "widgets.slint";
+import { SoundsAndPluginsList } from "sounds.slint";
 import { Theme } from "theme.slint";
 import { MockData } from "mock_data.slint";
+
+component Heading inherits Text {
+    font-size: Theme.font-size;
+    font-weight: 600;
+    color: Theme.text;
+}
+
+// The plugin folders, the defaults greyed with a "Default" tag, the user's own
+// with Remove; then Add folder… and Rescan; then every plugin found.
+component PluginFolders inherits VerticalLayout {
+    in property <[string]> default-folders;
+    in property <[string]> extra-folders;
+    in property <bool> scanning;
+    in property <[DiscoveredPlugin]> discovered;
+    callback add-folder();
+    callback remove-folder(/* index in extra-folders */ int);
+    callback rescan();
+
+    spacing: 12px;
+
+    Heading {
+        text: "Plugin folders";
+    }
+    Rectangle {
+        border-width: 1px;
+        border-color: Theme.divider;
+        border-radius: Theme.radius;
+        VerticalLayout {
+            padding: 1px;
+            for folder[i] in root.default-folders : Rectangle {
+                height: 35px;
+                if i > 0 : Rectangle {
+                    y: 0;
+                    height: 1px;
+                    background: Theme.divider;
+                }
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 12px;
+                    Text {
+                        text: folder;
+                        font-size: 15px;
+                        color: Theme.text-faint;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: "Default";
+                        font-size: 12px;
+                        color: Theme.text-faint;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            for folder[i] in root.extra-folders : Rectangle {
+                height: 35px;
+                Rectangle {
+                    y: 0;
+                    height: 1px;
+                    background: Theme.divider;
+                }
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 12px;
+                    Text {
+                        text: folder;
+                        font-size: 15px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        KButton {
+                            text: "Remove";
+                            small: true;
+                            clicked => { root.remove-folder(i); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        KButton {
+            text: "Add folder…";
+            clicked => { root.add-folder(); }
+        }
+        if !root.scanning : KButton {
+            text: "Rescan";
+            clicked => { root.rescan(); }
+        }
+        if root.scanning : HorizontalLayout {
+            spacing: 6px;
+            padding-left: 4px;
+            VerticalLayout {
+                alignment: center;
+                Spinner {
+                    indeterminate: true;
+                    width: 20px;
+                    height: 20px;
+                }
+            }
+            Text {
+                text: "Scanning…";
+                color: Theme.text-muted;
+                vertical-alignment: center;
+            }
+        }
+    }
+    Heading {
+        text: "Discovered plugins (\{root.discovered.length})";
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        min-height: 160px;
+        border-width: 1px;
+        border-color: Theme.divider;
+        border-radius: Theme.radius;
+        ListView {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            for plugin in root.discovered : HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                height: 30px;
+                spacing: 8px;
+                Text {
+                    text: plugin.name;
+                    font-size: 15px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: "— \{plugin.kind}";
+                    font-size: 15px;
+                    color: Theme.text-muted;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+    }
+}
 
 export component SettingsWindow inherits Window {
     // Fall back to `MockData` in the editor's preview, like `AppState`.
     in property <[string]> default-plugin-folders: Platform.uses-mock-data ? MockData.default-plugin-folders : [];
     in property <[string]> extra-plugin-folders: Platform.uses-mock-data ? MockData.extra-plugin-folders : [];
     in property <bool> scanning;
-    // Every plugin found, as "name — kind (format)".
-    in property <[string]> discovered-plugins: Platform.uses-mock-data ? MockData.discovered-plugins : [];
+    in property <[DiscoveredPlugin]> discovered-plugins: Platform.uses-mock-data ? MockData.discovered-plugins : [];
+    // 0 Sounds and plugins, 1 Plugin folders, 2 About.
+    in-out property <int> tab;
     callback add-plugin-folder();
-    callback remove-plugin-folder(string);
+    // By its index in `extra-plugin-folders`.
+    callback remove-plugin-folder(int);
     callback rescan-plugins();
 
     title: "Live Keys — Settings";
     preferred-width: 720px;
     preferred-height: 900px;
-    min-width: 480px;
-    min-height: 700px;
+    min-width: 560px;
+    min-height: 600px;
+    background: Theme.background;
     default-font-family: Theme.font-family;
     default-font-size: 16px;
 
-    VerticalBox {
-        GroupBox {
-            title: "Plugin Folders";
-            vertical-stretch: 0;
-            VerticalLayout {
-                spacing: 2px;
-                for folder in root.default-plugin-folders : Text {
-                    text: folder;
-                    color: gray;
-                }
-                for folder in root.extra-plugin-folders : HorizontalBox {
-                    Text {
-                        text: folder;
-                        horizontal-stretch: 1;
-                        vertical-alignment: center;
-                    }
-                    Button {
-                        text: "Remove";
-                        clicked => { root.remove-plugin-folder(folder); }
-                    }
-                }
-                HorizontalBox {
-                    Button {
-                        text: "Add folder...";
-                        clicked => { root.add-plugin-folder(); }
-                    }
-                    if !root.scanning: Button {
-                        text: "Rescan";
-                        clicked => { root.rescan-plugins(); }
-                    }
-                    // Stretched like the button, so "Add folder..." keeps its width.
-                    if root.scanning: HorizontalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 6px;
-                        Spinner {
-                            indeterminate: true;
-                            width: 20px;
-                            height: 20px;
-                            y: (parent.height - self.height) / 2;
-                        }
-                        Text {
-                            text: "Scanning…";
-                            vertical-alignment: center;
-                        }
-                    }
-                }
-            }
-        }
-
-        GroupBox {
-            title: "Discovered Plugins (\{root.discovered-plugins.length})";
-            vertical-stretch: 1;
-            ListView {
-                min-height: 160px;
-                for plugin in root.discovered-plugins : Text {
-                    text: plugin;
-                }
-            }
-        }
-
-        // Slint's royalty-free licence asks for this attribution.
+    VerticalLayout {
+        padding: 16px;
+        spacing: 16px;
         HorizontalLayout {
+            spacing: 4px;
+            for label[index] in ["Sounds and plugins", "Plugin folders", "About"] : PillTab {
+                text: label;
+                active: root.tab == index;
+                // Equal widths, whatever the labels: the same preferred width,
+                // stretched alike.
+                preferred-width: 100px;
+                horizontal-stretch: 1;
+                clicked => { root.tab = index; }
+            }
+        }
+        if root.tab == 0 : SoundsAndPluginsList {
+            vertical-stretch: 1;
+            if SoundsAndPlugins.busy : KButton {
+                text: "Cancel";
+                clicked => { SoundsAndPlugins.cancel(); }
+            }
+            if !SoundsAndPlugins.busy || SoundsAndPlugins.selected-count > 0 : KButton {
+                text: "Download selected";
+                active: true;
+                enabled: SoundsAndPlugins.selected-count > 0;
+                clicked => { SoundsAndPlugins.download-selected(); }
+            }
+        }
+        if root.tab == 1 : PluginFolders {
+            vertical-stretch: 1;
+            default-folders: root.default-plugin-folders;
+            extra-folders: root.extra-plugin-folders;
+            scanning: root.scanning;
+            discovered: root.discovered-plugins;
+            add-folder => { root.add-plugin-folder(); }
+            remove-folder(index) => { root.remove-plugin-folder(index); }
+            rescan => { root.rescan-plugins(); }
+        }
+        // Slint's royalty-free licence asks for this attribution.
+        if root.tab == 2 : VerticalLayout {
+            vertical-stretch: 1;
             alignment: center;
-            AboutSlint {}
+            HorizontalLayout {
+                alignment: center;
+                AboutSlint { }
+            }
         }
     }
 }

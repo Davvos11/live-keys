@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
 use crate::{
-    AppState, AppWindow, SettingsWindow, SoundsAndPlugins, AssetRow, AssetState, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SurfaceControlView, SurfaceView, ParamRow, PickerRow, InstrumentCard, PresetRow,
+    AppState, AppWindow, SettingsWindow, SoundsAndPlugins, AssetRow, AssetState, DiscoveredPlugin, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SurfaceControlView, SurfaceView, ParamRow, PickerRow, InstrumentCard, PresetRow,
     SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, LearnControl, LearnLevel, ColourPair,
     LearnTargetRow,
 };
@@ -119,6 +119,7 @@ slint_struct!(InstrumentCard {
     id, name, description, format, artwork, pinned, installed, install_label, installing, install_status, install_progress, presets,
     preset_ids, preset_index,
 });
+slint_struct!(DiscoveredPlugin { name, kind });
 slint_struct!(AssetRow { id, section, name, detail, credit, size, state, progress, status, selected, get_it, can_remove, remove_note });
 
 impl ToSlint for AssetState {
@@ -186,7 +187,7 @@ pub fn generate(app: &AppWindow, settings: &SettingsWindow, params_window: (Shar
          // (see `src/mock_data.rs`), for the editor's preview: `AppState` and `ParamsWindow` fall\n\
          // back to these when `Platform.uses-mock-data`. Regenerate rather than edit by hand.\n\n\
          import { PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, MidiDeviceRow, MidiInputRow, \
-         SceneRow, SlotState, SurfaceView, SurfaceControlView, LearnControl, LearnTargetRow, PanelPoolRow, LearnParamRow, AssetRow, AssetState } \
+         SceneRow, SlotState, SurfaceView, SurfaceControlView, LearnControl, LearnTargetRow, PanelPoolRow, LearnParamRow, AssetRow, AssetState, DiscoveredPlugin } \
          from \"types.slint\";\n\n\
          export global MockData {\n",
     );
@@ -209,15 +210,18 @@ pub fn generate(app: &AppWindow, settings: &SettingsWindow, params_window: (Shar
     property(&mut out, "string", "scene-target-name", &state.get_scene_target_name());
     property(&mut out, "[string]", "default-plugin-folders", &settings.get_default_plugin_folders());
     property(&mut out, "[string]", "extra-plugin-folders", &settings.get_extra_plugin_folders());
-    property(&mut out, "[string]", "discovered-plugins", &settings.get_discovered_plugins());
+    property(&mut out, "[DiscoveredPlugin]", "discovered-plugins", &settings.get_discovered_plugins());
     property(&mut out, "[PickerRow]", "picker-rows", &state.get_picker_rows());
     property(&mut out, "[InstrumentCard]", "picker-cards", &state.get_picker_cards());
-    let sounds = app.global::<SoundsAndPlugins>();
+    // Settings' rows: every one (the popup's are some of them).
+    let sounds = settings.global::<SoundsAndPlugins>();
     property(&mut out, "[AssetRow]", "asset-rows", &sounds.get_rows());
     property(&mut out, "string", "asset-selected-size", &sounds.get_selected_size());
     property(&mut out, "int", "asset-selected-count", &sounds.get_selected_count());
     property(&mut out, "bool", "asset-all-selected", &sounds.get_all_selected());
     property(&mut out, "bool", "asset-busy", &sounds.get_busy());
+    property(&mut out, "string", "asset-queue", &sounds.get_queue());
+    property(&mut out, "string", "asset-samples-folder", &sounds.get_samples_folder());
     property(&mut out, "[SlotState]", "slots", &state.get_slots());
     property(&mut out, "int", "preset-browser-key", &state.get_preset_browser_key());
     property(&mut out, "[PresetRow]", "preset-rows", &state.get_preset_rows());

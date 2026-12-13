@@ -142,14 +142,16 @@ sets with `slint::set_xdg_app_id` (after the first window exists, before any is 
 components: `KButton` (icon and/or label; `active` = the primary colour; `tooltip`, shown
 by Slint's `Tooltip` on hover and its accessible label; `icon-size`), `TextField`,
 `DropdownButton`, `Select` (a ComboBox look-alike on a `PopupWindow`), `ListItem`, `TabBar`,
-`Stepper`, `FxSlot` (an 80px square: the effect's inline display — `display`/`has-display`, from
+`Stepper`, `PillTab` (a labelled tab filled in the primary colour when current: the
+picker's and Settings' tabs), `Tick` (a checkbox in the primary colour with an optional
+label; it only asks, through `toggled`), `FxSlot` (an 80px square: the effect's inline display — `display`/`has-display`, from
 `AppState.inline-displays` at `EffectRow.display` − 1 —, fitted, with the name only on hover; else the name over a compressor/filter
 curve — `EffectRow.graph`, guessed from the name by `slot_view::graph` — or a faint +; it
 reports a click, or a drag once the pointer moves 4 px: `drag-moved`/`dropped`/
 `drag-cancelled`, `pressed-x/y`) and `ScrollIndicator`; `Knob`/
 `LabelledKnob` in `knob.slint`; `RangeSlider` and `SingleSlider` (the design's one-handle
-Single slider, never setting its own value) in `range_slider.slint`. The Settings window,
-plugin picker and parameter window still use
+Single slider, never setting its own value) in `range_slider.slint`. `KButton`'s `small`
+is a list row's button (Remove, Get it). The plugin picker and parameter window still use
 std-widgets (with the new default font). `globals.slint` defines the host/UI interop
 contract (`AppState` = state Rust pushes in, `AppLogic` = actions the UI asks Rust to handle),
 per the project's Slint skill guidance; the structs exchanged live in `types.slint`
@@ -276,8 +278,10 @@ refreshes the cards and rows at once and runs `INSTALL_POLL_INTERVAL`'s timer wh
 is busy or a removal runs (`Downloads::poll` collects finished items and removals and starts
 the next item).
 
-**"Sounds and plugins"** (`sounds.rs`; the view in Settings and the first-start popup are
-still to be drawn, `docs/design/plugins.md` Part D): the data contract is the
+**"Sounds and plugins"** (`sounds.rs`; the view is `ui/sounds.slint`'s
+`SoundsAndPluginsList`, one component for the Settings window's first tab and the main
+window's first-start popup, after the Penpot boards "Sounds and plugins 1" and "Settings
+1–2"; `docs/design/plugins.md` Part D): the data contract is the
 `SoundsAndPlugins` global (`globals.slint`), which both windows have (each its own instance,
 with its own rows: every row in Settings, the popup's in the main window; Rust wires both's
 callbacks alike, each acting on its window's rows). `rows: [AssetRow]`
@@ -288,7 +292,9 @@ alias), `detail` (its description), `credit`, `size` (download, or on disk once 
 `state` (`AssetState`: not-installed, installed, waiting, running, failed, removing), `progress`,
 `status`, `selected`, `get-it` (website only), `can-remove` and `remove-note` ("In use").
 Totals: `selected-size` ("4.1 GB + 1 plugin"), `selected-count`, `all-selected`, `busy`,
-`message` (a removal failed or refused). Callbacks: `toggle(id)`, `select-all(bool)`,
+`message` (a removal failed or refused), `queue` (while busy, how far through what was
+queued since the queue was last empty: "2 of 3 · 1.5 GB in all", `Sounds::batch`) and
+`samples-folder` (where samples go, `~`-relative, said under the popup's rows). Callbacks: `toggle(id)`, `select-all(bool)`,
 `download-selected()` (queues the ticked rows in order), `cancel()` (`cancel_all`),
 `remove(id)`, `get-it(id)`. Every row not installed is ticked until the user unticks it
 (`Sounds::choices`). Plugins count as installed when the scan found them. **Remove** deletes
@@ -300,7 +306,22 @@ and `AppState.show-sounds-popup` is set once the first scan is in and the sessio
 added to `sounds_popup_seen` (`mark_popup_seen`) when it's dismissed with "Don't show this
 again" (`AppLogic.dismiss-sounds-popup(true)`) or "Download selected" starts from it (from
 Settings or a card it changes nothing): so it doesn't come back, and an update adding
-instruments brings it back with only the new rows, ticked.
+instruments brings it back with only the new rows, ticked. **The list** (`SoundsAndPluginsList`):
+a frame of rows under "OUR INSTRUMENTS" and "PLUGINS" headings — a `Tick` (rows not
+installed nor queued), the name, the credit (a plugin's description; a failure's message in
+red), a progress bar while queued/removing (indeterminate) or downloading (determinate); on
+the right the size or "Installed · size"/"Waiting · size"/the status, then Remove
+(`can-remove`; else `remove-note`) or Get it (website only, not installed) — scrolling past
+`max-list-height`; below it "Select all" and the queue or "… selected", followed by the
+place's own buttons (its children). `locked` disables the ticks. Settings' footer: Cancel
+while busy, Download selected (also while busy, adding to the queue). The popup (`app.slint`,
+over everything but the samples dialog, on the dimmed window) has a welcome line, the list,
+the samples folder, "Don't show this again", Later and "Download selected (size)"; after that
+it stays open showing the progress (ticks locked, Close — the downloads go on, shown on the
+cards and in Settings — and Cancel), and once the queue is idle it ends in a finished state:
+"Done" closes it, and if something failed or was cancelled (its rows ticked again, the
+failure on its row) the text says so and "Download selected" tries again. Its `started`/
+`dont-show-again` state is the popup's own.
 
 **`crates/packages`** (`live-keys-packages`, UI-independent, for the cards now and a "Sounds
 and plugins" view later): `recommended.rs` maps a plugin id to its `Sources` — distribution
@@ -377,10 +398,14 @@ chain lives in the session, not in scenes or slot presets. On the Rust side it's
 `refresh_master` (its effect rows and `AppState.master-status`, through the window handle in
 `Rack::app`); `mark_slot_changed` only notes a session change
 for it. **The Settings window** (`ui/settings_window.slint`: `SettingsWindow`, created once
-at startup, shown by `open-settings`) has the plugin folders (add/remove), Rescan, every
-discovered plugin with its kind and format, and the `AboutSlint` attribution; being a window
-of its own (own globals), its properties are set and callbacks handled from Rust
-(`refresh_plugin_folders`, `refresh_plugin_list`, `set_scanning`). **Plugin scans** run after the window is up, so it shows at once: `Scanner`
+at startup, shown by `open-settings`; Penpot boards "Settings 1–3") has three `PillTab`s:
+"Sounds and plugins" (above), "Plugin folders" (the default folders greyed with a "Default"
+tag, the user's own with Remove — by index, `remove-plugin-folder(int)` —, all shown
+`~`-relative by `home_relative`; Add folder…, Rescan, and every discovered plugin as a
+`DiscoveredPlugin` name and "Kind (format)") and "About" (the `AboutSlint` attribution);
+being a window of its own (own globals, its own `SoundsAndPlugins`), its properties are set
+and callbacks handled from Rust (`refresh_plugin_folders`, `refresh_plugin_list`,
+`set_scanning`). **Plugin scans** run after the window is up, so it shows at once: `Scanner`
 holds the `PluginScan` and a timer that runs it in `SCAN_SLICE`s every `SCAN_TICK` (the VST3
 half is on this thread) and installs it once done — at startup with the configured extra
 folders, later from Rescan, which `AppState.scanning` replaces by a spinner meanwhile (the plugin

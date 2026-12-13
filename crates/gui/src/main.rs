@@ -136,15 +136,7 @@ fn offer_download(app: &AppWindow, then: AfterDownload, sets: Vec<Needed<Samples
         .collect();
     let rows = Rc::new(VecModel::from(rows));
     let download_mb: u32 = sets.iter().map(|set| set.samples.download_mb).sum();
-    // The folder they all go into (the piano's is one in the orchestra's).
-    let mut folder = sets[0].samples.dir.clone();
-    for set in &sets[1..] {
-        while !set.samples.dir.starts_with(&folder) && folder.pop() {}
-    }
-    let folder = match dirs::home_dir().and_then(|home| folder.strip_prefix(home).ok().map(std::path::Path::to_path_buf)) {
-        Some(in_home) => format!("~/{}", in_home.display()),
-        None => folder.display().to_string(),
-    };
+    let folder = samples_folder(sets.iter().map(|set| set.samples.dir.as_path()));
     if let [set] = sets.as_slice() {
         let instrument = set.samples.instrument;
         state.set_download_title(format!("Download samples for {instrument}?").into());
@@ -168,6 +160,26 @@ fn offer_download(app: &AppWindow, then: AfterDownload, sets: Vec<Needed<Samples
     state.set_download_status("".into());
     state.set_download_state(1);
     SampleDownload { then, sets, started: false, queued: Vec::new(), rows }
+}
+
+/// The folder sample sets in `dirs` all go into (the piano's is one in the
+/// orchestra's), as `home_relative` shows it.
+fn samples_folder<'a>(mut dirs: impl Iterator<Item = &'a std::path::Path>) -> String {
+    let Some(first) = dirs.next() else { return String::new() };
+    let mut folder = first.to_path_buf();
+    for dir in dirs {
+        while !dir.starts_with(&folder) && folder.pop() {}
+    }
+    home_relative(&folder)
+}
+
+/// A path as shown to the user: "~/…" inside the home folder.
+fn home_relative(path: &std::path::Path) -> String {
+    match dirs::home_dir().and_then(|home| path.strip_prefix(home).ok().map(std::path::Path::to_path_buf)) {
+        Some(in_home) if in_home.as_os_str().is_empty() => "~".into(),
+        Some(in_home) => format!("~/{}", in_home.display()),
+        None => path.display().to_string(),
+    }
 }
 
 /// What waits for a sample download.
@@ -1589,7 +1601,7 @@ fn main() -> anyhow::Result<()> {
     state.set_learn_rows(ModelRc::from(rack.mappings.rows.clone()));
     state.set_max_midi_inputs(MAX_MIDI_INPUTS as i32);
 
-    settings.set_default_plugin_folders(string_model(default_plugin_search_paths()));
+    settings.set_default_plugin_folders(string_model(default_plugin_search_paths().iter().map(|dir| home_relative(std::path::Path::new(dir))).collect()));
     state.set_master_effects(ModelRc::from(rack.master_effects.clone()));
     state.set_master_slot(MASTER_SLOT as i32);
     state.set_selected_slot(config.borrow().selected_slot.min(SLOT_COUNT - 1) as i32);
@@ -1629,10 +1641,16 @@ fn main() -> anyhow::Result<()> {
                 global.set_all_selected(summary.all_selected);
                 global.set_busy(summary.busy);
                 global.set_message(summary.message.as_str().into());
+                global.set_queue(summary.queue.as_str().into());
             }
         })
     };
     refresh_sounds();
+    {
+        let folder = samples_folder(picker.downloads.sets().iter().map(|set| set.dir.as_path()));
+        app.global::<SoundsAndPlugins>().set_samples_folder(folder.as_str().into());
+        settings.global::<SoundsAndPlugins>().set_samples_folder(folder.as_str().into());
+    }
     state.set_preset_rows(ModelRc::from(rack.preset_rows.clone()));
     state.set_param_search_rows(ModelRc::from(rack.param_search_rows.clone()));
     state.set_effect_control_pool(ModelRc::from(rack.effect_pool_rows.clone()));
@@ -2059,14 +2077,16 @@ fn main() -> anyhow::Result<()> {
     {
         let settings_weak = settings.as_weak();
         let config = config.clone();
-        settings.on_remove_plugin_folder(move |folder| {
+        settings.on_remove_plugin_folder(move |index| {
             let Some(settings) = settings_weak.upgrade() else {
                 return;
             };
-            config
-                .borrow_mut()
-                .extra_plugin_dirs
-                .retain(|dir| dir.display().to_string() != folder.as_str());
+            let Ok(index) = usize::try_from(index) else { return };
+            let mut config_mut = config.borrow_mut();
+            if index < config_mut.extra_plugin_dirs.len() {
+                config_mut.extra_plugin_dirs.remove(index);
+            }
+            drop(config_mut);
             log_on_err(config::save(&config.borrow()));
             refresh_plugin_folders(&settings, &config.borrow());
         });
@@ -4280,7 +4300,7 @@ fn refresh_plugin_folders(settings: &SettingsWindow, config: &config::AppConfig)
     let folders: Vec<String> = config
         .extra_plugin_dirs
         .iter()
-        .map(|dir| dir.display().to_string())
+        .map(|dir| home_relative(dir))
         .collect();
     settings.set_extra_plugin_folders(string_model(folders));
 }
@@ -4338,13 +4358,18 @@ impl Scanner {
 /// the last scan.
 fn refresh_plugin_list(settings: &SettingsWindow, engine: &Engine, picker: &Picker) {
     picker.set_plugins(engine.list_plugins());
-    let names = picker
+    let rows: Vec<DiscoveredPlugin> = picker
         .plugins
         .borrow()
         .iter()
-        .map(|plugin| format!("{} — {} ({})", plugin.name, plugin.kind.label(), plugin.format.label()))
+        .map(|plugin| {
+            let kind = plugin.kind.label();
+            let mut chars = kind.chars();
+            let kind: String = chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default();
+            DiscoveredPlugin { name: plugin.name.as_str().into(), kind: format!("{kind} ({})", plugin.format.label()).into() }
+        })
         .collect();
-    settings.set_discovered_plugins(string_model(names));
+    settings.set_discovered_plugins(ModelRc::new(VecModel::from(rows)));
 }
 
 fn log_on_err(result: anyhow::Result<()>) {

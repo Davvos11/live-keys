@@ -1,4 +1,5 @@
 // The Live tab's building blocks, after the components in the Penpot design.
+import { Palette } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
 import { ColourPair } from "types.slint";
 
@@ -38,6 +39,8 @@ export component KButton inherits Rectangle {
     in property <length> icon-size: 24px;
     in property <bool> active;
     in property <bool> enabled: true;
+    // A row's button (a list row's Remove): lower, with smaller text.
+    in property <bool> small;
     // Shown on hovering a while, and the button's accessible name when it has
     // no text: an icon-only button's description.
     in property <string> tooltip;
@@ -51,7 +54,7 @@ export component KButton inherits Rectangle {
     property <bool> has-icon: root.icon.width > 0;
 
     min-width: Theme.control-height;
-    height: Theme.control-height;
+    height: root.small ? 26px : Theme.control-height;
     horizontal-stretch: 0;
     border-radius: Theme.radius;
     border-width: 1px;
@@ -83,7 +86,7 @@ export component KButton inherits Rectangle {
         if root.text != "" : Text {
             text: root.text;
             color: root.foreground;
-            font-size: Theme.font-size;
+            font-size: root.small ? Theme.small-font-size : Theme.font-size;
             vertical-alignment: center;
         }
     }
@@ -301,6 +304,84 @@ export component Select inherits Rectangle {
                     }
                 }
             }
+        }
+    }
+}
+
+// A tab with a label, filled in the primary colour when it's the current one
+// (the instrument picker's Instruments/Custom, the Settings window's tabs).
+export component PillTab inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked();
+
+    height: 32px;
+    border-radius: 6px;
+    background: root.active ? Theme.accent : touch.has-hover ? Palette.alternate-background : transparent;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.active;
+    accessible-action-default => { root.clicked(); }
+
+    Text {
+        text: root.text;
+        color: root.active ? Theme.on-accent : Palette.foreground;
+        font-weight: root.active ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// A checkbox, ticked in the primary colour, with an optional label that
+// toggles it too. It never sets `checked` itself: `toggled` asks for the
+// change, and the owner's state comes back through the binding.
+export component Tick inherits Rectangle {
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    in property <string> text;
+    callback toggled();
+
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.toggled(); } }
+
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 3px;
+                border-width: root.checked ? 0 : 1.5px;
+                border-color: area.has-hover && root.enabled ? Theme.text : Theme.text-muted;
+                background: root.checked ? (area.has-hover ? Theme.accent.brighter(0.1) : Theme.accent) : transparent;
+                opacity: root.enabled ? 1 : 0.45;
+                if root.checked : Image {
+                    source: Icons.check;
+                    colorize: Theme.on-accent;
+                    width: 14px;
+                    height: 14px;
+                }
+            }
+        }
+        if root.text != "" : Text {
+            text: root.text;
+            color: root.enabled ? Theme.text : Theme.text-faint;
+            vertical-alignment: center;
         }
     }
 }

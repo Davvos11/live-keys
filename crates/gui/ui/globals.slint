@@ -1,7 +1,7 @@
-import { PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings, DownloadRow, AssetState, AssetRow } from "types.slint";
+import { PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings, DownloadRow, AssetState, AssetRow, DiscoveredPlugin } from "types.slint";
 import { MockData } from "mock_data.slint";
 
-export { PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings, DownloadRow, AssetState, AssetRow } from "types.slint";
+export { PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings, DownloadRow, AssetState, AssetRow, DiscoveredPlugin } from "types.slint";
 
 // State the host (Rust) pushes into the UI.
 export global AppState {
@@ -426,6 +426,13 @@ export global SoundsAndPlugins {
     in property <bool> all-selected: Platform.uses-mock-data ? MockData.asset-all-selected : false;
     // Something is waiting or running: offer Cancel.
     in property <bool> busy: Platform.uses-mock-data ? MockData.asset-busy : false;
+    // While it's busy, how far through what was queued since the queue was
+    // last empty: "2 of 3 · 1.5 GB in all" ("280 MB" for one set, "" for one
+    // plugin).
+    in property <string> queue: Platform.uses-mock-data ? MockData.asset-queue : "";
+    // Where our instruments' samples go ("~/.local/share/live-keys/samples"),
+    // said under the popup's rows.
+    in property <string> samples-folder: Platform.uses-mock-data ? MockData.asset-samples-folder : "";
     // Why the last Remove failed or was refused ("… is in use"); "" if not.
     in property <string> message;
     // Ticks or unticks a row's checkbox.

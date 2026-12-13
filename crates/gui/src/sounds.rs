@@ -34,6 +34,9 @@ pub struct Sounds {
     in_use: RefCell<Vec<String>>,
     /// Download sizes of the sample rows, by id (for the total).
     sizes: RefCell<HashMap<String, u32>>,
+    /// The rows queued since the queue was last empty, in order: the batch
+    /// the footer counts through ("2 of 3").
+    batch: RefCell<Vec<String>>,
 }
 
 /// The totals shown under the rows.
@@ -44,6 +47,8 @@ pub struct Summary {
     pub all_selected: bool,
     pub busy: bool,
     pub message: String,
+    /// While the queue runs: how far through its batch ("2 of 3 · 1.5 GB in all").
+    pub queue: String,
 }
 
 impl Sounds {
@@ -137,7 +142,7 @@ impl Sounds {
         for curated in CURATED.iter().filter(|curated| curated.format != PluginFormat::Builtin) {
             let sources = live_keys_packages::sources(curated.id);
             let installed = plugins.iter().any(|plugin| plugin.id == curated.id);
-            let get_it = sources.is_some_and(|sources| sources.website_only());
+            let get_it = !installed && sources.is_some_and(|sources| sources.website_only());
             let mut row = AssetRow {
                 id: curated.id.into(),
                 section: 1,
@@ -155,8 +160,39 @@ impl Sounds {
         let popup_rows = rows.iter().filter(|row| !seen.iter().any(|id| *id == row.id.as_str())).cloned().collect();
         crate::sync_model(&self.rows, rows);
         crate::sync_model(&self.popup_rows, popup_rows);
-        let summary = |view: &VecModel<AssetRow>| summary(view, &sizes, downloads);
+        let queue = self.queue(&sizes);
+        let summary = |view: &VecModel<AssetRow>| Summary { queue: queue.clone(), ..summary(view, &sizes, downloads) };
         (summary(&self.rows), summary(&self.popup_rows))
+    }
+
+    /// Follows the batch through the queue (from the rows just refreshed) and
+    /// says how far it is: "2 of 3", and how big it is in all.
+    fn queue(&self, sizes: &HashMap<String, u32>) -> String {
+        let active: Vec<String> = self
+            .rows
+            .iter()
+            .filter(|row| matches!(row.state, AssetState::Waiting | AssetState::Running))
+            .map(|row| row.id.to_string())
+            .collect();
+        let mut batch = self.batch.borrow_mut();
+        if active.is_empty() {
+            batch.clear();
+            return String::new();
+        }
+        for id in &active {
+            if !batch.contains(id) {
+                batch.push(id.clone());
+            }
+        }
+        let mut parts = Vec::new();
+        if batch.len() > 1 {
+            parts.push(format!("{} of {}", batch.len() - active.len() + 1, batch.len()));
+        }
+        let megabytes: u32 = batch.iter().filter_map(|id| sizes.get(id)).sum();
+        if megabytes > 0 {
+            parts.push(if batch.len() > 1 { format!("{} in all", size_text(megabytes)) } else { size_text(megabytes) });
+        }
+        parts.join(" · ")
     }
 }
 
@@ -182,6 +218,7 @@ fn summary(view: &VecModel<AssetRow>, sizes: &HashMap<String, u32>, downloads: &
             all_selected: selectable_rows > 0 && selected.len() == selectable_rows,
             busy: downloads.active(),
             message: downloads.message(),
+            queue: String::new(),
         }
     }
 }

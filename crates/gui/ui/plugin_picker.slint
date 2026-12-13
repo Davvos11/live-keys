@@ -1,7 +1,7 @@
 import { Button, LineEdit, ListView, Palette, ProgressIndicator, ScrollView, Spinner, VerticalBox } from "std-widgets.slint";
 import { AppState, AppLogic, Category, InstrumentCard, PickerRow } from "globals.slint";
 import { Artwork } from "theme.slint";
-import { KButton, Select } from "widgets.slint";
+import { KButton, PillTab, Select } from "widgets.slint";
 
 // Which slot the picker adds to, and which category it shows; for
 // instruments, which tab: 0 the curated cards, 1 the full list ("Custom").
@@ -9,28 +9,6 @@ export global PickerTarget {
     in-out property <int> slot;
     in-out property <int> category;
     in-out property <int> tab;
-}
-
-component CategoryTab inherits Rectangle {
-    in property <string> text;
-    in property <bool> active;
-    callback clicked();
-
-    height: 32px;
-    border-radius: 6px;
-    background: root.active ? Palette.accent-background : touch.has-hover ? Palette.alternate-background : transparent;
-
-    Text {
-        text: root.text;
-        color: root.active ? Palette.accent-foreground : Palette.foreground;
-        font-weight: root.active ? 600 : 400;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-
-    touch := TouchArea {
-        clicked => { root.clicked(); }
-    }
 }
 
 component PickerItem inherits Rectangle {
@@ -276,7 +254,7 @@ export component PickerPanel inherits Rectangle {
 
         if root.instrument : HorizontalLayout {
             spacing: 4px;
-            for label[index] in ["Instruments", "Custom"] : CategoryTab {
+            for label[index] in ["Instruments", "Custom"] : PillTab {
                 text: label;
                 active: PickerTarget.tab == index;
                 horizontal-stretch: 1;
