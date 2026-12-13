@@ -71,6 +71,9 @@ export enum AssetState {
     running,
     // The last try failed (`AssetRow.status` says why); a checkbox again.
     failed,
+    // Our samples being removed (`AssetRow.status` "Removing…", an
+    // indeterminate bar); can't be inserted or downloaded meanwhile.
+    removing,
 }
 
 // One row of the "Sounds and plugins" view (Settings tab and first-start
@@ -89,7 +92,8 @@ export struct AssetRow {
     // installed what they take on disk; "" for plugins.
     size: string,
     state: AssetState,
-    // While running: how far (0 to 1; below 0 when not known).
+    // While running: how far (0 to 1; below 0 when not known: an
+    // indeterminate bar, as while waiting or removing).
     progress: float,
     // While waiting or running, what's happening ("Downloading… 120 of 280
     // MB"); when failed, why.

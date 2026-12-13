@@ -129,6 +129,7 @@ impl ToSlint for AssetState {
             AssetState::Waiting => "AssetState.waiting",
             AssetState::Running => "AssetState.running",
             AssetState::Failed => "AssetState.failed",
+            AssetState::Removing => "AssetState.removing",
         });
     }
 }

@@ -44,8 +44,12 @@ pub struct AppConfig {
     /// Whether the main window was fullscreen; it opens that way next time.
     #[serde(default)]
     pub fullscreen: bool,
-    /// "Don't show this again" in the first-start "Sounds and plugins" popup.
-    pub sounds_popup_dismissed: bool,
+    /// The "Sounds and plugins" rows (sample sets' and curated plugins' ids)
+    /// the first-start popup is done with: all it listed, once dismissed with
+    /// "Don't show this again" or once "Download selected" started from it. It
+    /// shows again at start only for a row not in here and not installed (one
+    /// an update added), listing only those.
+    pub sounds_popup_seen: Vec<String>,
 }
 
 /// The control surfaces panel.
@@ -205,11 +209,11 @@ fn config_path() -> Option<PathBuf> {
 }
 
 /// `config.json`, versioned (see `migrate`).
-pub const FORMAT: Format = Format { name: "config", migrations: &[add_sounds_popup_dismissed] };
+pub const FORMAT: Format = Format { name: "config", migrations: &[add_sounds_popup_seen] };
 
-/// Version 2 remembers whether the first-start popup was turned off: not yet.
-fn add_sounds_popup_dismissed(json: &mut serde_json::Value) -> Result<()> {
-    json.as_object_mut().context("not an object")?.insert("sounds_popup_dismissed".into(), false.into());
+/// Version 2 remembers which rows the first-start popup is done with: none yet.
+fn add_sounds_popup_seen(json: &mut serde_json::Value) -> Result<()> {
+    json.as_object_mut().context("not an object")?.insert("sounds_popup_seen".into(), serde_json::Value::Array(Vec::new()));
     Ok(())
 }
 

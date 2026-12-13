@@ -2,9 +2,10 @@
 //! `globals.slint`): a row per built-in instrument that downloads samples and
 //! per curated plugin, kept up to date from the download queue
 //! (`downloads.rs`), the sample sets and the plugin scan; plus the ticks for
-//! "Download selected". The view shows in the Settings window and in the main
-//! window's first-start popup: both bind the same rows model, and the totals are
-//! set on both windows' globals.
+//! "Download selected". The view shows in the Settings window (every row) and
+//! in the main window's first-start popup (the rows it hasn't been done with:
+//! `AppConfig.sounds_popup_seen`), each window's global with its own rows
+//! model and totals.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -20,7 +21,12 @@ use crate::{AssetRow, AssetState};
 /// The rows, and what the user ticked.
 #[derive(Default)]
 pub struct Sounds {
+    /// Every row (Settings).
     rows: Rc<VecModel<AssetRow>>,
+    /// The popup's: those whose ids aren't in `seen`.
+    popup_rows: Rc<VecModel<AssetRow>>,
+    /// Row ids the popup was done with, as of this start (it lists the others).
+    seen: RefCell<Vec<String>>,
     /// Ticks the user changed, by id; otherwise every row that can be ticked is.
     choices: RefCell<HashMap<String, bool>>,
     /// The built-in instruments loaded in the rack, by plugin id: their
@@ -37,11 +43,33 @@ pub struct Summary {
     pub selected_count: i32,
     pub all_selected: bool,
     pub busy: bool,
+    pub message: String,
 }
 
 impl Sounds {
-    pub fn rows(&self) -> ModelRc<AssetRow> {
-        ModelRc::from(self.rows.clone())
+    /// `seen`: the row ids the popup was done with (`AppConfig.sounds_popup_seen`).
+    pub fn new(seen: Vec<String>) -> Self {
+        Self { seen: RefCell::new(seen), ..Self::default() }
+    }
+
+    /// Every row (Settings), or the popup's.
+    pub fn rows(&self, popup: bool) -> ModelRc<AssetRow> {
+        ModelRc::from(if popup { self.popup_rows.clone() } else { self.rows.clone() })
+    }
+
+    fn view(&self, popup: bool) -> &Rc<VecModel<AssetRow>> {
+        if popup { &self.popup_rows } else { &self.rows }
+    }
+
+    /// The ids the popup lists.
+    pub fn popup_ids(&self) -> Vec<String> {
+        self.popup_rows.iter().map(|row| row.id.to_string()).collect()
+    }
+
+    /// Whether the popup has something to offer: a row it lists that isn't
+    /// installed. (Asked once the first scan is in, so plugins are known.)
+    pub fn popup_wanted(&self) -> bool {
+        self.popup_rows.iter().any(|row| row.state != AssetState::Installed)
     }
 
     /// Sets the built-in instruments in the rack; returns whether that changed.
@@ -66,22 +94,22 @@ impl Sounds {
         }
     }
 
-    /// Ticks or unticks every row that can be.
-    pub fn select_all(&self, selected: bool) {
+    /// Ticks or unticks every row of the popup's or Settings' view that can be.
+    pub fn select_all(&self, selected: bool, popup: bool) {
         let mut choices = self.choices.borrow_mut();
-        for row in self.rows.iter() {
+        for row in self.view(popup).iter() {
             choices.insert(row.id.to_string(), selected);
         }
     }
 
-    /// The ticked rows' ids, in order.
-    pub fn selected(&self) -> Vec<String> {
-        self.rows.iter().filter(|row| row.selected).map(|row| row.id.to_string()).collect()
+    /// The ticked rows' ids of the popup's or Settings' view, in order.
+    pub fn selected(&self, popup: bool) -> Vec<String> {
+        self.view(popup).iter().filter(|row| row.selected).map(|row| row.id.to_string()).collect()
     }
 
     /// Rebuilds the rows from the queue, the sample sets and `plugins` (the
-    /// scan's); returns the totals.
-    pub fn refresh(&self, downloads: &Downloads, plugins: &[PluginInfo]) -> Summary {
+    /// scan's); returns the totals of Settings' view and the popup's.
+    pub fn refresh(&self, downloads: &Downloads, plugins: &[PluginInfo]) -> (Summary, Summary) {
         let choices = self.choices.borrow();
         let mut sizes = self.sizes.borrow_mut();
         let mut rows = Vec::new();
@@ -123,9 +151,19 @@ impl Sounds {
             row.selected = selectable(&row) && choices.get(curated.id).copied().unwrap_or(true);
             rows.push(row);
         }
+        let seen = self.seen.borrow();
+        let popup_rows = rows.iter().filter(|row| !seen.iter().any(|id| *id == row.id.as_str())).cloned().collect();
         crate::sync_model(&self.rows, rows);
+        crate::sync_model(&self.popup_rows, popup_rows);
+        let summary = |view: &VecModel<AssetRow>| summary(view, &sizes, downloads);
+        (summary(&self.rows), summary(&self.popup_rows))
+    }
+}
 
-        let selected: Vec<AssetRow> = self.rows.iter().filter(|row| row.selected).collect();
+/// The totals of the rows in `view`.
+fn summary(view: &VecModel<AssetRow>, sizes: &HashMap<String, u32>, downloads: &Downloads) -> Summary {
+    {
+        let selected: Vec<AssetRow> = view.iter().filter(|row| row.selected).collect();
         let megabytes: u32 = selected.iter().filter_map(|row| sizes.get(row.id.as_str())).sum();
         let plugins = selected.iter().filter(|row| row.section == 1).count();
         let mut parts = Vec::new();
@@ -137,21 +175,15 @@ impl Sounds {
             1 => parts.push("1 plugin".into()),
             n => parts.push(format!("{n} plugins")),
         }
-        let selectable_rows = self.rows.iter().filter(selectable).count();
+        let selectable_rows = view.iter().filter(selectable).count();
         Summary {
             selected_size: parts.join(" + "),
             selected_count: selected.len() as i32,
             all_selected: selectable_rows > 0 && selected.len() == selectable_rows,
             busy: downloads.active(),
+            message: downloads.message(),
         }
     }
-}
-
-/// Whether the first-start popup shows: none of our instruments' samples is
-/// installed (plugins don't count: a distribution may ship setBfree), and the
-/// user didn't turn it off.
-pub fn popup_wanted(downloads: &Downloads, dismissed: bool) -> bool {
-    !dismissed && downloads.sets().iter().all(|set| !set.installed)
 }
 
 fn state(shown: Option<Shown>, installed: bool) -> AssetState {
@@ -159,6 +191,7 @@ fn state(shown: Option<Shown>, installed: bool) -> AssetState {
         Some(Shown::Waiting) => AssetState::Waiting,
         Some(Shown::Running { .. }) => AssetState::Running,
         Some(Shown::Failed { .. }) => AssetState::Failed,
+        Some(Shown::Removing) => AssetState::Removing,
         None if installed => AssetState::Installed,
         None => AssetState::NotInstalled,
     }
@@ -169,6 +202,7 @@ fn progress(row: &mut AssetRow, shown: Option<Shown>) {
         Some(Shown::Waiting) => (-1.0, "Waiting…".into()),
         Some(Shown::Running { fraction, status }) => (fraction, status.into()),
         Some(Shown::Failed { message, .. }) => (-1.0, message.into()),
+        Some(Shown::Removing) => (-1.0, "Removing…".into()),
         None => (-1.0, "".into()),
     };
 }

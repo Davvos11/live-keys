@@ -93,9 +93,12 @@ export global AppState {
     in property <string> download-total;
     in property <float> download-progress;
     in property <string> download-status;
-    // Whether the first-start "Sounds and plugins" popup shows: none of our
-    // instruments' samples is installed and it wasn't turned off
-    // (`AppLogic.dismiss-sounds-popup`). Its rows are `SoundsAndPlugins`'.
+    // Whether the first-start "Sounds and plugins" popup shows (set once the
+    // first scan is in): a row it lists isn't installed. It lists the rows it
+    // isn't done with (`config.json`'s `sounds_popup_seen`: every row it
+    // listed, once dismissed with "Don't show this again" or once "Download
+    // selected" started from it); its rows are this window's
+    // `SoundsAndPlugins`'.
     in property <bool> show-sounds-popup: false;
     // The plugin picker's list for its current category and search, pinned
     // plugins first; refilled by `AppLogic.filter-picker`.
@@ -408,9 +411,12 @@ export global AppLogic {
 // plugins, to download, install or remove, in one queue with the picker's
 // cards. Shared by the main window (the first-start popup) and the Settings
 // window (its tab): each window has its own instance, and Rust fills both and
-// handles both's callbacks alike.
+// handles both's callbacks alike, each for its own rows.
 export global SoundsAndPlugins {
-    // Our instruments first (section 0), then plugins (1).
+    // Our instruments first (section 0), then plugins (1). In the Settings
+    // window every row; in the main window the popup's (those it isn't done
+    // with). The totals, "Select all" and "Download selected" are this
+    // window's rows'.
     in property <[AssetRow]> rows: Platform.uses-mock-data ? MockData.asset-rows : [];
     // What "Download selected" gets: "4.2 GB", "4.2 GB + 1 plugin", "1 plugin";
     // "" with nothing selected. And how many rows that is.
@@ -420,7 +426,7 @@ export global SoundsAndPlugins {
     in property <bool> all-selected: Platform.uses-mock-data ? MockData.asset-all-selected : false;
     // Something is waiting or running: offer Cancel.
     in property <bool> busy: Platform.uses-mock-data ? MockData.asset-busy : false;
-    // Why the last Remove failed; "" if it didn't.
+    // Why the last Remove failed or was refused ("… is in use"); "" if not.
     in property <string> message;
     // Ticks or unticks a row's checkbox.
     callback toggle(/* id */ string);
@@ -431,7 +437,8 @@ export global SoundsAndPlugins {
     // Cancels the running download and drops the waiting ones (a plugin's
     // install can only be stopped from its password dialog).
     callback cancel();
-    // Deletes an installed sample set (refused while it's in use).
+    // Deletes an installed sample set on a thread (refused while it's in use;
+    // the row is `removing` meanwhile).
     callback remove(/* id */ string);
     // Opens a website-only plugin's website.
     callback get-it(/* id */ string);

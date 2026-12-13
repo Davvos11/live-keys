@@ -195,7 +195,7 @@ just loses the missing ones. Unit-tested (value mappings, row resolution and add
 shipped files parsing). `config.rs` handles settings persistence (`dirs` +
 `serde_json`; a `config.json` that can't be read is renamed `config.json.unreadable` and
 the defaults used, rather than overwritten at the next save; version 2 added
-`sounds_popup_dismissed`). **Saved files survive
+`sounds_popup_seen`, empty in an older file). **Saved files survive
 updates** (`src/migrate.rs`): `config.json`, `session.json`, `slot.json` and `scene.json`
 are each a `migrate::Format` — a `"version"` key (missing = 1) and a list of migrations,
 `fn(&mut serde_json::Value)`, each upgrading one version to the next. `Format::read` runs
@@ -267,31 +267,40 @@ or failed item and stops a running download; `cancel_all` stops the running one 
 rest. A plugin's install can't be stopped from here (its password dialog can). It also caches
 whether each sample set is installed (`live_keys_builtin::sample_sets`, checked on disk at
 start, after a download and after a removal: `recheck`), so cards and rows don't stat
-thousands of files per refresh. `kick` in `main` refreshes the cards and rows at once and runs
-`INSTALL_POLL_INTERVAL`'s timer while the queue is busy (`Downloads::poll` collects finished
-items and starts the next).
+thousands of files per refresh. It removes sample sets too (`Downloads::remove`, not queued:
+a thread each, `Samples::remove`), refused while the set is queued or downloading; meanwhile
+the set counts as not installed and shows "Removing…" with an indeterminate bar (as
+"Waiting…" does) on its card and row, `pick` refuses to load it and `enqueue` to download it;
+once done it's checked on disk again, and a failure is the view's `message`. `kick` in `main`
+refreshes the cards and rows at once and runs `INSTALL_POLL_INTERVAL`'s timer while the queue
+is busy or a removal runs (`Downloads::poll` collects finished items and removals and starts
+the next item).
 
 **"Sounds and plugins"** (`sounds.rs`; the view in Settings and the first-start popup are
 still to be drawn, `docs/design/plugins.md` Part D): the data contract is the
-`SoundsAndPlugins` global (`globals.slint`), which both windows have (each its own instance:
-Rust sets the same rows model on both and wires both's callbacks alike). `rows: [AssetRow]`
+`SoundsAndPlugins` global (`globals.slint`), which both windows have (each its own instance,
+with its own rows: every row in Settings, the popup's in the main window; Rust wires both's
+callbacks alike, each acting on its window's rows). `rows: [AssetRow]`
 (`types.slint`): per built-in sample set (section 0, in the instruments' order: Grand Piano,
 Strings, Brass, Woodwinds, Mallets, Saxophones, Bass — the Electric Piano has none) and per
 curated plugin (section 1: setBfree, Surge XT, Vital): `id` (the plugin id), `name` (the card's
 alias), `detail` (its description), `credit`, `size` (download, or on disk once installed),
-`state` (`AssetState`: not-installed, installed, waiting, running, failed), `progress`,
+`state` (`AssetState`: not-installed, installed, waiting, running, failed, removing), `progress`,
 `status`, `selected`, `get-it` (website only), `can-remove` and `remove-note` ("In use").
 Totals: `selected-size` ("4.1 GB + 1 plugin"), `selected-count`, `all-selected`, `busy`,
-`message` (a failed removal). Callbacks: `toggle(id)`, `select-all(bool)`,
+`message` (a removal failed or refused). Callbacks: `toggle(id)`, `select-all(bool)`,
 `download-selected()` (queues the ticked rows in order), `cancel()` (`cancel_all`),
 `remove(id)`, `get-it(id)`. Every row not installed is ticked until the user unticks it
 (`Sounds::choices`). Plugins count as installed when the scan found them. **Remove** deletes
-a set (`Samples::remove`), refused while its instrument is in a slot (`loaded_instruments`;
-the UI poll timer refreshes the rows when that set changes) or being downloaded. The popup:
-`AppState.show-sounds-popup`, set at start when none of our sample sets is installed and
-`AppConfig.sounds_popup_dismissed` isn't set (`sounds::popup_wanted`; plugins don't count, a
-distribution may ship setBfree), cleared by `AppLogic.dismiss-sounds-popup(dont-show-again)`,
-which with `true` sets that config field.
+a set on a thread (above), refused while its instrument is in a slot (`loaded_instruments`;
+the UI poll timer refreshes the rows when that set changes) or being downloaded. **The
+popup** lists the rows whose ids aren't in `AppConfig.sounds_popup_seen` (as of this start),
+and `AppState.show-sounds-popup` is set once the first scan is in and the session restored
+(`start_up`) if one of them isn't installed (`Sounds::popup_wanted`). Every id it listed is
+added to `sounds_popup_seen` (`mark_popup_seen`) when it's dismissed with "Don't show this
+again" (`AppLogic.dismiss-sounds-popup(true)`) or "Download selected" starts from it (from
+Settings or a card it changes nothing): so it doesn't come back, and an update adding
+instruments brings it back with only the new rows, ticked.
 
 **`crates/packages`** (`live-keys-packages`, UI-independent, for the cards now and a "Sounds
 and plugins" view later): `recommended.rs` maps a plugin id to its `Sources` — distribution

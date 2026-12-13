@@ -1609,25 +1609,26 @@ fn main() -> anyhow::Result<()> {
     state.set_max_effects(MAX_EFFECTS as i32);
     state.set_picker_rows(ModelRc::from(picker.rows.clone()));
     state.set_picker_cards(ModelRc::from(picker.cards.clone()));
-    // The "Sounds and plugins" view: one rows model, shown by both windows.
-    let sounds = Rc::new(sounds::Sounds::default());
-    for global in [app.global::<SoundsAndPlugins>(), settings.global::<SoundsAndPlugins>()] {
-        global.set_rows(sounds.rows());
-    }
-    state.set_show_sounds_popup(sounds::popup_wanted(&picker.downloads, config.borrow().sounds_popup_dismissed));
+    // The "Sounds and plugins" view: every row in Settings, the rows it isn't
+    // done with in the main window's first-start popup (shown once the first
+    // scan is in: `start_up`).
+    let sounds = Rc::new(sounds::Sounds::new(config.borrow().sounds_popup_seen.clone()));
+    app.global::<SoundsAndPlugins>().set_rows(sounds.rows(true));
+    settings.global::<SoundsAndPlugins>().set_rows(sounds.rows(false));
     let refresh_sounds: Rc<dyn Fn()> = {
         let app_weak = app.as_weak();
         let settings_weak = settings.as_weak();
         let picker = picker.clone();
         let sounds = sounds.clone();
         Rc::new(move || {
-            let summary = sounds.refresh(&picker.downloads, &picker.plugins.borrow());
+            let (all, popup) = sounds.refresh(&picker.downloads, &picker.plugins.borrow());
             let (Some(app), Some(settings)) = (app_weak.upgrade(), settings_weak.upgrade()) else { return };
-            for global in [app.global::<SoundsAndPlugins>(), settings.global::<SoundsAndPlugins>()] {
+            for (global, summary) in [(app.global::<SoundsAndPlugins>(), popup), (settings.global::<SoundsAndPlugins>(), all)] {
                 global.set_selected_size(summary.selected_size.as_str().into());
                 global.set_selected_count(summary.selected_count);
                 global.set_all_selected(summary.all_selected);
                 global.set_busy(summary.busy);
+                global.set_message(summary.message.as_str().into());
             }
         })
     };
@@ -2104,6 +2105,7 @@ fn main() -> anyhow::Result<()> {
         let started = started.clone();
         let download = download.clone();
         let declined = samples_declined.clone();
+        let sounds = sounds.clone();
         Rc::new(move || {
             let Some(app) = app_weak.upgrade() else { return };
             if started.get() {
@@ -2119,6 +2121,9 @@ fn main() -> anyhow::Result<()> {
             restored.set(restore_session(&engine, &config, &rack, &app.global::<AppLogic>()));
             started.set(true);
             app.global::<AppState>().set_starting(false);
+            // The first-start popup, if it lists something not installed (the
+            // scan is in, so plugins are known).
+            app.global::<AppState>().set_show_sounds_popup(sounds.popup_wanted());
         })
     };
     let scanner = Rc::new(Scanner::default());
@@ -2228,8 +2233,8 @@ fn main() -> anyhow::Result<()> {
                 if polled.needs_scan && scanner.start_quiet(&config.borrow().extra_plugin_dirs) {
                     picker.downloads.scan_started();
                 }
-                if polled.samples_installed {
-                    // Its card turns active, with its presets.
+                if polled.sets_changed {
+                    // Its card turns active (with its presets), or greys out.
                     picker.refilter(&engine.borrow(), &config.borrow().pinned_plugins);
                 }
                 picker.downloads.refresh(&picker.cards);
@@ -2259,21 +2264,27 @@ fn main() -> anyhow::Result<()> {
                 refresh_sounds();
             })
         };
-        let select_all: Rc<dyn Fn(bool)> = {
+        let select_all: Rc<dyn Fn(bool, bool)> = {
             let sounds = sounds.clone();
             let refresh_sounds = refresh_sounds.clone();
-            Rc::new(move |selected| {
-                sounds.select_all(selected);
+            Rc::new(move |selected, from_popup| {
+                sounds.select_all(selected, from_popup);
                 refresh_sounds();
             })
         };
-        let download_selected: Rc<dyn Fn()> = {
+        // From the popup (the main window's), it's done with: it doesn't come
+        // back at the next start.
+        let download_selected: Rc<dyn Fn(bool)> = {
             let sounds = sounds.clone();
             let picker = picker.clone();
+            let config = config.clone();
             let kick = kick.clone();
-            Rc::new(move || {
-                for id in sounds.selected() {
+            Rc::new(move |from_popup| {
+                for id in sounds.selected(from_popup) {
                     picker.downloads.enqueue(&id);
+                }
+                if from_popup {
+                    mark_popup_seen(&mut config.borrow_mut(), sounds.popup_ids());
                 }
                 kick();
             })
@@ -2286,22 +2297,23 @@ fn main() -> anyhow::Result<()> {
                 kick();
             })
         };
+        // Removes a set on a thread (`Downloads::remove`), unless an
+        // instrument in the rack streams from it.
         let remove: Rc<dyn Fn(&str)> = {
-            let app_weak = app.as_weak();
-            let settings_weak = settings.as_weak();
             let picker = picker.clone();
             let engine = engine.clone();
             let config = config.clone();
-            let refresh_sounds = refresh_sounds.clone();
+            let kick = kick.clone();
             Rc::new(move |id| {
-                let message = remove_samples(&engine.borrow(), &picker.downloads, id);
-                picker.downloads.recheck(id);
-                picker.refilter(&engine.borrow(), &config.borrow().pinned_plugins);
-                refresh_sounds();
-                let (Some(app), Some(settings)) = (app_weak.upgrade(), settings_weak.upgrade()) else { return };
-                for global in [app.global::<SoundsAndPlugins>(), settings.global::<SoundsAndPlugins>()] {
-                    global.set_message(message.as_deref().unwrap_or_default().into());
+                let Some(samples) = live_keys_builtin::samples(id) else { return };
+                if loaded_instruments(&engine.borrow()).any(|loaded| loaded == id) {
+                    picker.downloads.set_message(format!("{} is in use: remove it from the rack first", samples.instrument));
+                } else {
+                    picker.downloads.remove(id);
+                    // Its card greys out, showing the removal.
+                    picker.refilter(&engine.borrow(), &config.borrow().pinned_plugins);
                 }
+                kick();
             })
         };
         let get_it: Rc<dyn Fn(&str)> = Rc::new(|id| {
@@ -2309,13 +2321,13 @@ fn main() -> anyhow::Result<()> {
                 downloads::open_website(website);
             }
         });
-        for global in [app.global::<SoundsAndPlugins>(), settings.global::<SoundsAndPlugins>()] {
+        for (global, from_popup) in [(app.global::<SoundsAndPlugins>(), true), (settings.global::<SoundsAndPlugins>(), false)] {
             let toggle = toggle.clone();
             global.on_toggle(move |id| toggle(&id));
             let select_all = select_all.clone();
-            global.on_select_all(move |selected| select_all(selected));
+            global.on_select_all(move |selected| select_all(selected, from_popup));
             let download_selected = download_selected.clone();
-            global.on_download_selected(move || download_selected());
+            global.on_download_selected(move || download_selected(from_popup));
             let cancel = cancel.clone();
             global.on_cancel(move || cancel());
             let remove = remove.clone();
@@ -2327,14 +2339,13 @@ fn main() -> anyhow::Result<()> {
     {
         let app_weak = app.as_weak();
         let config = config.clone();
+        let sounds = sounds.clone();
         logic.on_dismiss_sounds_popup(move |dont_show_again| {
             if let Some(app) = app_weak.upgrade() {
                 app.global::<AppState>().set_show_sounds_popup(false);
             }
             if dont_show_again {
-                let mut config = config.borrow_mut();
-                config.sounds_popup_dismissed = true;
-                log_on_err(config::save(&config));
+                mark_popup_seen(&mut config.borrow_mut(), sounds.popup_ids());
             }
         });
     }
@@ -2442,10 +2453,15 @@ fn main() -> anyhow::Result<()> {
         let rack = rack.clone();
         let download = download.clone();
         let app_weak = app.as_weak();
+        let picker = picker.clone();
         Rc::new(move |slot, kind, plugin_id, preset_id| {
             // A built-in instrument without its samples: offer them first; the
             // instrument loads once they're in (`poll_download`). (A card's
             // Download queues them without the dialog.)
+            // Not while its samples are being removed.
+            if picker.downloads.removing(plugin_id) {
+                return;
+            }
             if kind == PluginKind::Instrument
                 && let Some(samples) = live_keys_builtin::missing_samples(plugin_id)
             {
@@ -3961,31 +3977,22 @@ fn save_session(engine: &RefCell<Engine>, rack: &Rack) -> bool {
     result.is_ok()
 }
 
+/// Adds `ids` (the rows the first-start popup listed) to the ones it's done with.
+fn mark_popup_seen(config: &mut config::AppConfig, ids: Vec<String>) {
+    let before = config.sounds_popup_seen.len();
+    for id in ids {
+        if !config.sounds_popup_seen.contains(&id) {
+            config.sounds_popup_seen.push(id);
+        }
+    }
+    if config.sounds_popup_seen.len() != before {
+        log_on_err(config::save(config));
+    }
+}
+
 /// The instruments loaded in the rack, by plugin id.
 fn loaded_instruments(engine: &Engine) -> impl Iterator<Item = &str> + Clone {
     (0..SLOT_COUNT).filter_map(|slot| engine.slot(slot)?.instrument.as_ref().map(|meta| meta.id.as_str()))
-}
-
-/// Deletes `plugin_id`'s samples, unless it's loaded (it streams from them) or
-/// they're being downloaded. Returns why not, or what failed.
-fn remove_samples(engine: &Engine, downloads: &downloads::Downloads, plugin_id: &str) -> Option<String> {
-    let samples = live_keys_builtin::samples(plugin_id)?;
-    if loaded_instruments(engine).any(|id| id == plugin_id) {
-        return Some(format!("{} is in use: remove it from the rack first", samples.instrument));
-    }
-    if downloads.shown(plugin_id).is_some_and(|shown| !matches!(shown, downloads::Shown::Failed { .. })) {
-        return Some(format!("{}'s samples are being downloaded", samples.instrument));
-    }
-    match samples.remove() {
-        Ok(()) => {
-            log::info!("removed the samples for {plugin_id}");
-            None
-        }
-        Err(err) => {
-            log::error!("removing the samples for {plugin_id}: {err:#}");
-            Some(format!("Couldn't remove all of {}'s samples: {err:#}", samples.instrument))
-        }
-    }
 }
 
 /// Loads `stored` as `how` says.

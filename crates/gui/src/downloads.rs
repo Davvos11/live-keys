@@ -10,7 +10,8 @@
 //!
 //! It also keeps whether each sample set is installed, checked on disk at start
 //! and after a download or a removal, so the cards and the view don't stat
-//! thousands of files on every refresh.
+//! thousands of files on every refresh; and removes sample sets, each on a
+//! thread of its own (not queued: deleting is quick, but not instant).
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -31,6 +32,10 @@ pub const ERROR_SHOWN: Duration = Duration::from_secs(8);
 pub struct Downloads {
     items: RefCell<Vec<Item>>,
     sets: RefCell<Vec<Samples>>,
+    /// Sample sets being removed, by plugin id.
+    removals: RefCell<Vec<(String, std::thread::JoinHandle<anyhow::Result<()>>)>>,
+    /// Why the last removal failed or was refused ("" if it didn't).
+    message: RefCell<String>,
 }
 
 struct Item {
@@ -63,13 +68,15 @@ pub enum Shown {
     /// How far it is (0 to 1; below 0 when not known) and what's happening.
     Running { fraction: f32, status: String },
     Failed { message: String, since: Instant },
+    /// A sample set being removed.
+    Removing,
 }
 
 /// What [`Downloads::poll`] found.
 #[derive(Default)]
 pub struct Polled {
-    /// A sample set got installed: cards and rows showing it need rebuilding.
-    pub samples_installed: bool,
+    /// A sample set got installed or removed: cards showing it need rebuilding.
+    pub sets_changed: bool,
     /// Plugins are installed and need a scan to be found.
     pub needs_scan: bool,
 }
@@ -77,7 +84,12 @@ pub struct Polled {
 impl Downloads {
     /// Checks every sample set on disk.
     pub fn new() -> Self {
-        Self { items: RefCell::default(), sets: RefCell::new(live_keys_builtin::sample_sets()) }
+        Self {
+            items: RefCell::default(),
+            sets: RefCell::new(live_keys_builtin::sample_sets()),
+            removals: RefCell::default(),
+            message: RefCell::default(),
+        }
     }
 
     /// The built-in instruments' sample sets, as last checked.
@@ -103,6 +115,9 @@ impl Downloads {
     /// what's queued does nothing; for what failed, retries it. Returns whether
     /// something was queued (the caller polls then).
     pub fn enqueue(&self, plugin_id: &str) -> bool {
+        if self.removing(plugin_id) {
+            return false;
+        }
         let work = if let Some(set) = self.sets.borrow().iter().find(|set| set.plugin_id == plugin_id) {
             if set.installed {
                 return false;
@@ -127,6 +142,51 @@ impl Downloads {
         drop(items);
         self.advance();
         true
+    }
+
+    /// Whether `plugin_id`'s samples are being removed: it can't be inserted
+    /// or downloaded meanwhile.
+    pub fn removing(&self, plugin_id: &str) -> bool {
+        self.removals.borrow().iter().any(|(id, _)| id == plugin_id)
+    }
+
+    /// Starts removing `plugin_id`'s samples on a thread (the caller checked
+    /// the rack doesn't use them); refused while they're queued, downloading
+    /// or being removed. From now on they count as not installed; `poll`
+    /// checks them on disk once it's done.
+    pub fn remove(&self, plugin_id: &str) {
+        let refusal = if self.removing(plugin_id) {
+            Some("being removed")
+        } else if self.items.borrow().iter().any(|item| item.id == plugin_id && !matches!(item.state, State::Failed { .. })) {
+            Some("being downloaded")
+        } else {
+            None
+        };
+        let mut sets = self.sets.borrow_mut();
+        let Some(set) = sets.iter_mut().find(|set| set.plugin_id == plugin_id) else { return };
+        if let Some(refusal) = refusal {
+            *self.message.borrow_mut() = format!("{}'s samples are {refusal}", set.instrument);
+            return;
+        }
+        self.message.borrow_mut().clear();
+        self.items.borrow_mut().retain(|item| item.id != plugin_id);
+        set.installed = false;
+        let samples = set.clone();
+        let worker = std::thread::Builder::new()
+            .name("sample-removal".into())
+            .spawn(move || samples.remove())
+            .expect("failed to spawn the removal thread");
+        self.removals.borrow_mut().push((plugin_id.to_string(), worker));
+    }
+
+    /// Why the last removal failed or was refused; "" if it didn't.
+    pub fn message(&self) -> String {
+        self.message.borrow().clone()
+    }
+
+    /// Sets that message (a removal refused by the caller).
+    pub fn set_message(&self, message: String) {
+        *self.message.borrow_mut() = message;
     }
 
     /// Starts the first waiting item, unless one is running.
@@ -179,10 +239,12 @@ impl Downloads {
     /// Whether anything needs [`Downloads::poll`]: an item waiting or running,
     /// or a failure still shown on a card.
     pub fn busy(&self) -> bool {
-        self.items
-            .borrow()
-            .iter()
-            .any(|item| !matches!(item.state, State::Failed { since, .. } if since.elapsed() > ERROR_SHOWN))
+        !self.removals.borrow().is_empty()
+            || self
+                .items
+                .borrow()
+                .iter()
+                .any(|item| !matches!(item.state, State::Failed { since, .. } if since.elapsed() > ERROR_SHOWN))
     }
 
     /// Whether anything is waiting or running (the view's Cancel).
@@ -190,9 +252,26 @@ impl Downloads {
         self.items.borrow().iter().any(|item| !matches!(item.state, State::Failed { .. }))
     }
 
-    /// Collects finished items and starts the next.
+    /// Collects finished items and removals, and starts the next item.
     pub fn poll(&self) -> Polled {
         let mut polled = Polled::default();
+        let finished: Vec<_> = {
+            let mut removals = self.removals.borrow_mut();
+            let (finished, running) = std::mem::take(&mut *removals).into_iter().partition(|(_, worker)| worker.is_finished());
+            *removals = running;
+            finished
+        };
+        for (id, worker) in finished {
+            match worker.join().unwrap_or_else(|_| Err(anyhow::anyhow!("the removal stopped unexpectedly"))) {
+                Ok(()) => log::info!("removed the samples for {id}"),
+                Err(err) => {
+                    log::error!("removing the samples for {id}: {err:#}");
+                    *self.message.borrow_mut() = format!("Couldn't remove all of the samples: {err:#}");
+                }
+            }
+            self.recheck(&id);
+            polled.sets_changed = true;
+        }
         let mut items = self.items.borrow_mut();
         let mut index = 0;
         while index < items.len() {
@@ -215,7 +294,7 @@ impl Downloads {
                             log::info!("downloaded the samples for {id}");
                             items.remove(index);
                             self.recheck(&id);
-                            polled.samples_installed = true;
+                            polled.sets_changed = true;
                             continue;
                         }
                         Err(_) if progress.cancel.load(Relaxed) => {
@@ -281,6 +360,9 @@ impl Downloads {
 
     /// What `plugin_id`'s item shows, if it's queued, running or failed.
     pub fn shown(&self, plugin_id: &str) -> Option<Shown> {
+        if self.removing(plugin_id) {
+            return Some(Shown::Removing);
+        }
         let items = self.items.borrow();
         let item = items.iter().find(|item| item.id == plugin_id)?;
         Some(match &item.state {
@@ -312,6 +394,7 @@ impl Downloads {
         (card.installing, card.install_status, card.install_progress, card.install_error) = match self.shown(&card.id) {
             None => (false, "".into(), -1.0, "".into()),
             Some(Shown::Waiting) => (true, "Waiting…".into(), -1.0, "".into()),
+            Some(Shown::Removing) => (true, "Removing…".into(), -1.0, "".into()),
             Some(Shown::Running { fraction, status }) => (true, status.into(), fraction, "".into()),
             Some(Shown::Failed { message, since }) if since.elapsed() <= ERROR_SHOWN => (false, "".into(), -1.0, message.into()),
             Some(Shown::Failed { .. }) => (false, "".into(), -1.0, "".into()),
