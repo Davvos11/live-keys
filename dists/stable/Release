@@ -1,0 +1,20 @@
+Architectures: amd64
+Codename: stable
+Components: main
+Date: Sun, 13 Dec 2026 16:36:05 +0000
+Description: Live Keys releases
+Label: Live Keys
+Origin: Live Keys
+Suite: stable
+MD5Sum:
+ a5fd48c5a93999c4aa94ea6f647b1e34             5717 main/binary-amd64/Packages
+ b3d55136764dd47e42c65eb2d9a71d8a             1528 main/binary-amd64/Packages.gz
+SHA1:
+ 0956e618b156225fc8c257c3bd471aaa7b564447             5717 main/binary-amd64/Packages
+ b8403ba5f7cbc3fef0cbc3c5fa5a790b22be9216             1528 main/binary-amd64/Packages.gz
+SHA256:
+ 4f708ca72b747ed58cb5317d960b80dbcf041521798d69ec84bef2e9a44d3251             5717 main/binary-amd64/Packages
+ 3464570c2666e467ca80c9d9d35123e27f3751944715a1945e3f880e30be8850             1528 main/binary-amd64/Packages.gz
+SHA512:
+ cfbe8155b77d9822b14dcff3f461a161862229fb1656939d705ee93cc78844fd43e2a9c6015341ef1f01e44c3856af043e6a8f5fd7cd8900027c06465fa04058             5717 main/binary-amd64/Packages
+ 6a016992307834838a623872c78434d58226a37a6733a4fcb5714db395053791e79d3f6aabc55b8e373693620adce8f73b5f641f949136d74d08c67bc67620bf             1528 main/binary-amd64/Packages.gz
