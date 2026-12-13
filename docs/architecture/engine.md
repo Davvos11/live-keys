@@ -188,8 +188,15 @@ Scanning is a `PluginScan`: `PluginScan::start(extra_dirs)` sets `LV2_PATH` to t
 folders plus the extra ones (see `paths.rs`), builds the LV2 world on a thread of its own and
 starts a `Vst3Scan` and a `ClapScan` with the same folders, which `step` advances (VST3,
 then CLAP; `true` once all are done);
-`Engine::install_plugins(scan)` finishes it and swaps the hosts in — it stops the stream and
-empties every slot first, since an `Lv2Plugin` shouldn't outlive the `World` it came from.
+`Engine::install_plugins(scan)` finishes it and swaps in what it found, leaving the stream and
+every loaded plugin alone: VST3 and CLAP hosts are only lists of what was found (modules are
+cached process-wide and never unloaded), so they're replaced; `Lv2Host::rescan` replaces the
+LV2 world but keeps the host's `Features` (URID map, worker thread), which every instance and
+its presets, state and GUI share — an instance from the old world keeps that world alive
+through its `livi::Plugin` (lilv's world is reference-counted; the instance is freed before
+it, in `Lv2Plugin`'s `Drop`). The preset world is reread on first use. A plugin that's gone
+from disk keeps running where it's loaded; it just isn't listed. (Until 2026-12 a rescan
+emptied the rack: the old host and its features were dropped with it.)
 `Engine::new` scans the default folders before returning (CLI, examples);
 `Engine::unscanned` knows no plugins until a scan is installed (the GUI).
 `default_plugin_search_paths()` lists every format's default folders (for display);

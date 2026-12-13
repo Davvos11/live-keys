@@ -4,6 +4,7 @@ mod config;
 mod curated;
 mod epiano;
 mod inline_displays;
+mod install;
 mod learn;
 mod mappings;
 mod metronome;
@@ -47,6 +48,8 @@ const UI_POLL_INTERVAL: Duration = Duration::from_millis(16);
 /// scanned on this thread, so in slices that leave the window time to draw.
 const SCAN_TICK: Duration = Duration::from_millis(4);
 const SCAN_SLICE: Duration = Duration::from_millis(12);
+/// How often a running plugin install's progress is shown.
+const INSTALL_POLL_INTERVAL: Duration = Duration::from_millis(100);
 /// How often MIDI devices are looked for, so one plugged in (or unplugged) while
 /// the app runs is connected and shows up in Settings. Listing opens an ALSA
 /// sequencer client, so not every UI tick.
@@ -234,6 +237,8 @@ struct Picker {
     rows: Rc<VecModel<PickerRow>>,
     /// The instrument picker's curated cards (`curated::CURATED`).
     cards: Rc<VecModel<InstrumentCard>>,
+    /// Installs started from the cards.
+    installs: install::Installs,
     /// The last `filter` arguments, to refilter with after pinning.
     filter: RefCell<(PluginKind, String)>,
 }
@@ -244,6 +249,7 @@ impl Picker {
             plugins: RefCell::new(Vec::new()),
             rows: Rc::new(VecModel::default()),
             cards: Rc::new(VecModel::default()),
+            installs: install::Installs::default(),
             filter: RefCell::new((PluginKind::Instrument, String::new())),
         }
     }
@@ -260,7 +266,7 @@ impl Picker {
         *self.filter.borrow_mut() = (kind, query.to_string());
         let plugins = self.plugins.borrow();
         if kind == PluginKind::Instrument {
-            let cards = curated::cards(&plugins, query, pinned, |entry| curated::presets(engine, entry));
+            let cards = curated::cards(&plugins, query, pinned, &self.installs, |entry| curated::presets(engine, entry));
             self.cards.set_vec(cards);
         }
         let matches = plugins.iter().filter(|plugin| {
@@ -2041,11 +2047,10 @@ fn main() -> anyhow::Result<()> {
             }
             scanner.timer.stop();
             let Some(scan) = scanner.scan.take() else { return };
-            // Installing unloads every plugin, invalidating any open plugin GUI's
-            // instance handle.
-            rack.forget_all();
+            // The plugins loaded stay (see `Engine::install_plugins`).
             engine.borrow_mut().install_plugins(scan);
             refresh_plugin_list(&settings, &engine.borrow(), &picker);
+            picker.installs.scanned(&picker.plugins.borrow());
             // The picker may be open, waiting for the list.
             picker.refilter(&engine.borrow(), &config.borrow().pinned_plugins);
             rack.refresh_all(&engine.borrow());
@@ -2084,6 +2089,32 @@ fn main() -> anyhow::Result<()> {
             toggle_pinned(&mut config.pinned_plugins, &plugin_id);
             picker.refilter(&engine.borrow(), &config.pinned_plugins);
             log_on_err(config::save(&config));
+        });
+    }
+
+    // Installs from the curated cards; once one is done, a quiet scan (the
+    // picker stays) adds its plugin.
+    let install_timer = Rc::new(slint::Timer::default());
+    {
+        let picker = picker.clone();
+        let scanner = scanner.clone();
+        let config = config.clone();
+        let timer = Rc::downgrade(&install_timer);
+        logic.on_install_plugin(move |plugin_id| {
+            picker.installs.start(&plugin_id);
+            picker.installs.refresh(&picker.cards);
+            let (picker, scanner, config) = (picker.clone(), scanner.clone(), config.clone());
+            let Some(timer) = timer.upgrade() else { return };
+            let timer_weak = Rc::downgrade(&timer);
+            timer.start(slint::TimerMode::Repeated, INSTALL_POLL_INTERVAL, move || {
+                if picker.installs.poll() && scanner.start_quiet(&config.borrow().extra_plugin_dirs) {
+                    picker.installs.scan_started();
+                }
+                picker.installs.refresh(&picker.cards);
+                if !picker.installs.busy() && let Some(timer) = timer_weak.upgrade() {
+                    timer.stop();
+                }
+            });
         });
     }
 
@@ -3991,6 +4022,17 @@ impl Scanner {
         *self.scan.borrow_mut() = Some(PluginScan::start(extra_dirs));
         set_scanning(app, settings, true);
         self.timer.restart();
+    }
+
+    /// Starts a scan without showing it (the picker keeps its list), unless one
+    /// is running; whether it started.
+    fn start_quiet(&self, extra_dirs: &[std::path::PathBuf]) -> bool {
+        if self.scan.borrow().is_some() {
+            return false;
+        }
+        *self.scan.borrow_mut() = Some(PluginScan::start(extra_dirs));
+        self.timer.restart();
+        true
     }
 }
 

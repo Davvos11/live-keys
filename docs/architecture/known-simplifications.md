@@ -5,7 +5,7 @@ The full reasoning behind each; CLAUDE.md has the short list.
 - Changing the output device to one that can't run at the current sample rate reloads every
   plugin (LV2 fixes the rate at instantiation); their settings are carried over through the
   session, so only as faithfully as each plugin saves its state, and slots are silent while
-  they reload. Rescanning plugins empties the rack outright.
+  they reload. (Rescanning plugins leaves the rack alone.)
 - After a VST3 state load (preset or slot preset), the parameter values read back from the
   controller can be stale: Surge XT applies a loaded state on its audio thread, and its JUCE
   controller only catches up asynchronously, which doesn't happen without its editor open

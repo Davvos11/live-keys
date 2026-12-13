@@ -8,7 +8,8 @@ Wraps `livi` (built on `lilv`) for LV2 plugin
 discovery/hosting. `Lv2Host` owns the `livi::World` and the shared real-time `Features`
 (URID map, block size bounds). Building the world is the slow part (~3 s with LSP installed:
 livi reads every plugin's ports up front), so it's split out as `Lv2Scan::run` — `Send`,
-unlike the host — and `Lv2Host::from_scan` makes the host from it. `Lv2Host::instantiate` accepts plugins with audio input ports
+unlike the host — and `Lv2Host::from_scan` makes the host from it; `Lv2Host::rescan` takes a
+later scan's world while keeping the features (see `engine.md`, scanning). `Lv2Host::instantiate` accepts plugins with audio input ports
 (e.g. effects, not just MIDI-only instruments) — see [known-simplifications.md](known-simplifications.md) for what
 feeds those inputs. It also accepts
 plugins that write an atom-sequence or CV output port (e.g. an arpeggiator's MIDI-out, or a

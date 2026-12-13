@@ -3120,6 +3120,7 @@ dependencies = [
  "live-keys-engine",
  "live-keys-epiano",
  "live-keys-lv2-ui",
+ "live-keys-packages",
  "live-keys-surfaces",
  "live-keys-vst3-ui",
  "log",
@@ -3195,6 +3196,21 @@ dependencies = [
  "rustls",
  "sha2",
  "ureq",
+]
+
+[[package]]
+name = "live-keys-packages"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "dirs",
+ "env_logger",
+ "log",
+ "rustls",
+ "serde",
+ "sha2",
+ "ureq",
+ "zbus",
 ]
 
 [[package]]

@@ -28,6 +28,17 @@ export struct InstrumentCard {
     pinned: bool,
     // Found by the last scan; if not, the card is greyed out and can't insert.
     installed: bool,
+    // When it isn't installed: the button that gets it, "Install" (through
+    // PackageKit) or "Get it" (opens its website); "" when live-keys can't.
+    install-label: string,
+    // While it's being installed (or looked for after): what's happening, and
+    // how far along (0 to 1; below 0 when not known).
+    installing: bool,
+    install-status: string,
+    install-progress: float,
+    // Why the last install failed, shown for a while in place of the
+    // description.
+    install-error: string,
     // Its presets' names and ids for the dropdown ("Default" with id "" when it
     // can't list them without loading the plugin), and the one selected first.
     presets: [string],

@@ -235,8 +235,37 @@ A card shows the photo under its tint, the alias, format and star, the descripti
 `.vstpreset` files, CLAP preset discovery — cached per run, so the first listing after a scan
 pays for it — plus our own state files); with none, the dropdown has one "Default" entry (id
 "", no preset applied). The default preset is selected if present, else the first. A curated
-plugin not found by the scan gives a greyed card (`installed: false`) whose button is a
-disabled "Not installed" (installing is designed separately).
+plugin not found by the scan gives a greyed card (`installed: false`) whose accent button
+(`install-label`) is **Install**, or **Get it** for one that only has a website (Vital); a
+plugin with no install sources keeps a disabled "Not installed". The button calls
+`AppLogic.install-plugin(id)`, handled by `install.rs`'s `Installs` (held by the `Picker`): a
+website-only plugin opens its site (`xdg-open`); otherwise a thread runs
+`live_keys_packages::install` (see `crates/packages` below) while `INSTALL_POLL_INTERVAL`'s
+timer copies its progress onto the card (`installing`, `install-status`,
+`install-progress`, below 0 for an indeterminate bar), which replaces the preset dropdown and
+button. Once packages are in, `Scanner::start_quiet` scans without `AppState.scanning` (the
+picker keeps its cards; the card says "Adding it…"), and when that scan is installed
+`Installs::scanned` lets the card turn active, or shows "Installed, but live-keys didn't find
+the plugin". Failures (the password dialog cancelled, no PackageKit, a download that doesn't
+match its checksum…) show in place of the description for `ERROR_SHOWN`, then the button
+comes back. A plan that ends at the website (no package for this system) opens it too.
+
+**`crates/packages`** (`live-keys-packages`, UI-independent, for the cards now and a "Sounds
+and plugins" view later): `recommended.rs` maps a plugin id to its `Sources` — distribution
+package names per `Family` (Debian/Ubuntu filled in; Fedora and Arch not yet checked), pinned
+vendor packages (URL, SHA-256, family, architecture: Surge XT's `.deb`) and a website.
+`install` asks PackageKit's `DistroId` (`ubuntu;26.04;x86_64`, plus `/etc/os-release`'s
+`ID_LIKE` for derivatives) for the family, `Resolve`s the names (no password), then `plan`s:
+the repositories' packages when every name resolves for the native architecture (all
+installed already → just rescan), else the vendor package for this family and architecture
+(downloaded into `<cache dir>/live-keys/packages/`, checked, installed with `InstallFiles`),
+else the website. `packagekit.rs` is a blocking zbus client: a transaction per call,
+`SetHints(["interactive=true"])` first (without it installs fail at once with "Failed to
+obtain authentication" instead of polkit's password dialog), its signals followed through a
+`MessageIterator` on the transaction's path (`Package`, `ErrorCode`, `PropertiesChanged`'s
+`Status`/`Percentage`, `Finished`); error codes and statuses get readable texts. No
+PackageKit on the system bus is reported as such. `cargo run -p live-keys-packages --example
+plan -- <plugin id>…` shows what an install would do, without installing.
 Picking a row calls `pick-plugin(slot, category, id)` and a card's Insert
 `insert-instrument(slot, id, preset id)`; both go through `pick` in `main`, which loads an
 instrument (replacing) or appends to the matching effect section, then applies the preset
@@ -283,8 +312,9 @@ of its own (own globals), its properties are set and callbacks handled from Rust
 holds the `PluginScan` and a timer that runs it in `SCAN_SLICE`s every `SCAN_TICK` (the VST3
 half is on this thread) and installs it once done — at startup with the configured extra
 folders, later from Rescan, which `AppState.scanning` replaces by a spinner meanwhile (the plugin
-picker shows one instead of its list, and is refiltered once the scan is installed). The
-plugins already loaded keep playing until a rescan is installed. At startup nothing is
+picker shows one instead of its list, and is refiltered once the scan is installed), and
+quietly after an install (above). A rescan leaves the rack alone: loaded plugins keep
+playing, their GUIs open (see `Engine::install_plugins`). At startup nothing is
 loaded until the first scan is installed and the session restored, so until then
 `AppState.starting` lays a spinner over the Live tab (over it, not instead of it, so the
 window still sizes itself to the tab), and the session is neither autosaved nor saved on

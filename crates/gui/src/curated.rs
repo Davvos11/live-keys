@@ -6,6 +6,7 @@ use live_keys_engine::{Engine, PluginFormat, PluginInfo, PresetInfo};
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::InstrumentCard;
+use crate::install::Installs;
 
 /// One curated instrument.
 pub struct Curated {
@@ -115,12 +116,14 @@ pub const CURATED: &[Curated] = &[
 ];
 
 /// The cards matching `query` (on alias, description and format), pinned ones
-/// first. `plugins` are the installed ones; the others' cards say so. A
-/// plugin's presets come from `presets` (asked only for installed plugins).
+/// first. `plugins` are the installed ones; the others' cards say so, and offer
+/// to install them (`installs`). A plugin's presets come from `presets` (asked
+/// only for installed plugins).
 pub fn cards(
     plugins: &[PluginInfo],
     query: &str,
     pinned: &[String],
+    installs: &Installs,
     mut presets: impl FnMut(&Curated) -> Vec<PresetInfo>,
 ) -> Vec<InstrumentCard> {
     let matching = CURATED.iter().filter(|curated| {
@@ -137,7 +140,11 @@ pub fn cards(
         .map(|curated| {
             let installed = plugins.iter().any(|plugin| plugin.id == curated.id);
             let presets = if installed { presets(curated) } else { Vec::new() };
-            card(curated, installed, pinned.iter().any(|id| id == curated.id), &presets)
+            let mut card = card(curated, installed, pinned.iter().any(|id| id == curated.id), &presets);
+            if !installed {
+                installs.show(&mut card);
+            }
+            card
         })
         .collect()
 }
@@ -165,6 +172,7 @@ fn card(curated: &Curated, installed: bool, pinned: bool, presets: &[PresetInfo]
         presets: ModelRc::new(VecModel::from(names)),
         preset_ids: ModelRc::new(VecModel::from(ids)),
         preset_index: preset_index as i32,
+        ..Default::default()
     }
 }
 

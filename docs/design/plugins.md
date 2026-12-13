@@ -614,8 +614,9 @@ Decided 2026-12-12 (supersedes the window above where they differ):
   bundle itself (Surge publishes plugin-only archives) into the user's plugin folder. Vital
   can't be downloaded without an account: a link to its site only.
 - **Installed means found by the scan**, not that a package is present.
-- **A rescan must not reload the rack** (it does today): installing during a session needs a
-  scan that only adds new plugins.
+- **A rescan must not reload the rack**: installing during a session needs a scan that only
+  adds new plugins. (Done 2026-12-13: every rescan now leaves the rack alone, see
+  `docs/architecture/engine.md`.)
 - **One "Sounds and plugins" view, two places**: a Settings tab and a first-run onboarding
   popup share the same code and design. It lists our instruments' samples (download, remove,
   size) and the curated third-party plugins (install buttons), each selectable, with "all".
@@ -631,6 +632,12 @@ The instrument picker has two tabs: **Instruments**, curated cards (one default 
 instrument, alias names, a preset dropdown, Insert; greyed out with "Not installed" when the
 scan didn't find it), and **Custom**, the full list (built, `docs/architecture/gui.md`). The
 effect pickers lost the category tabs: search and the list for one kind.
+
+**Installing from the cards (built 2026-12-13, phase 1):** a greyed card's button is
+**Install** (PackageKit: the distribution's package, else the vendor's pinned `.deb`) or **Get
+it** (Vital: opens its site); progress shows on the card, then a quiet rescan turns it active
+(`crates/packages`, `docs/architecture/gui.md`). Not yet: the plugin-archive download without
+PackageKit, Fedora/Arch package names, the "Sounds and plugins" view.
 
 Next, to build later:
 

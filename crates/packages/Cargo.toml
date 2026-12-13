@@ -1,0 +1,24 @@
+[package]
+name = "live-keys-packages"
+description = "Installing live-keys' recommended plugins: where each comes from, and PackageKit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = "1"
+log = "0.4"
+dirs = "7"
+sha2 = "0.11"
+# PackageKit's D-Bus API, blocking (run on a worker thread). The major version others in the
+# tree already use.
+zbus = "5"
+serde = "1"
+# As the sample downloads (crates/instruments/orchestra): TLS with the system's certificates,
+# aws-lc-rs as rustls' crypto.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
+
+[dev-dependencies]
+env_logger = "0.11"

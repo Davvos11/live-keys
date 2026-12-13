@@ -259,6 +259,9 @@ export global AppLogic {
     // Loads the plugin as the slot's instrument (replacing any) or appends it
     // to the slot's MIDI or audio effects, depending on `category`.
     callback pick-plugin(/* slot */ int, /* category */ int, /* plugin id */ string);
+    // Installs a curated instrument the scan didn't find (`InstrumentCard.install-label`),
+    // or opens its website.
+    callback install-plugin(/* plugin id */ string);
     // A card's Insert: loads the plugin as the slot's instrument, then applies
     // the preset (an `InstrumentCard.preset-ids` entry; "" for none).
     callback insert-instrument(/* slot */ int, /* plugin id */ string, /* preset id */ string);

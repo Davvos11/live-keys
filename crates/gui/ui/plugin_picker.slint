@@ -1,4 +1,4 @@
-import { Button, LineEdit, ListView, Palette, ScrollView, Spinner, VerticalBox } from "std-widgets.slint";
+import { Button, LineEdit, ListView, Palette, ProgressIndicator, ScrollView, Spinner, VerticalBox } from "std-widgets.slint";
 import { AppState, AppLogic, Category, InstrumentCard, PickerRow } from "globals.slint";
 import { Artwork } from "theme.slint";
 import { KButton, Select } from "widgets.slint";
@@ -88,7 +88,9 @@ component PickerItem inherits Rectangle {
 
 // A curated instrument (`InstrumentCard`): its photo under its colour, name,
 // format and pin star, a line about it, and a preset to insert it with. One
-// that isn't installed is greyed out and can't be inserted.
+// that isn't installed is greyed out and can't be inserted; its button installs
+// it (or opens its website), and while that runs its progress takes the
+// buttons' place.
 component InstrumentCardItem inherits Rectangle {
     in property <InstrumentCard> card;
     // Loads it with the selected preset (its id, or "" for none).
@@ -114,12 +116,15 @@ component InstrumentCardItem inherits Rectangle {
         background: @linear-gradient(90deg, root.tint 0%, root.tint.transparentize(0.15) 50%, root.tint.transparentize(0.5) 100%);
     }
 
+    // Dims what a card that isn't installed shows, but not its Install button.
+    property <float> dim: root.card.installed ? 1 : 0.6;
+
     VerticalLayout {
         padding: 10px;
         spacing: 4px;
-        opacity: root.card.installed ? 1 : 0.6;
         HorizontalLayout {
             spacing: 6px;
+            opacity: root.dim;
             Text {
                 text: root.card.name;
                 font-size: 24px;
@@ -150,27 +155,49 @@ component InstrumentCardItem inherits Rectangle {
             }
         }
         Text {
-            text: root.card.description;
+            text: root.card.install-error != "" ? root.card.install-error : root.card.description;
             font-size: 14px;
-            color: #e8e8e8;
+            color: root.card.install-error != "" ? #ffb4a8 : #e8e8e8;
+            opacity: root.card.install-error != "" ? 1 : root.dim;
             wrap: word-wrap;
             vertical-alignment: top;
             vertical-stretch: 1;
         }
-        HorizontalLayout {
+        if root.card.installing : VerticalLayout {
+            spacing: 4px;
+            alignment: end;
+            height: 32px;
+            Text {
+                text: root.card.install-status;
+                font-size: 12px;
+                color: white;
+                overflow: elide;
+            }
+            ProgressIndicator {
+                progress: max(root.card.install-progress, 0);
+                indeterminate: root.card.install-progress < 0;
+            }
+        }
+        if !root.card.installing : HorizontalLayout {
             spacing: 6px;
             presets := Select {
                 model: root.card.presets;
                 // The card is created fresh each time the picker opens.
                 current-index: root.card.preset-index;
                 horizontal-stretch: 1;
+                opacity: root.dim;
             }
             if root.card.installed : KButton {
                 text: "Insert";
                 active: true;
                 clicked => { root.insert(root.card.preset-ids[presets.current-index]); }
             }
-            if !root.card.installed : KButton {
+            if !root.card.installed && root.card.install-label != "" : KButton {
+                text: root.card.install-label;
+                active: true;
+                clicked => { AppLogic.install-plugin(root.card.id); }
+            }
+            if !root.card.installed && root.card.install-label == "" : KButton {
                 text: "Not installed";
                 enabled: false;
             }
@@ -272,7 +299,8 @@ export component PickerPanel inherits Rectangle {
         }
 
         // While plugins are being scanned, the list is empty (at startup) or about
-        // to be replaced, along with every loaded plugin (a rescan).
+        // to be replaced (a rescan from Settings; the one after an install runs
+        // without this, its card showing it).
         if AppState.scanning : VerticalLayout {
             vertical-stretch: 1;
             alignment: center;

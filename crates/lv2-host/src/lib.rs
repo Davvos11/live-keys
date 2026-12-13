@@ -286,6 +286,16 @@ impl Lv2Host {
         }
     }
 
+    /// Replaces the plugins known with what `scan` found, keeping the features
+    /// (URID map, worker thread) every instance shares. Instances made from the
+    /// old world keep working: each holds its `livi::Plugin`, which keeps that
+    /// world alive until the instance is gone, and their presets, state and
+    /// GUIs go through the same features. Presets are read again on first use.
+    pub fn rescan(&mut self, scan: Lv2Scan) {
+        self.world = scan.0;
+        self.presets = OnceCell::new();
+    }
+
     fn preset_world(&self) -> &PresetWorld {
         self.presets.get_or_init(PresetWorld::new)
     }

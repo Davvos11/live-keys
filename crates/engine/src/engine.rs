@@ -299,14 +299,15 @@ impl PluginScan {
         !self.vst3.step() && !self.clap.step() && self.lv2.is_finished()
     }
 
-    fn finish(self, max_block_size: usize) -> Hosts {
+    /// Waits for the LV2 scan and finishes the others.
+    fn finish(self, max_block_size: usize) -> (Lv2Scan, Vst3Host, ClapHost) {
         let vst3 = self.vst3.finish(max_block_size);
         let clap = self.clap.finish(max_block_size);
         let lv2 = match self.lv2.join() {
             Ok(scan) => scan,
             Err(panic) => std::panic::resume_unwind(panic),
         };
-        Hosts { lv2: Lv2Host::from_scan(lv2, max_block_size), vst3, clap, builtin: BuiltinHost::new() }
+        (lv2, vst3, clap)
     }
 }
 
@@ -737,13 +738,27 @@ impl Engine {
     }
 
     /// Replaces the plugins known with what `scan` found, waiting for it to finish
-    /// if it hasn't. Stops the stream and empties every slot first: an LV2 plugin
-    /// must not outlive the world it came from.
+    /// if it hasn't. The plugins already loaded stay, and keep playing: VST3 and
+    /// CLAP modules are never unloaded, and an LV2 instance keeps the world it
+    /// came from alive (see `Lv2Host::rescan`). A plugin no longer found keeps
+    /// running where it's loaded; it just can't be added again.
     pub fn install_plugins(&mut self, scan: PluginScan) {
-        self.stop();
-        self.collect_retired();
-        self.hosts = None;
-        self.hosts = Some(scan.finish(self.max_block_size));
+        let (lv2, vst3, clap) = scan.finish(self.max_block_size);
+        match &mut self.hosts {
+            Some(hosts) => {
+                hosts.lv2.rescan(lv2);
+                hosts.vst3 = vst3;
+                hosts.clap = clap;
+            }
+            None => {
+                self.hosts = Some(Hosts {
+                    lv2: Lv2Host::from_scan(lv2, self.max_block_size),
+                    vst3,
+                    clap,
+                    builtin: BuiltinHost::new(),
+                })
+            }
+        }
     }
 
     /// Stops the running stream, if any, and empties every slot. MIDI devices stay
