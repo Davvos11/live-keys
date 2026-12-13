@@ -1,4 +1,4 @@
-import { Palette, ProgressIndicator, Spinner } from "std-widgets.slint";
+import { Palette, ProgressIndicator, ScrollView, Spinner } from "std-widgets.slint";
 import { KButton } from "widgets.slint";
 import { LiveTab } from "live_tab.slint";
 import { Sidebar } from "sidebar.slint";
@@ -7,7 +7,7 @@ import { AppState, AppLogic, Category } from "globals.slint";
 import { ParamsWindow } from "params_window.slint";
 import { EpianoWindow, EpianoDrawing, EpianoLive } from "epiano_window.slint";
 import { SettingsWindow } from "settings_window.slint";
-import { Theme } from "theme.slint";
+import { Icons, Theme } from "theme.slint";
 import { SurfacesPanel, SurfaceSizes, SurfaceEditor } from "surfaces.slint";
 
 export { AppState, AppLogic, ParamsWindow, SettingsWindow, EpianoWindow, EpianoDrawing, EpianoLive }
@@ -179,16 +179,17 @@ export component AppWindow inherits Window {
         y: 32px;
     }
 
-    // A built-in instrument's samples to download (see `AppState.download-state`):
-    // over everything, the rest dimmed.
+    // Built-in instruments' samples to download (see `AppState.download-state`),
+    // a row per sample set: over everything, the rest dimmed.
     if AppState.download-state != 0 : Rectangle {
+        property <bool> several: AppState.download-rows.length > 1;
         width: root.width;
         height: root.height;
         background: #000000a0;
         // Clicks don't reach what's under it.
         TouchArea { }
         Rectangle {
-            width: 460px;
+            width: min(520px, root.width - 32px);
             height: card.preferred-height;
             border-radius: 8px;
             background: Theme.background;
@@ -204,9 +205,104 @@ export component AppWindow inherits Window {
                     color: Theme.text;
                     wrap: word-wrap;
                 }
-                Text {
+                if AppState.download-text != "" : Text {
                     text: AppState.download-text;
                     color: AppState.download-state == 3 ? #e06c6c : Theme.text-muted;
+                    wrap: word-wrap;
+                }
+                // A row per set, in a frame; scrolls past three rows.
+                Rectangle {
+                    height: min(rows.preferred-height + 2px, 245px);
+                    border-width: 1px;
+                    border-color: Theme.divider;
+                    border-radius: 3px;
+                    clip: true;
+                    list := ScrollView {
+                        x: 1px;
+                        y: 1px;
+                        width: parent.width - 2px;
+                        height: parent.height - 2px;
+                        content-height: rows.preferred-height;
+                        rows := VerticalLayout {
+                            width: list.visible-width;
+                            for row[i] in AppState.download-rows : Rectangle {
+                                // The set downloading now stands out.
+                                background: row.state == 1 && AppState.download-state == 2 ? Theme.control : transparent;
+                                HorizontalLayout {
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    spacing: 16px;
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        alignment: start;
+                                        Text {
+                                            text: row.instrument;
+                                            font-weight: 600;
+                                            color: Theme.text;
+                                        }
+                                        Text {
+                                            text: row.credit;
+                                            font-size: Theme.small-font-size;
+                                            color: Theme.text-muted;
+                                            wrap: word-wrap;
+                                        }
+                                        if row.used-by != "" : Text {
+                                            text: row.used-by;
+                                            font-size: Theme.small-font-size;
+                                            color: Theme.text-muted;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                    // The size; a check once installed, an
+                                    // alert on the set that failed.
+                                    VerticalLayout {
+                                        alignment: start;
+                                        HorizontalLayout {
+                                            alignment: end;
+                                            spacing: 6px;
+                                            if row.state == 2 : VerticalLayout {
+                                                alignment: center;
+                                                Image {
+                                                    source: Icons.check;
+                                                    colorize: Theme.accent;
+                                                    width: 16px;
+                                                    height: 16px;
+                                                }
+                                            }
+                                            if row.state == 1 && AppState.download-state == 3 : VerticalLayout {
+                                                alignment: center;
+                                                Image {
+                                                    source: Icons.alert;
+                                                    colorize: #e06c6c;
+                                                    width: 16px;
+                                                    height: 16px;
+                                                }
+                                            }
+                                            Text {
+                                                text: row.size;
+                                                horizontal-alignment: right;
+                                                color: row.state == 2 ? Theme.text-faint
+                                                    : row.state == 1 && AppState.download-state == 2 ? Theme.text
+                                                    : Theme.text-muted;
+                                            }
+                                        }
+                                    }
+                                }
+                                if i > 0 : Rectangle {
+                                    y: 0;
+                                    height: 1px;
+                                    background: Theme.divider;
+                                }
+                            }
+                        }
+                    }
+                }
+                if AppState.download-state == 1 && AppState.download-total != "" : Text {
+                    text: AppState.download-total;
+                    font-size: Theme.small-font-size;
+                    color: Theme.text-muted;
                     wrap: word-wrap;
                 }
                 if AppState.download-state == 2 : VerticalLayout {
@@ -225,11 +321,11 @@ export component AppWindow inherits Window {
                     alignment: end;
                     spacing: 8px;
                     KButton {
-                        text: AppState.download-state == 2 ? "Cancel" : AppState.download-state == 3 ? "Close" : "Not now";
+                        text: AppState.download-state == 2 ? "Cancel" : AppState.download-state == 3 ? "Close" : several ? "Later" : "Not now";
                         clicked => { AppLogic.cancel-download(); }
                     }
                     if AppState.download-state != 2 : KButton {
-                        text: AppState.download-state == 3 ? "Try again" : "Download";
+                        text: AppState.download-state == 3 ? "Try again" : several ? "Download all" : "Download";
                         active: true;
                         clicked => { AppLogic.start-download(); }
                     }

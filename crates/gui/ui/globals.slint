@@ -1,7 +1,7 @@
-import { PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings } from "types.slint";
+import { PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings, DownloadRow } from "types.slint";
 import { MockData } from "mock_data.slint";
 
-export { PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings } from "types.slint";
+export { PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings, DownloadRow } from "types.slint";
 
 // State the host (Rust) pushes into the UI.
 export global AppState {
@@ -80,13 +80,17 @@ export global AppState {
     // Whether a plugin scan is running (from startup, or Rescan); not in
     // `MockData`, since the app never exits mid-scan.
     in property <bool> scanning: false;
-    // A built-in instrument's sample download: 0 none, 1 offered (picking the
-    // instrument found its samples missing), 2 downloading, 3 failed. Its title,
-    // the text under it (what, how big, where; or the error), how far it is
-    // (0..1) and a progress line. Not in `MockData`.
+    // Built-in instruments' sample download: 0 none, 1 offered (startup's
+    // check found sets missing that saved setups use, or picking an instrument
+    // or recalling a scene did), 2 downloading, 3 failed. Its title, the text
+    // under it (why; or the error), the sets (more than one only from startup),
+    // the line under them while offered (how big in all, where), how far it is
+    // over all sets (0..1) and a progress line. Not in `MockData`.
     in property <int> download-state: 0;
     in property <string> download-title;
     in property <string> download-text;
+    in property <[DownloadRow]> download-rows;
+    in property <string> download-total;
     in property <float> download-progress;
     in property <string> download-status;
     // The plugin picker's list for its current category and search, pinned
@@ -265,8 +269,8 @@ export global AppLogic {
     // A card's Insert: loads the plugin as the slot's instrument, then applies
     // the preset (an `InstrumentCard.preset-ids` entry; "" for none).
     callback insert-instrument(/* slot */ int, /* plugin id */ string, /* preset id */ string);
-    // The sample download offered by `download-state`: start (or retry) it,
-    // or cancel it / close the dialog.
+    // The sample download offered by `download-state`: start it (or retry the
+    // sets not installed yet), or cancel it / close the dialog.
     callback start-download();
     callback cancel-download();
     callback unload-plugin(/* slot */ int);

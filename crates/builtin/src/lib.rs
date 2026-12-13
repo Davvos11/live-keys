@@ -58,8 +58,8 @@ enum Core {
 /// A downloadable sample set.
 struct SampleSet {
     name: &'static str,
-    credit: &'static str,
-    /// What installing into a folder takes, given what's there already.
+    /// What installing into a folder takes, given what's there already, and
+    /// who made what it downloads.
     size: fn(&Path) -> Size,
     dir: fn() -> Option<PathBuf>,
     is_installed: fn(&Path) -> bool,
@@ -84,11 +84,17 @@ macro_rules! orchestral {
                 },
                 samples: Some(SampleSet {
                     name: FAMILY.sample_set,
-                    credit: FAMILY.credit,
-                    size: |_| Size {
-                        download_mb: FAMILY.download_mb,
-                        installed_mb: FAMILY.installed_mb,
-                        files: FAMILY.file_count(),
+                    size: |dir| {
+                        // In proportion to the files missing (a set grown by
+                        // an update, files deleted by hand).
+                        let files = FAMILY.file_count();
+                        let part = |mb: u32| (u64::from(mb) * u64::from(FAMILY.missing_count(dir))).div_ceil(u64::from(files.max(1))).max(1) as u32;
+                        Size {
+                            download_mb: part(FAMILY.download_mb),
+                            installed_mb: part(FAMILY.installed_mb),
+                            files,
+                            credit: FAMILY.credit,
+                        }
                     },
                     dir: live_keys_orchestra::samples::default_sample_dir,
                     is_installed: |dir| FAMILY.is_installed(dir),
@@ -110,7 +116,6 @@ const DEFINITIONS: &[Definition] = &[Definition {
         load: load_piano,
         samples: Some(SampleSet {
             name: "Salamander Grand Piano and the VCSL upright",
-            credit: live_keys_piano::samples::CREDIT,
             size: piano_size,
             dir: live_keys_piano::default_sample_dir,
             is_installed: live_keys_piano::samples::is_installed,
@@ -137,11 +142,13 @@ pub use live_keys_instrument::DownloadProgress;
 /// What a running instrument shows a GUI (see [`BuiltinPlugin::monitor`]).
 pub use live_keys_instrument::Monitor;
 
-/// What a sample download takes: megabytes downloaded and on disk, files written.
+/// What a sample download takes: megabytes downloaded and on disk, files
+/// written (counting those already there); who made what it downloads.
 struct Size {
     download_mb: u32,
     installed_mb: u32,
     files: u32,
+    credit: &'static str,
 }
 
 /// Samples a built-in instrument needs and doesn't have yet.
@@ -184,7 +191,7 @@ pub fn missing_samples(plugin_id: &str) -> Option<MissingSamples> {
     Some(MissingSamples {
         instrument: definition.name,
         name: set.name,
-        credit: set.credit,
+        credit: size.credit,
         download_mb: size.download_mb,
         installed_mb: size.installed_mb,
         files: size.files,
@@ -198,9 +205,9 @@ pub fn missing_samples(plugin_id: &str) -> Option<MissingSamples> {
 fn piano_size(dir: &Path) -> Size {
     use live_keys_piano::samples::*;
     if grand_installed(dir) {
-        Size { download_mb: UPRIGHT_MB, installed_mb: UPRIGHT_MB, files: upright_file_count() }
+        Size { download_mb: UPRIGHT_MB, installed_mb: UPRIGHT_MB, files: upright_file_count(), credit: UPRIGHT_CREDIT }
     } else {
-        Size { download_mb: DOWNLOAD_MB, installed_mb: INSTALLED_MB, files: file_count() }
+        Size { download_mb: DOWNLOAD_MB, installed_mb: INSTALLED_MB, files: file_count(), credit: CREDIT }
     }
 }
 

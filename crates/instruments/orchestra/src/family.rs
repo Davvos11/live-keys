@@ -38,6 +38,11 @@ impl Family {
         samples::files(self.manifest).count() as u32
     }
 
+    /// How many of its samples `dir` lacks.
+    pub fn missing_count(&self, dir: &Path) -> u32 {
+        samples::files(self.manifest).filter(|(path, _)| !dir.join(path).is_file()).count() as u32
+    }
+
     /// Whether every sample is in `dir`.
     pub fn is_installed(&self, dir: &Path) -> bool {
         samples::is_installed(dir, self.manifest)

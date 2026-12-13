@@ -13,6 +13,19 @@ export struct PickerRow {
     after-pinned: bool,
 }
 
+// One sample set in the sample download dialog (`AppState.download-rows`).
+export struct DownloadRow {
+    // The instrument ("Piano"), and its samples: the set, who made it, licence.
+    instrument: string,
+    credit: string,
+    // "Used by the last session and the scenes …", or "".
+    used-by: string,
+    // "420 MB".
+    size: string,
+    // 0 waiting (or offered), 1 downloading now, 2 installed.
+    state: int,
+}
+
 // One card of the instrument picker's Instruments tab: a curated instrument
 // (`curated.rs`), in its one default format.
 export struct InstrumentCard {

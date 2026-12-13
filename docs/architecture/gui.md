@@ -273,18 +273,28 @@ Picking a row calls `pick-plugin(slot, category, id)` and a card's Insert
 instrument (replacing) or appends to the matching effect section, then applies the preset
 (`load_plugin_preset`) — except a built-in instrument whose samples are
 missing (`live_keys_builtin::missing_samples`): that offers the **sample download** instead,
-a dialog over the whole window (`AppState.download-state`: 1 offered, 2 downloading with a
-`ProgressIndicator` and a files/MB line, 3 failed; `start-download`/`cancel-download`).
-`SampleDownload` in `main` keeps what waits for it (`AfterDownload`: an `Insert` of slot,
-plugin and preset, `RestoreSession`, or `RecallScene`) and the worker thread; the poll
-timer's `poll_download` updates the progress and, once it's done or cancelled, hands what
-waited to `after_download`: an insert invokes `insert-instrument` again (if the samples are
-in), which now loads it; a scene is recalled, with or without them. Every scene load —
-a recall (click, number, name, step) or discarding the current scene's changes — goes through
-`recall` in `main` with a `SceneLoad` (as recalled, or as saved), which first checks the
-instruments that load brings (a recall's draft's, if any: `scene_missing_samples`) and offers
-what's missing. The size shown is what this install takes (`SampleSet.size`: the piano's is the
-upright's alone when the grand's are in). **The sidebar** (`ui/sidebar.slint`, after the design's
+a dialog over the whole window (`AppState.download-state`: 1 offered, 2 downloading, 3 failed;
+`start-download`/`cancel-download`). It lists sample sets, a row each (`download-rows`,
+`DownloadRow`: instrument, credit, "Used by the last session and the scenes …" — three names
+at most, then "and N more" —, size; in a framed list that scrolls past three rows; while downloading the set in progress
+is highlighted, those installed get a check by their size, the one that failed an alert),
+then the total and folder (`download-total`, `~` for the home folder), one `ProgressIndicator` over all sets' files and a status line naming
+the set ("Piano: 12 of 143 files, 120 MB"). One set: "Download samples for Piano?",
+"Not now"/"Download"; several (startup's check): "Download samples your scenes use?",
+"Later"/"Download all" ("…your last session uses?" when no scene does); failed: the error, "Close"/"Try again". `SampleDownload` in `main`
+keeps what waits for it (`AfterDownload`: an `Insert` of slot, plugin and preset,
+`RestoreSession`, or `RecallScene`), the sets (`sample_check::Needed`: the `MissingSamples`
+and what uses it), how many are installed and the worker thread (`install_sets`: one set after
+another, stopping at a failure or a cancel; Try again starts from the set that failed); the
+poll timer's `poll_download` updates the progress and rows and, once it's done or cancelled,
+hands what waited to `after_download`: an insert invokes `insert-instrument` again (if the
+samples are in), which now loads it; a scene is recalled, with or without them. Every scene
+load — a recall (click, number, name, step) or discarding the current scene's changes — goes
+through `recall` in `main` with a `SceneLoad` (as recalled, or as saved), which first checks
+the instruments that load brings (a recall's draft's, if any: `scene_missing_samples`) and
+offers what's missing. The size shown is what this install downloads and its credit
+(`SampleSet.size`: the piano's is the upright's alone when the grand's are in; an orchestral
+family's is its set's share in proportion to the files missing). **The sidebar** (`ui/sidebar.slint`, after the design's
 sidebar): a row of icon buttons — Settings, MIDI panic (`midi-panic` → `Engine::panic`)
 and, at its end, fullscreen (`ToolbarSection`) —, the master transposition (`TransposeSection`: a `Stepper`,
 `set-master-transpose` → `AppConfig.master_transpose`, ±`MAX_TRANSPOSE`, added to every
@@ -502,10 +512,16 @@ restored and nothing changed since) and from the autosave timer: once
 `Rack::session_changed_since` (set by `session_changed`, from the change markers, slot and
 plugin preset changes and scene changes) is `AUTOSAVE_DELAY` old and every slot has been
 silent (`Engine::take_slot_peak` ≤ `SILENCE`) for `AUTOSAVE_QUIET` — saving lends LV2
-plugins with state, which silences them, so never while playing. Once the first plugin scan is installed, `start_up` in `main` checks the session's
-instruments for missing samples (`session_missing_samples`: an update can add samples to an
-instrument) and offers the download first, over the starting screen; done or cancelled
-(`samples_declined`), it comes back and restores. `restore_session`: each slot through `load_slot_preset`, then
+plugins with state, which silences them, so never while playing. Once the first plugin scan is installed, `start_up` in `main` checks
+everything saved for built-in instruments without their samples, on every start (an update
+can add samples to an instrument; samples can be deleted by hand): `sample_check::missing`
+(`src/sample_check.rs`)
+reads the session, every scene and every scene's draft (only slots in Restore mode load
+anything) and returns each missing set once, with whether the session uses it and the names
+of the scenes that do (a scene whose draft and saved version both use it counts once). If
+there are any, it offers them all in one dialog first, over the starting screen; done,
+cancelled or turned down ("Later", which sets `samples_declined`), it comes back and restores.
+Whoever chose Later still gets each scene's offer as it loads (`recall`). `restore_session`: each slot through `load_slot_preset`, then
 the scene shown, then the plugin windows reopened (`invoke_open_plugin_gui`,
 `invoke_toggle_params`). A marker file (`session.restoring`) is written for the duration:
 if it's there at startup, the last restore crashed or hung, so this one is skipped (with

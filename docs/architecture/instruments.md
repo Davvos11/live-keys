@@ -382,8 +382,9 @@ around a `Box<dyn Engine>`: renders between MIDI events' frame offsets; `set_par
 the core's state format (`<data dir>/live-keys/presets/<core id>/<name>.lkpreset`, `file\t<path>`
 ids); state files (`.lkstate`, for slot presets and the session) are the same format.
 `missing_samples(plugin id)` is a core's sample set (`SampleSet` in its definition) if it
-isn't installed: a `MissingSamples` (names, credit, sizes and file count of what's still
-to fetch — `SampleSet.size` of the folder —, folder) whose `install(&DownloadProgress)`
+isn't installed: a `MissingSamples` (names, and the credit, sizes and file count of what's
+still to fetch — `SampleSet.size` of the folder: an orchestral family's in proportion to its
+files missing, the piano's the upright's alone when the grand's are in —, folder) whose `install(&DownloadProgress)`
 downloads it. A set that grows in an update (the piano's upright) counts as not installed
 until the new files are in; the GUI offers them when a saved session needs them.
 Parameters are the controls: id = index, symbol = the control's symbol, values in its range

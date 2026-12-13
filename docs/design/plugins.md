@@ -625,6 +625,16 @@ Decided 2026-12-12 (supersedes the window above where they differ):
 - **One "Sounds and plugins" view, two places**: a Settings tab and a first-run onboarding
   popup share the same code and design. It lists our instruments' samples (download, remove,
   size) and the curated third-party plugins (install buttons), each selectable, with "all".
+  - **Startup's sample check (built 2026-12-13):** on every start, before the session is
+    restored, the session, every scene and every scene's draft are checked for built-in
+    instruments without their samples; one dialog lists each missing set with what uses it
+    ("Used by the last session and the scenes Piano, Ballad") and downloads them all in turn
+    (`docs/architecture/gui.md`). The same dialog serves picking an instrument and loading a
+    scene, with one row.
+  - Planned: this view shows per sample set "used by N scenes", and the startup dialog may
+    later become this view, filtered to what the user's setups use.
+  - Later: third-party plugins that scenes use but the scan didn't find could join the
+    startup check — an install through PackageKit, not a download.
 - Test bed: a clean Ubuntu Studio 26.04 VM (`~/vms/ubuntu-studio` on the developer's machine).
   Ubuntu Studio already ships setBfree, AVL Drums, ZynAddSubFX/Yoshimi, synthv1 and friends,
   LSP, x42, ZAM, Dragonfly Reverb, Guitarix, QMidiArp and General MIDI soundfonts

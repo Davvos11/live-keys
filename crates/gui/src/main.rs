@@ -12,6 +12,7 @@ mod migrate;
 mod midi_inputs;
 mod mock_data;
 mod profiles;
+mod sample_check;
 mod scenes;
 mod session;
 mod slot_presets;
@@ -25,8 +26,12 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use anyhow::Context;
 use live_keys_builtin::{DownloadProgress, MissingSamples};
+use sample_check::Needed;
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering::Relaxed;
 use live_keys_engine::{
     Engine, LoadedPluginMeta, MAX_EFFECTS, MAX_MIDI_EFFECTS, ParamInfo, ParamKind, PluginEditor,
     MASTER_SLOT, PluginInfo, PluginKey, PluginKind, PluginScan, PresetInfo, SLOT_COUNT, Section, SlotChain,
@@ -104,34 +109,75 @@ impl OpenEditor {
     }
 }
 
-/// A built-in instrument's samples, offered or being downloaded, and what
-/// waits for them.
+/// Built-in instruments' sample sets, offered or being downloaded one after
+/// another, and what waits for them.
 struct SampleDownload {
     then: AfterDownload,
-    samples: MissingSamples,
+    /// Never empty.
+    sets: Vec<Needed<MissingSamples>>,
+    /// How many of `sets` are installed, in order (the worker counts them).
+    installed: Arc<AtomicUsize>,
+    /// The set being installed's progress.
     progress: Arc<DownloadProgress>,
     worker: Option<std::thread::JoinHandle<anyhow::Result<()>>>,
+    /// `AppState.download-rows`: a row per set.
+    rows: Rc<VecModel<DownloadRow>>,
 }
 
-/// Offers the download (`AppState.download-state` 1).
-fn offer_download(app: &AppWindow, samples: &MissingSamples) {
+/// Offers `sets` (`AppState.download-state` 1), `then` waiting for them.
+fn offer_download(app: &AppWindow, then: AfterDownload, sets: Vec<Needed<MissingSamples>>) -> SampleDownload {
     let state = app.global::<AppState>();
-    state.set_download_title(format!("Download samples for {}?", samples.instrument).into());
-    state.set_download_text(
-        format!(
-            "{} needs the {} samples: {}. They're downloaded once, about {} MB ({} MB on disk), into {}.",
-            samples.instrument,
-            samples.name,
-            samples.credit,
-            samples.download_mb,
-            samples.installed_mb,
-            samples.dir.display()
-        )
-        .into(),
-    );
+    let rows: Vec<DownloadRow> = sets
+        .iter()
+        .map(|set| DownloadRow {
+            instrument: set.samples.instrument.into(),
+            credit: set.samples.credit.into(),
+            used_by: set.used_by().into(),
+            size: format!("{} MB", set.samples.download_mb).into(),
+            state: 0,
+        })
+        .collect();
+    let rows = Rc::new(VecModel::from(rows));
+    let download_mb: u32 = sets.iter().map(|set| set.samples.download_mb).sum();
+    // The folder they all go into (the piano's is one in the orchestra's).
+    let mut folder = sets[0].samples.dir.clone();
+    for set in &sets[1..] {
+        while !set.samples.dir.starts_with(&folder) && folder.pop() {}
+    }
+    let folder = match dirs::home_dir().and_then(|home| folder.strip_prefix(home).ok().map(std::path::Path::to_path_buf)) {
+        Some(in_home) => format!("~/{}", in_home.display()),
+        None => folder.display().to_string(),
+    };
+    if let [set] = sets.as_slice() {
+        let instrument = set.samples.instrument;
+        state.set_download_title(format!("Download samples for {instrument}?").into());
+        state.set_download_text(format!("{instrument} needs samples that aren't installed yet. They're downloaded once.").into());
+        state.set_download_total(
+            format!("About {download_mb} MB ({} MB on disk), into {folder}.", set.samples.installed_mb).into(),
+        );
+    } else {
+        // "Your scenes" unless only the last session uses them.
+        let (title, what) = if sets.iter().all(|set| set.scenes.is_empty()) {
+            ("Download samples your last session uses?", "your last session")
+        } else {
+            ("Download samples your scenes use?", "your scenes")
+        };
+        state.set_download_title(title.into());
+        state.set_download_text(format!("These instruments are used by {what} but their samples aren't installed.").into());
+        state.set_download_total(format!("About {download_mb} MB in all, into {folder}.").into());
+    }
+    state.set_download_rows(rows.clone().into());
     state.set_download_progress(0.0);
     state.set_download_status("".into());
     state.set_download_state(1);
+    SampleDownload {
+        then,
+        sets,
+        installed: Arc::default(),
+        progress: Arc::default(),
+        worker: None,
+        rows,
+    }
 }
 
 /// What waits for a sample download.
@@ -167,18 +213,32 @@ fn poll_download(app: &AppWindow, download: &RefCell<Option<SampleDownload>>) ->
         let current = download.borrow();
         let current = current.as_ref()?;
         let worker = current.worker.as_ref()?;
-        let files = current.progress.files.load(std::sync::atomic::Ordering::Relaxed);
-        let megabytes = current.progress.bytes.load(std::sync::atomic::Ordering::Relaxed) / 1_000_000;
-        let total = current.samples.files.max(1);
-        state.set_download_progress(files as f32 / total as f32);
-        state.set_download_status(
-            if current.progress.cancel.load(std::sync::atomic::Ordering::Relaxed) {
-                "Cancelling…".to_string()
-            } else {
-                format!("{files} of {total} files, {megabytes} MB")
+        let installed = current.installed.load(Relaxed).min(current.sets.len());
+        let total: u32 = current.sets.iter().map(|set| set.samples.files).sum();
+        let mut files: u32 = current.sets[..installed].iter().map(|set| set.samples.files).sum();
+        let mut status = String::new();
+        if let Some(set) = current.sets.get(installed) {
+            let set_files = current.progress.files.load(Relaxed).min(set.samples.files);
+            let megabytes = current.progress.bytes.load(Relaxed) / 1_000_000;
+            files += set_files;
+            status = format!("{}: {set_files} of {} files, {megabytes} MB", set.samples.instrument, set.samples.files);
+        }
+        if current.progress.cancel.load(Relaxed) {
+            status = "Cancelling…".to_string();
+        }
+        state.set_download_progress(files as f32 / total.max(1) as f32);
+        state.set_download_status(status.into());
+        for (i, mut row) in current.rows.iter().enumerate() {
+            let row_state = match i.cmp(&installed) {
+                std::cmp::Ordering::Less => 2,
+                std::cmp::Ordering::Equal => 1,
+                std::cmp::Ordering::Greater => 0,
+            };
+            if row.state != row_state {
+                row.state = row_state;
+                current.rows.set_row_data(i, row);
             }
-            .into(),
-        );
+        }
         worker.is_finished()
     };
     if !finished {
@@ -190,13 +250,12 @@ fn poll_download(app: &AppWindow, download: &RefCell<Option<SampleDownload>>) ->
         Some(Ok(result)) => result,
         _ => Err(anyhow::anyhow!("the download stopped unexpectedly")),
     };
-    let cancelled = done.progress.cancel.load(std::sync::atomic::Ordering::Relaxed);
+    let cancelled = done.progress.cancel.load(Relaxed);
     match result {
         Ok(()) => {
             let done = current.take().expect("checked above");
             drop(current);
             state.set_download_state(0);
-            log::info!("installed {} into {}", done.samples.name, done.samples.dir.display());
             Some((done.then, true))
         }
         Err(_) if cancelled => {
@@ -205,13 +264,31 @@ fn poll_download(app: &AppWindow, download: &RefCell<Option<SampleDownload>>) ->
             Some((done.then, false))
         }
         Err(err) => {
-            log::error!("downloading {}: {err:#}", done.samples.name);
-            state.set_download_title(format!("Couldn't download the {}'s samples", done.samples.instrument).into());
+            log::error!("downloading samples: {err:#}");
+            state.set_download_title("Couldn't download the samples".into());
             state.set_download_text(format!("{err:#}").into());
             state.set_download_state(3);
             None
         }
     }
+}
+
+/// Installs `sets` one after another, counting each in `installed`; stops at
+/// the first that fails, or when `progress` is cancelled.
+fn install_sets(sets: &[MissingSamples], installed: &AtomicUsize, progress: &DownloadProgress) -> anyhow::Result<()> {
+    for samples in sets {
+        if progress.cancel.load(Relaxed) {
+            anyhow::bail!("cancelled");
+        }
+        samples.install(progress).with_context(|| samples.instrument)?;
+        log::info!("installed {} into {}", samples.name, samples.dir.display());
+        // Before counting it, so the next set's progress never starts at this
+        // one's end.
+        progress.files.store(0, Relaxed);
+        progress.bytes.store(0, Relaxed);
+        installed.fetch_add(1, Relaxed);
+    }
+    Ok(())
 }
 
 /// Whether this host can show `meta`'s own GUI. For VST3 that's only known by
@@ -1795,19 +1872,15 @@ fn main() -> anyhow::Result<()> {
         let rack = rack.clone();
         let download = download.clone();
         Rc::new(move |stored, how| {
-            if let Some(samples) = scene_missing_samples(stored, how) {
+            let sets = scene_missing_samples(stored, how);
+            if !sets.is_empty() {
                 if download.borrow().is_some() {
                     return;
                 }
                 if let Some(app) = app_weak.upgrade() {
-                    offer_download(&app, &samples);
+                    let then = AfterDownload::RecallScene(stored.dir.clone(), how);
+                    *download.borrow_mut() = Some(offer_download(&app, then, sets));
                 }
-                *download.borrow_mut() = Some(SampleDownload {
-                    then: AfterDownload::RecallScene(stored.dir.clone(), how),
-                    samples,
-                    progress: Arc::default(),
-                    worker: None,
-                });
                 return;
             }
             load_scene_as(&engine, &config, &rack, stored, how);
@@ -2026,9 +2099,11 @@ fn main() -> anyhow::Result<()> {
     // Whether startup's sample download was turned down (see `start_up`).
     let samples_declined = Rc::new(Cell::new(false));
     // Finishes startup once the first scan is done: restores the last session.
-    // If an instrument in it is missing samples (an update can add some),
-    // offers those first; the download's end comes back here, a cancelled one
-    // setting `samples_declined`.
+    // If instruments that it, a scene or a scene's draft uses are missing
+    // samples (an update can add some, or they were deleted), offers them all
+    // first (`sample_check`); the download's end comes back here, a cancelled
+    // or turned-down one setting `samples_declined`. Scenes then still offer
+    // theirs as they're loaded (`recall`).
     let start_up: Rc<dyn Fn()> = {
         let app_weak = app.as_weak();
         let config = config.clone();
@@ -2043,17 +2118,12 @@ fn main() -> anyhow::Result<()> {
             if started.get() {
                 return;
             }
-            if !declined.get()
-                && let Some(samples) = session_missing_samples()
-            {
-                offer_download(&app, &samples);
-                *download.borrow_mut() = Some(SampleDownload {
-                    then: AfterDownload::RestoreSession,
-                    samples,
-                    progress: Arc::default(),
-                    worker: None,
-                });
-                return;
+            if !declined.get() {
+                let sets = sample_check::missing();
+                if !sets.is_empty() {
+                    *download.borrow_mut() = Some(offer_download(&app, AfterDownload::RestoreSession, sets));
+                    return;
+                }
             }
             restored.set(restore_session(&engine, &config, &rack, &app.global::<AppLogic>()));
             started.set(true);
@@ -2173,19 +2243,22 @@ fn main() -> anyhow::Result<()> {
             if current.worker.is_some() {
                 return;
             }
+            // A fresh start, or a retry from the set that failed.
             let progress = Arc::new(DownloadProgress::default());
             current.progress = progress.clone();
-            let samples = current.samples.clone();
-            let title = format!("Downloading samples for {}…", samples.instrument);
+            let installed = current.installed.clone();
+            let sets: Vec<MissingSamples> =
+                current.sets[installed.load(Relaxed)..].iter().map(|set| set.samples.clone()).collect();
             current.worker = Some(
                 std::thread::Builder::new()
                     .name("sample-download".into())
-                    .spawn(move || samples.install(&progress))
+                    .spawn(move || install_sets(&sets, &installed, &progress))
                     .expect("failed to spawn the download thread"),
             );
             if let Some(app) = app_weak.upgrade() {
                 let state = app.global::<AppState>();
-                state.set_download_title(title.into());
+                state.set_download_title("Downloading samples…".into());
+                state.set_download_text("".into());
                 state.set_download_progress(0.0);
                 state.set_download_status("Starting…".into());
                 state.set_download_state(2);
@@ -2268,18 +2341,13 @@ fn main() -> anyhow::Result<()> {
                     return;
                 }
                 if let Some(app) = app_weak.upgrade() {
-                    offer_download(&app, &samples);
-                }
-                *download.borrow_mut() = Some(SampleDownload {
-                    then: AfterDownload::Insert {
+                    let then = AfterDownload::Insert {
                         slot,
                         plugin_id: plugin_id.to_string(),
                         preset_id: preset_id.to_string(),
-                    },
-                    samples,
-                    progress: Arc::default(),
-                    worker: None,
-                });
+                    };
+                    *download.borrow_mut() = Some(offer_download(&app, then, vec![Needed::alone(samples)]));
+                }
                 return;
             }
             if kind == PluginKind::Instrument {
@@ -3773,15 +3841,6 @@ fn save_session(engine: &RefCell<Engine>, rack: &Rack) -> bool {
     result.is_ok()
 }
 
-/// The samples an instrument in the saved session still needs, if any.
-fn session_missing_samples() -> Option<MissingSamples> {
-    let (_, chains) = session::load()?;
-    chains
-        .iter()
-        .filter_map(|(_, chain)| chain.as_ref().ok()?.preset.instrument.as_ref())
-        .find_map(|plugin| live_keys_builtin::missing_samples(&plugin.id))
-}
-
 /// Loads `stored` as `how` says.
 fn load_scene_as(
     engine: &RefCell<Engine>,
@@ -3796,15 +3855,11 @@ fn load_scene_as(
     }
 }
 
-/// The samples an instrument that loading `stored` as `how` says loads still
-/// needs, if any (a recall loads its draft, if it has one).
-fn scene_missing_samples(stored: &scenes::Stored, how: SceneLoad) -> Option<MissingSamples> {
+/// The samples the instruments that loading `stored` as `how` says loads still
+/// need (a recall loads its draft, if it has one).
+fn scene_missing_samples(stored: &scenes::Stored, how: SceneLoad) -> Vec<Needed<MissingSamples>> {
     let draft = matches!(how, SceneLoad::Recall).then(|| scenes::draft(stored).and_then(Result::ok)).flatten();
-    let recalled = draft.as_ref().unwrap_or(stored);
-    (0..SLOT_COUNT)
-        .filter(|&slot| recalled.scene.mode(slot) == scenes::SlotMode::Restore)
-        .filter_map(|slot| recalled.saved(slot)?.1.ok()?.preset.instrument)
-        .find_map(|plugin| live_keys_builtin::missing_samples(&plugin.id))
+    sample_check::scene_missing(draft.as_ref().unwrap_or(stored), &stored.scene.name)
 }
 
 /// Restores the session saved last time, if any: each slot's chain and

@@ -25,6 +25,8 @@ pub const INSTALLED_MB: u32 = 1170;
 pub const UPRIGHT_MB: u32 = 420;
 /// Who to credit.
 pub const CREDIT: &str = "Salamander Grand Piano V3 by Alexander Holm (CC BY 3.0) and the Versilian Community Sample Library's upright by Versilian Studios (CC0)";
+/// Who made the upright's samples, when only they are missing.
+pub const UPRIGHT_CREDIT: &str = "The VCSL upright by Versilian Studios (CC0)";
 
 /// `<sha256>  <path>` per file, as `sha256sum` writes it.
 const MANIFEST: &str = include_str!("../salamander.sha256");
