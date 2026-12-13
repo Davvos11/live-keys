@@ -633,9 +633,10 @@ Decided 2026-12-12 (supersedes the window above where they differ):
     our sample sets also get "Remove" (distribution packages are removed with the system's
     software app). Vital has "Get it" instead of a checkbox.
   - **The popup preselects everything** (about 4.2 GB of samples plus Surge XT) and comes
-    back on every start, while nothing of it is installed, until the user downloads
-    something or ticks "Don't show this again". A scene's missing samples keep their own
-    dialog.
+    back on every start until the user starts a download from it (even just Surge XT) or
+    ticks "Don't show this again". It remembers the rows it offered then
+    (`sounds_popup_seen`), so **an update that adds instruments shows it again after
+    updating, listing only the new ones**. A scene's missing samples keep their own dialog.
   - **The instrument picker's cards follow**: a built-in instrument without its samples is
     greyed out like a plugin that isn't installed, with "Download" instead of Insert; the
     progress shows on the card and it turns active when done (it isn't inserted). Downloads
