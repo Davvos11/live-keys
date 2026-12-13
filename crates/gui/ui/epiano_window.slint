@@ -280,8 +280,6 @@ component ParamKnob inherits LabelledKnob {
 }
 
 export component EpianoWindow inherits Window {
-    // The app icon, for X11 and Windows (on Wayland the desktop entry matched by app id shows it).
-    icon: @image-url("assets/live-keys.png");
     in property <string> plugin-name;
     in property <[ParamRow]> params;
     // Each control's default, by index (a knob's double-click).

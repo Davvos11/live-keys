@@ -86,8 +86,6 @@ component ParamControl inherits VerticalLayout {
 // button. Its own callbacks rather than `AppLogic`'s, since every
 // window has its own instance of each global.
 export component ParamsWindow inherits Window {
-    // The app icon, for X11 and Windows (on Wayland the desktop entry matched by app id shows it).
-    icon: @image-url("assets/live-keys.png");
     // In the editor's preview, a real session's plugin (see `AppState`).
     in property <string> plugin-name: Platform.uses-mock-data ? MockData.params-window-name : "";
     in property <[ParamRow]> params: Platform.uses-mock-data ? MockData.params-window-params : [];

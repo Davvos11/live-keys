@@ -15,10 +15,10 @@
   the README.
   - **The `.deb`s** (package `live-keys`) are made by `cargo-deb` from the same build
     (`cargo deb -p live-keys-gui --no-build`; `[package.metadata.deb]` in
-    `crates/gui/Cargo.toml`): both binaries, `crates/gui/live-keys.desktop` with our icon
-    (`crates/gui/live-keys.svg`, installed as the `live-keys` theme icon in `hicolor`; the
-    app sets its Wayland app id / X11 class to `live-keys` so the desktop matches its windows
-    to this entry) and `LICENSE` as the copyright file. Two
+    `crates/gui/Cargo.toml`): both binaries, `crates/gui/live-keys.desktop` (theme icon
+    `audio-x-generic`, there's no icon of our own yet; the app sets its Wayland app id / X11
+    class to `live-keys` so the desktop matches its windows to this entry) and `LICENSE` as
+    the copyright file. Two
     variants, same package name and version, told apart by file name only:
     `live-keys_<ver>_amd64.deb` (`--variant apt-repository`, the one the README points to)
     also installs the APT repository as a source — `packaging/live-keys.sources` (deb822) as

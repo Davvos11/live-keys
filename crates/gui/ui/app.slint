@@ -21,8 +21,6 @@ export { AppState, AppLogic, ParamsWindow, SettingsWindow, EpianoWindow, EpianoD
 // padding first (`squeeze`); shorter still, it's one row whose button shows it
 // expanded over the slots.
 export component AppWindow inherits Window {
-    // The app icon, for X11 and Windows (on Wayland the desktop entry matched by app id shows it).
-    icon: @image-url("assets/live-keys.png");
     title: "Live Keys";
     min-width: 1500px;
     min-height: 995px;
