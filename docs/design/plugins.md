@@ -739,6 +739,15 @@ the Fedora/Arch package names and the plugin download (below).
   (2,966 presets): load it when its dropdown opens. (In the VM, with a warm disk cache, a
   Surge install from the `.deb`-installed app took ~10 s from the password to an active card,
   "Adding it…" 3–5 s of it, with 264 LV2 bundles; the first test's 10–15 s was a cold cache.)
+  **Done (2026-12-13)**: an install rescans only its plugin's formats (`Engine::rescan`), LV2
+  by loading only the bundles new since the last scan into the existing world
+  (`Lv2Host::load_bundles`, through a vendored `livi::World::load_bundle`), and a CLAP card's
+  presets wait for its dropdown to open (or Insert). Measured on the developer's machine: a
+  whole rescan 1.35 s (nearly all livi reading LSP's ~200 plugins); after it, Surge XT's LV2
+  bundle added in 10 ms, a CLAP or VST3 rescan under 1 ms, and no 0.7 s preset listing when
+  the card turns active. "Adding it…" is now about the time to list the plugin folders plus
+  the new plugin's own data, whatever else is installed. A removal (a bundle gone) still
+  rescans LV2 as a whole. Not yet measured in the VM.
 - **Tested in the VM (2026-12-13)**: our `.deb` (`apt install ./live-keys_….deb`) installs on a
   clean Ubuntu Studio 26.04 with no extra packages (glibc 2.43 there), shows in the menu and
   runs; the curated Surge install and "Get it" (opens vital.audio in Firefox) work from it.
@@ -751,15 +760,6 @@ the Fedora/Arch package names and the plugin download (below).
 
 Next, to build later:
 
-  **Done (2026-12-13)**: an install rescans only its plugin's formats (`Engine::rescan`), LV2
-  by loading only the bundles new since the last scan into the existing world
-  (`Lv2Host::load_bundles`, through a vendored `livi::World::load_bundle`), and a CLAP card's
-  presets wait for its dropdown to open (or Insert). Measured on the developer's machine: a
-  whole rescan 1.35 s (nearly all livi reading LSP's ~200 plugins); after it, Surge XT's LV2
-  bundle added in 10 ms, a CLAP or VST3 rescan under 1 ms, and no 0.7 s preset listing when
-  the card turns active. "Adding it…" is now about the time to list the plugin folders plus
-  the new plugin's own data, whatever else is installed. A removal (a bundle gone) still
-  rescans LV2 as a whole. Not yet measured in the VM.
 - **AVL Drums as a curated instrument** (shipped by Ubuntu Studio; one plugin per kit, so the
   card's dropdown picks the kit). First investigate the most ergonomic way to play them from
   a keyboard's **pads** instead of its keys when the connected keyboard has pads (control
