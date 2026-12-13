@@ -274,10 +274,14 @@ missing (`live_keys_builtin::missing_samples`): that offers the **sample downloa
 a dialog over the whole window (`AppState.download-state`: 1 offered, 2 downloading with a
 `ProgressIndicator` and a files/MB line, 3 failed; `start-download`/`cancel-download`).
 `SampleDownload` in `main` keeps what waits for it (`AfterDownload`: an `Insert` of slot,
-plugin and preset, or `RestoreSession`) and the worker thread; the poll timer's
-`poll_download` updates the progress and, once it's done or cancelled, hands back what
-waited: an insert invokes `insert-instrument` again (if the samples are in), which now loads
-it. The size shown is what this install takes (`SampleSet.size`: the piano's is the
+plugin and preset, `RestoreSession`, or `RecallScene`) and the worker thread; the poll
+timer's `poll_download` updates the progress and, once it's done or cancelled, hands what
+waited to `after_download`: an insert invokes `insert-instrument` again (if the samples are
+in), which now loads it; a scene is recalled, with or without them. Every scene load —
+a recall (click, number, name, step) or discarding the current scene's changes — goes through
+`recall` in `main` with a `SceneLoad` (as recalled, or as saved), which first checks the
+instruments that load brings (a recall's draft's, if any: `scene_missing_samples`) and offers
+what's missing. The size shown is what this install takes (`SampleSet.size`: the piano's is the
 upright's alone when the grand's are in). **The sidebar** (`ui/sidebar.slint`, after the design's
 sidebar): a row of icon buttons — Settings, MIDI panic (`midi-panic` → `Engine::panic`)
 and, at its end, fullscreen (`ToolbarSection`) —, the master transposition (`TransposeSection`: a `Stepper`,

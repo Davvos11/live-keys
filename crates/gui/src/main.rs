@@ -142,6 +142,20 @@ enum AfterDownload {
     /// Restoring the last session, which has an instrument without its samples
     /// (an update can add samples to an instrument).
     RestoreSession,
+    /// Recalling the scene in this folder, which has one (see `SceneLoad`).
+    RecallScene(std::path::PathBuf, SceneLoad),
+}
+
+/// Loads a scene, offering its missing samples first (`recall` in `main`).
+type RecallFn = dyn Fn(&scenes::Stored, SceneLoad);
+
+/// How a scene is loaded.
+#[derive(Clone, Copy)]
+enum SceneLoad {
+    /// As the user recalls it: as its draft if it has one (`recall_scene`).
+    Recall,
+    /// As saved (its changes just discarded).
+    Saved,
 }
 
 /// Follows a running download: its progress, and whether it failed. Once it's
@@ -1764,37 +1778,64 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    {
+    let download: Rc<RefCell<Option<SampleDownload>>> = Rc::new(RefCell::new(None));
+    // Loads a scene (`SceneLoad`), unless an instrument in it is missing
+    // samples: then it offers those first, and the download's end loads it
+    // (`after_download`).
+    let recall: Rc<RecallFn> = {
+        let app_weak = app.as_weak();
         let config = config.clone();
         let engine = engine.clone();
         let rack = rack.clone();
+        let download = download.clone();
+        Rc::new(move |stored, how| {
+            if let Some(samples) = scene_missing_samples(stored, how) {
+                if download.borrow().is_some() {
+                    return;
+                }
+                if let Some(app) = app_weak.upgrade() {
+                    offer_download(&app, &samples);
+                }
+                *download.borrow_mut() = Some(SampleDownload {
+                    then: AfterDownload::RecallScene(stored.dir.clone(), how),
+                    samples,
+                    progress: Arc::default(),
+                    worker: None,
+                });
+                return;
+            }
+            load_scene_as(&engine, &config, &rack, stored, how);
+        })
+    };
+
+    {
+        let rack = rack.clone();
+        let recall = recall.clone();
         logic.on_step_scene(move |step| {
             if let Some(stored) = rack.scene_stepped(step) {
-                recall_scene(&engine, &config, &rack, &stored);
+                recall(&stored, SceneLoad::Recall);
             }
         });
     }
 
     {
-        let config = config.clone();
-        let engine = engine.clone();
         let rack = rack.clone();
+        let recall = recall.clone();
         logic.on_recall_scene_number(move |number| {
             let stored = (number >= 1).then(|| rack.scene_store.borrow().get(number as usize - 1).cloned()).flatten();
             if let Some(stored) = stored {
-                recall_scene(&engine, &config, &rack, &stored);
+                recall(&stored, SceneLoad::Recall);
             }
         });
     }
 
     {
-        let config = config.clone();
-        let engine = engine.clone();
         let rack = rack.clone();
+        let recall = recall.clone();
         logic.on_recall_scene(move |name| {
             let stored = rack.scene_store.borrow().iter().find(|stored| stored.scene.name == name.as_str()).cloned();
             if let Some(stored) = stored {
-                recall_scene(&engine, &config, &rack, &stored);
+                recall(&stored, SceneLoad::Recall);
             }
         });
     }
@@ -1976,7 +2017,6 @@ fn main() -> anyhow::Result<()> {
     // Whether the last session was restored, which happens once the first scan
     // is done (it needs the plugins).
     let restored = Rc::new(Cell::new(false));
-    let download: Rc<RefCell<Option<SampleDownload>>> = Rc::new(RefCell::new(None));
     // Whether startup's sample download was turned down (see `start_up`).
     let samples_declined = Rc::new(Cell::new(false));
     // Finishes startup once the first scan is done: restores the last session.
@@ -2146,11 +2186,42 @@ fn main() -> anyhow::Result<()> {
             }
         });
     }
+    // Continues what waited for a download, once it's over: with the samples
+    // (`installed`), or without them (cancelled, turned down).
+    let after_download: Rc<dyn Fn(AfterDownload, bool)> = {
+        let app_weak = app.as_weak();
+        let config = config.clone();
+        let engine = engine.clone();
+        let rack = rack.clone();
+        let start_up = start_up.clone();
+        let recall = recall.clone();
+        Rc::new(move |then, installed| match then {
+            // Loading it now finds its samples.
+            AfterDownload::Insert { slot, plugin_id, preset_id } if installed => {
+                if let Some(app) = app_weak.upgrade() {
+                    app.global::<AppLogic>().invoke_insert_instrument(slot as i32, plugin_id.into(), preset_id.into());
+                }
+            }
+            AfterDownload::Insert { .. } => {}
+            AfterDownload::RestoreSession => {
+                samples_declined.set(!installed);
+                start_up();
+            }
+            AfterDownload::RecallScene(dir, how) => {
+                if let Some(stored) = rack.stored_scene(&dir) {
+                    if installed {
+                        recall(&stored, how);
+                    } else {
+                        load_scene_as(&engine, &config, &rack, &stored, how);
+                    }
+                }
+            }
+        })
+    };
     {
         let download = download.clone();
         let app_weak = app.as_weak();
-        let start_up = start_up.clone();
-        let samples_declined = samples_declined.clone();
+        let after_download = after_download.clone();
         logic.on_cancel_download(move || {
             let mut current = download.borrow_mut();
             match current.as_ref() {
@@ -2164,9 +2235,8 @@ fn main() -> anyhow::Result<()> {
                     if let Some(app) = app_weak.upgrade() {
                         app.global::<AppState>().set_download_state(0);
                     }
-                    if dropped.is_some_and(|d| matches!(d.then, AfterDownload::RestoreSession)) {
-                        samples_declined.set(true);
-                        start_up();
+                    if let Some(dropped) = dropped {
+                        after_download(dropped.then, false);
                     }
                 }
             }
@@ -2903,12 +2973,11 @@ fn main() -> anyhow::Result<()> {
     }
 
     {
-        let config = config.clone();
-        let engine = engine.clone();
         let rack = rack.clone();
+        let recall = recall.clone();
         logic.on_load_scene(move |index| {
             if let Some(stored) = rack.scene_at(index) {
-                recall_scene(&engine, &config, &rack, &stored);
+                recall(&stored, SceneLoad::Recall);
             }
         });
     }
@@ -2991,16 +3060,15 @@ fn main() -> anyhow::Result<()> {
     }
 
     {
-        let config = config.clone();
-        let engine = engine.clone();
         let rack = rack.clone();
+        let recall = recall.clone();
         logic.on_discard_scene_changes(move |index| {
             let Some(stored) = rack.scene_at(index) else {
                 return;
             };
             let result = scenes::discard_draft(&stored.dir);
             if result.is_ok() && rack.is_current_scene(&stored.dir) {
-                load_scene(&engine, &config, &rack, &stored, &stored, false);
+                recall(&stored, SceneLoad::Saved);
             }
             rack.after_scene_change("Discarding the changes to", &stored.scene.name, result);
         });
@@ -3272,17 +3340,7 @@ fn main() -> anyhow::Result<()> {
             if let Some(app) = app_weak.upgrade()
                 && let Some((then, installed)) = poll_download(&app, &download)
             {
-                match then {
-                    // Loading it now finds its samples.
-                    AfterDownload::Insert { slot, plugin_id, preset_id } if installed => {
-                        app.global::<AppLogic>().invoke_insert_instrument(slot as i32, plugin_id.into(), preset_id.into());
-                    }
-                    AfterDownload::Insert { .. } => {}
-                    AfterDownload::RestoreSession => {
-                        samples_declined.set(!installed);
-                        start_up();
-                    }
-                }
+                after_download(then, installed);
             }
             // CLAP plugins' main-thread work, and their GUIs' edits.
             let mut edits = Vec::new();
@@ -3715,6 +3773,31 @@ fn session_missing_samples() -> Option<MissingSamples> {
     chains
         .iter()
         .filter_map(|(_, chain)| chain.as_ref().ok()?.preset.instrument.as_ref())
+        .find_map(|plugin| live_keys_builtin::missing_samples(&plugin.id))
+}
+
+/// Loads `stored` as `how` says.
+fn load_scene_as(
+    engine: &RefCell<Engine>,
+    config: &RefCell<config::AppConfig>,
+    rack: &Rack,
+    stored: &scenes::Stored,
+    how: SceneLoad,
+) {
+    match how {
+        SceneLoad::Recall => recall_scene(engine, config, rack, stored),
+        SceneLoad::Saved => load_scene(engine, config, rack, stored, stored, false),
+    }
+}
+
+/// The samples an instrument that loading `stored` as `how` says loads still
+/// needs, if any (a recall loads its draft, if it has one).
+fn scene_missing_samples(stored: &scenes::Stored, how: SceneLoad) -> Option<MissingSamples> {
+    let draft = matches!(how, SceneLoad::Recall).then(|| scenes::draft(stored).and_then(Result::ok)).flatten();
+    let recalled = draft.as_ref().unwrap_or(stored);
+    (0..SLOT_COUNT)
+        .filter(|&slot| recalled.scene.mode(slot) == scenes::SlotMode::Restore)
+        .filter_map(|slot| recalled.saved(slot)?.1.ok()?.preset.instrument)
         .find_map(|plugin| live_keys_builtin::missing_samples(&plugin.id))
 }
 
