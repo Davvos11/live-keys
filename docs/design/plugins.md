@@ -690,7 +690,17 @@ PackageKit, Fedora/Arch package names, the "Sounds and plugins" view.
   (LV2 1.2 s, VST3 50 ms, CLAP 40 ms), far longer on Ubuntu Studio with its many LV2 bundles.
   Rescan only the installed plugin's format (Surge: 40 ms), and for LV2 load only the new
   bundles (livi has `World::with_load_bundle`). Surge's preset list takes another 0.7 s
-  (2,966 presets): load it when its dropdown opens.
+  (2,966 presets): load it when its dropdown opens. (In the VM, with a warm disk cache, a
+  Surge install from the `.deb`-installed app took ~10 s from the password to an active card,
+  "Adding it…" 3–5 s of it, with 264 LV2 bundles; the first test's 10–15 s was a cold cache.)
+- **Tested in the VM (2026-12-13)**: our `.deb` (`apt install ./live-keys_….deb`) installs on a
+  clean Ubuntu Studio 26.04 with no extra packages (glibc 2.43 there), shows in the menu and
+  runs; the curated Surge install and "Get it" (opens vital.audio in Firefox) work from it.
+  Found: the `.deb` installs 910 MB, nearly all debug symbols (`--no-strip`, release profile
+  `debug = true`): ship them separately (`--separate-debug-symbols`/`--dbgsym`) or with
+  `line-tables-only`; the app has no icon (menu entry and window show generic ones);
+  vital.audio's big button is the paid "Get Vital Pro", so link to the free download instead;
+  the setBfree card's "LV2" badge overlaps its title.
 
 Next, to build later:
 
