@@ -1516,6 +1516,12 @@ fn main() -> anyhow::Result<()> {
     let picker = Rc::new(Picker::new());
 
     let app = AppWindow::new()?;
+    // Wayland's app id (X11's WM_CLASS): what the desktop matches to `live-keys.desktop`
+    // for the icon and name. Needs the platform the first window sets up, and must come
+    // before any window is shown.
+    if let Err(err) = slint::set_xdg_app_id("live-keys") {
+        log::warn!("failed to set the app id: {err}");
+    }
     let _ = rack.app.set(app.as_weak());
     let settings = SettingsWindow::new()?;
     let state = app.global::<AppState>();

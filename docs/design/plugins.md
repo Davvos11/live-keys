@@ -696,11 +696,12 @@ PackageKit, Fedora/Arch package names, the "Sounds and plugins" view.
 - **Tested in the VM (2026-12-13)**: our `.deb` (`apt install ./live-keys_….deb`) installs on a
   clean Ubuntu Studio 26.04 with no extra packages (glibc 2.43 there), shows in the menu and
   runs; the curated Surge install and "Get it" (opens vital.audio in Firefox) work from it.
-  Found: the `.deb` installs 910 MB, nearly all debug symbols (`--no-strip`, release profile
-  `debug = true`): ship them separately (`--separate-debug-symbols`/`--dbgsym`) or with
-  `line-tables-only`; the app has no icon (menu entry and window show generic ones);
-  vital.audio's big button is the paid "Get Vital Pro", so link to the free download instead;
-  the setBfree card's "LV2" badge overlaps its title.
+  Found and fixed the same day: the app had no icon (now `crates/gui/live-keys.svg` and the
+  app id `live-keys`); "Get it" opened vital.audio, whose big button is the paid "Get Vital
+  Pro" (now the free tier's page, account.vital.audio/basic); the cards' format label was
+  hard to read on bright photos (now on a dark pill). The test `.deb` installed 910 MB only
+  because it was built locally with debug info; release builds are stripped
+  (`CARGO_PROFILE_RELEASE_DEBUG=false`, `STRIP=true` in the workflow).
 
 Next, to build later:
 

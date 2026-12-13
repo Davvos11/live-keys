@@ -136,7 +136,10 @@ theming keeps working; sizes; the font), `Icons` (Lucide SVGs, recoloured with `
 and `Artwork` (header photos). Bundled assets live in `ui/assets/`: Source Sans 3
 (`fonts/`, imported in `theme.slint`, the window's `default-font-family`), Lucide icons
 (`icons/`, lucide-static 0.460.0 — add new ones from the same version) and CC0/public-domain
-photos (`photos/`, 600×300, with `CREDITS.md`). `ui/widgets.slint` has the design's
+photos (`photos/`, 600×300, with `CREDITS.md`), plus `live-keys.png`, every window's `icon`
+(our own app icon, a 256 px render of `crates/gui/live-keys.svg`; X11/Windows only: on Wayland
+the desktop shows the icon of `live-keys.desktop`, matched by the app id `main` sets with
+`slint::set_xdg_app_id` after the first window exists and before any is shown). `ui/widgets.slint` has the design's
 components: `KButton` (icon and/or label; `active` = the primary colour; `tooltip`, shown
 by Slint's `Tooltip` on hover and its accessible label; `icon-size`), `TextField`,
 `DropdownButton`, `Select` (a ComboBox look-alike on a `PopupWindow`), `ListItem`, `TabBar`,

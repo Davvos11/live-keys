@@ -133,11 +133,26 @@ component InstrumentCardItem inherits Rectangle {
                 vertical-alignment: center;
                 horizontal-stretch: 1;
             }
-            Text {
-                text: root.card.format;
-                font-size: 11px;
-                color: #d2d2d2;
-                vertical-alignment: center;
+            // The format on a dark pill, readable on any photo. Keeps its width: a
+            // long name elides instead of running into it.
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    background: #000000.transparentize(0.55);
+                    border-radius: 4px;
+                    HorizontalLayout {
+                        padding-left: 5px;
+                        padding-right: 5px;
+                        padding-top: 1px;
+                        padding-bottom: 1px;
+                        Text {
+                            text: root.card.format;
+                            font-size: 11px;
+                            color: white;
+                            min-width: self.preferred-width;
+                        }
+                    }
+                }
             }
             Rectangle {
                 width: 22px;

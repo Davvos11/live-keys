@@ -6,6 +6,8 @@ import { Theme } from "theme.slint";
 import { MockData } from "mock_data.slint";
 
 export component SettingsWindow inherits Window {
+    // The app icon, for X11 and Windows (on Wayland the desktop entry matched by app id shows it).
+    icon: @image-url("assets/live-keys.png");
     // Fall back to `MockData` in the editor's preview, like `AppState`.
     in property <[string]> default-plugin-folders: Platform.uses-mock-data ? MockData.default-plugin-folders : [];
     in property <[string]> extra-plugin-folders: Platform.uses-mock-data ? MockData.extra-plugin-folders : [];

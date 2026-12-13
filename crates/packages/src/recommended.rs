@@ -29,8 +29,9 @@ const RECOMMENDED: &[(&str, Sources)] = &[
     ),
     (
         "clap:audio.vital.synth",
-        // Downloads need an account.
-        Sources { packages: &[], vendor: &[], website: Some("https://vital.audio") },
+        // Downloads need an account. The free tier's page: the front page's big button
+        // is the paid Pro.
+        Sources { packages: &[], vendor: &[], website: Some("https://account.vital.audio/basic") },
     ),
 ];
 
