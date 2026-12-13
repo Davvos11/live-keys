@@ -8,7 +8,8 @@
 //! through a symlink). Each item is unpacked into a hidden temporary folder in
 //! its target folder (the same filesystem), then renamed into place, so a
 //! failed install leaves nothing half-installed. What was put in place is
-//! recorded in a manifest (`<data dir>/live-keys/plugin-downloads.json`), so
+//! recorded in a manifest (`<data dir>/live-keys/plugin-downloads.json`), per
+//! package ([`crate::Package::name`]: one archive can hold many plugins), so
 //! Remove deletes exactly that.
 
 use std::collections::BTreeMap;
@@ -47,6 +48,8 @@ pub enum ArchiveKind {
     TarGz,
     TarXz,
     Zip,
+    /// 7z (LZMA, LZMA2, BCJ and BCJ2; no encryption).
+    SevenZ,
 }
 
 /// Where an item of an archive goes: a per-user plugin folder, or the user's
@@ -114,10 +117,10 @@ pub struct PluginArchive {
 }
 
 /// Downloads `archive`, checks it, unpacks its items into place and records
-/// them as `plugin_id`'s. Blocking.
-pub fn install(plugin_id: &str, archive: &PluginArchive, progress: &Progress) -> Result<()> {
+/// them as the package `package`'s. Blocking.
+pub fn install(package: &str, archive: &PluginArchive, progress: &Progress) -> Result<()> {
     let file = download::fetch(archive.url, archive.sha256, progress)?;
-    let result = install_from(plugin_id, archive, &file, progress, &Paths::current()?);
+    let result = install_from(package, archive, &file, progress, &Paths::current()?);
     // Unpacked (or not worth keeping): the next try downloads it again.
     let _ = fs::remove_file(&file);
     result
@@ -156,18 +159,24 @@ impl Paths {
 /// The prefix of the temporary folders items are unpacked into.
 const STAGING_PREFIX: &str = ".live-keys-unpack-";
 
-fn install_from(plugin_id: &str, archive: &PluginArchive, file: &Path, progress: &Progress, paths: &Paths) -> Result<()> {
+fn install_from(package: &str, archive: &PluginArchive, file: &Path, progress: &Progress, paths: &Paths) -> Result<()> {
     let mut manifest = Manifest::load(&paths.manifest);
-    let ours = manifest.plugins.values().flat_map(|entry| entry.paths.iter()).cloned().collect::<Vec<_>>();
+    let ours = manifest.packages.values().flat_map(|entry| entry.paths.iter()).cloned().collect::<Vec<_>>();
     // Per item: its target, and where it's unpacked (`None`: a foreign copy of
     // its data is used as it is).
     let mut items = Vec::new();
+    // Each folder cleaned once, before any item's staging folder is made in it.
+    for extract in archive.extract {
+        let folder = paths.folder(extract.folder)?;
+        if fs::symlink_metadata(folder).is_ok() {
+            remove_stale_staging(folder);
+        }
+    }
     for extract in archive.extract {
         let folder = paths.folder(extract.folder)?;
         let name = item_name(extract.path)?;
         let target = folder.join(name);
         fs::create_dir_all(folder).with_context(|| format!("creating {}", folder.display()))?;
-        remove_stale_staging(folder);
         if fs::symlink_metadata(&target).is_ok() && !ours.contains(&target) {
             if extract.folder.refuses_foreign() {
                 bail!("{} is there already (not installed by live-keys)", target.display());
@@ -227,7 +236,7 @@ fn install_from(plugin_id: &str, archive: &PluginArchive, file: &Path, progress:
         return Err(err);
     }
     let recorded = items.iter().filter(|(_, _, staging)| staging.is_some()).map(|(_, target, _)| target.clone()).collect();
-    manifest.plugins.insert(plugin_id.to_string(), Entry { url: archive.url.to_string(), paths: recorded });
+    manifest.packages.insert(package.to_string(), Entry { url: archive.url.to_string(), paths: recorded });
     manifest.save(&paths.manifest)
 }
 
@@ -246,11 +255,11 @@ fn remove_stale_staging(folder: &Path) {
     }
 }
 
-/// The plugins installed from archives, and what each put where.
+/// The packages installed from archives, by name, and what each put where.
 #[derive(Serialize, Deserialize)]
 struct Manifest {
     version: u32,
-    plugins: BTreeMap<String, Entry>,
+    packages: BTreeMap<String, Entry>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -273,7 +282,7 @@ impl Manifest {
                     None
                 }
             })
-            .unwrap_or(Manifest { version: Self::VERSION, plugins: BTreeMap::new() })
+            .unwrap_or(Manifest { version: Self::VERSION, packages: BTreeMap::new() })
     }
 
     fn save(&self, path: &Path) -> Result<()> {
@@ -286,20 +295,33 @@ impl Manifest {
     }
 }
 
-/// The plugin ids installed from archives (whose Remove deletes them).
-pub fn installed() -> Vec<String> {
+/// The packages installed from archives, by [`crate::Package::name`].
+pub fn installed_packages() -> Vec<String> {
     let Ok(paths) = Paths::current() else { return Vec::new() };
-    Manifest::load(&paths.manifest).plugins.into_keys().collect()
+    Manifest::load(&paths.manifest).packages.into_keys().collect()
 }
 
-/// Deletes what installing `plugin_id` from its archive put in place. Blocking.
+/// The plugin ids installed from archives (whose Remove deletes them): the
+/// exact ids of [`installed_packages`]' plugins. A package's plugins matched
+/// by prefix aren't listed: check those with [`crate::Package::has`].
+pub fn installed() -> Vec<String> {
+    installed_packages()
+        .iter()
+        .filter_map(|name| crate::recommended::by_name(name))
+        .flat_map(|package| package.plugins.iter().filter(|id| !id.ends_with('*')).map(|id| id.to_string()))
+        .collect()
+}
+
+/// Deletes what installing `plugin_id`'s package from its archive put in
+/// place: the package's other plugins go too. Blocking.
 pub fn remove(plugin_id: &str) -> Result<()> {
-    remove_with(plugin_id, &Paths::current()?)
+    let package = crate::package(plugin_id).with_context(|| format!("{plugin_id} isn't a recommended plugin"))?;
+    remove_with(package.name, &Paths::current()?)
 }
 
-fn remove_with(plugin_id: &str, paths: &Paths) -> Result<()> {
+fn remove_with(package: &str, paths: &Paths) -> Result<()> {
     let mut manifest = Manifest::load(&paths.manifest);
-    let entry = manifest.plugins.get(plugin_id).with_context(|| format!("{plugin_id} wasn't installed by live-keys"))?;
+    let entry = manifest.packages.get(package).with_context(|| format!("{package} wasn't installed by live-keys"))?;
     for path in &entry.paths {
         // A manifest only ever names items in the folders.
         if !paths.holds(path) {
@@ -314,7 +336,7 @@ fn remove_with(plugin_id: &str, paths: &Paths) -> Result<()> {
         };
         removed.with_context(|| format!("removing {}", path.display()))?;
     }
-    manifest.plugins.remove(plugin_id);
+    manifest.packages.remove(package);
     manifest.save(&paths.manifest)
 }
 
@@ -357,6 +379,7 @@ fn unpack(kind: ArchiveKind, file: &Path, wanted: &[(&str, &Path)], progress: &P
         ArchiveKind::TarGz => unpack_tar(flate2::read::GzDecoder::new(reader), &mut unpacker)?,
         ArchiveKind::TarXz => unpack_tar(lzma_rust2::XzReader::new(reader, true), &mut unpacker)?,
         ArchiveKind::Zip => unpack_zip(reader, &mut unpacker)?,
+        ArchiveKind::SevenZ => unpack_7z(reader, &mut unpacker)?,
     }
     unpacker.finish()
 }
@@ -403,6 +426,49 @@ fn unpack_zip(reader: impl Read + Seek, unpacker: &mut Unpacker) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// 7-Zip on Unix keeps an entry's `st_mode` in the high 16 bits of its
+/// Windows attributes, flagged by this bit.
+const SEVEN_Z_UNIX_MODE: u32 = 0x8000;
+const S_IFMT: u32 = 0o170_000;
+const S_IFDIR: u32 = 0o040_000;
+const S_IFLNK: u32 = 0o120_000;
+
+fn unpack_7z(reader: impl Read + Seek, unpacker: &mut Unpacker) -> Result<()> {
+    let mut archive = sevenz_rust2::ArchiveReader::new(reader, sevenz_rust2::Password::empty())
+        .context("The download isn't a valid archive")?;
+    // The reader wants its own error type back: ours waits here.
+    let mut failed = None;
+    let result = archive.for_each_entries_with_decision(|entry, contents| {
+        if entry.is_anti_item() {
+            return Ok(sevenz_rust2::EntryDecision::Continue);
+        }
+        let path = PathBuf::from(entry.name());
+        let attributes = entry.windows_attributes();
+        let mode = (entry.has_windows_attributes && attributes & SEVEN_Z_UNIX_MODE != 0).then_some(attributes >> 16);
+        let placed = match mode {
+            Some(mode) if mode & S_IFMT == S_IFLNK => {
+                let mut target = String::new();
+                contents.take(4096).read_to_string(&mut target)?;
+                unpacker.symlink(&path, Path::new(&target))
+            }
+            Some(mode) if mode & S_IFMT == S_IFDIR => unpacker.dir(&path, mode),
+            _ if entry.is_directory() => unpacker.dir(&path, mode.unwrap_or(0o755)),
+            mode => unpacker.file(&path, mode.unwrap_or(0o644), contents),
+        };
+        Ok(match placed {
+            Ok(()) => sevenz_rust2::EntryDecision::Continue,
+            Err(err) => {
+                failed = Some(err);
+                sevenz_rust2::EntryDecision::Stop
+            }
+        })
+    });
+    if let Some(err) = failed {
+        return Err(err);
+    }
+    result.context("The download isn't a valid archive")
 }
 
 /// Places an archive's entries: each one under a wanted item into that item's
@@ -470,7 +536,7 @@ impl Unpacker {
         Ok(())
     }
 
-    fn file(&mut self, path: &Path, mode: u32, contents: &mut impl Read) -> Result<()> {
+    fn file(&mut self, path: &Path, mode: u32, contents: &mut (impl Read + ?Sized)) -> Result<()> {
         let Some((folder, below)) = self.place(path)? else { return Ok(()) };
         let dest = Self::destination(folder, &below)?;
         let mut file = fs::File::create(&dest).with_context(|| format!("writing {}", dest.display()))?;
@@ -583,7 +649,7 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 
-    /// A tar.gz of `entries`: (path, kind) where kind is a file's contents and
+    /// An archive's `entries`: (path, kind) where kind is a file's contents and
     /// mode, a folder, or a symlink's target.
     enum Item<'a> {
         File(&'a str, u32),
@@ -630,38 +696,68 @@ mod tests {
         path
     }
 
-    fn unpack_into(file: &Path, item: &str, out: &Path) -> Result<()> {
-        unpack(ArchiveKind::TarGz, file, &[(item, out)], &Progress::default())
+    const S_IFREG: u32 = 0o100_000;
+
+    /// A 7z of `entries`, modes and symlinks as 7-Zip on Unix stores them.
+    fn seven_z(dir: &Path, entries: &[(&str, Item<'_>)]) -> PathBuf {
+        let path = dir.join("test.7z");
+        let mut writer = sevenz_rust2::ArchiveWriter::create(&path).unwrap();
+        for (name, item) in entries {
+            let (mut entry, mode, contents) = match item {
+                Item::File(contents, mode) => (sevenz_rust2::ArchiveEntry::new_file(name), S_IFREG | mode, contents.as_bytes()),
+                Item::Dir => (sevenz_rust2::ArchiveEntry::new_directory(name), S_IFDIR | 0o755, &[][..]),
+                Item::Symlink(target) => (sevenz_rust2::ArchiveEntry::new_file(name), S_IFLNK | 0o777, target.as_bytes()),
+            };
+            entry.has_windows_attributes = true;
+            entry.windows_attributes = SEVEN_Z_UNIX_MODE | (mode << 16);
+            let reader = (!entry.is_directory).then_some(contents);
+            writer.push_archive_entry(entry, reader).unwrap();
+        }
+        writer.finish().unwrap();
+        path
+    }
+
+    /// Writes an archive of `entries` in a folder.
+    type Write = fn(&Path, &[(&str, Item<'_>)]) -> PathBuf;
+
+    /// Each kind of archive the tests write, and its writer.
+    const KINDS: [(ArchiveKind, Write); 2] =
+        [(ArchiveKind::TarGz, tar_gz), (ArchiveKind::SevenZ, seven_z)];
+
+    fn unpack_into(kind: ArchiveKind, file: &Path, item: &str, out: &Path) -> Result<()> {
+        unpack(kind, file, &[(item, out)], &Progress::default())
     }
 
     #[test]
     fn keeps_modes_and_inner_symlinks_skips_the_rest() {
-        let dir = tempfile::tempdir().unwrap();
-        let out = dir.path().join("out");
-        fs::create_dir(&out).unwrap();
-        let file = tar_gz(
-            dir.path(),
-            &[
-                ("./", Item::Dir),
-                ("./pkg/", Item::Dir),
-                ("./pkg/README", Item::File("skip me", 0o644)),
-                ("./pkg/Synth.vst3/", Item::Dir),
-                ("./pkg/Synth.vst3/Contents/", Item::Dir),
-                ("./pkg/Synth.vst3/Contents/synth.so", Item::File("elf", 0o755)),
-                ("./pkg/Synth.vst3/Contents/data", Item::File("data", 0o600)),
-                ("./pkg/Synth.vst3/Current", Item::Symlink("Contents")),
-                ("./pkg/Synth.vst3/Contents/self", Item::Symlink("../Contents/synth.so")),
-            ],
-        );
-        unpack_into(&file, "pkg/Synth.vst3", &out).unwrap();
-        let bundle = out.join("Synth.vst3");
-        let mode = |path: &Path| fs::symlink_metadata(path).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode(&bundle.join("Contents/synth.so")), 0o755);
-        assert_eq!(mode(&bundle.join("Contents/data")), 0o600);
-        assert_eq!(fs::read_link(bundle.join("Current")).unwrap(), Path::new("Contents"));
-        assert_eq!(fs::read_to_string(bundle.join("Contents/self")).unwrap(), "elf");
-        assert!(!out.join("README").exists());
-        assert_eq!(fs::read_dir(&out).unwrap().count(), 1);
+        for (kind, write) in KINDS {
+            let dir = tempfile::tempdir().unwrap();
+            let out = dir.path().join("out");
+            fs::create_dir(&out).unwrap();
+            let file = write(
+                dir.path(),
+                &[
+                    ("./", Item::Dir),
+                    ("./pkg/", Item::Dir),
+                    ("./pkg/README", Item::File("skip me", 0o644)),
+                    ("./pkg/Synth.vst3/", Item::Dir),
+                    ("./pkg/Synth.vst3/Contents/", Item::Dir),
+                    ("./pkg/Synth.vst3/Contents/synth.so", Item::File("elf", 0o755)),
+                    ("./pkg/Synth.vst3/Contents/data", Item::File("data", 0o600)),
+                    ("./pkg/Synth.vst3/Current", Item::Symlink("Contents")),
+                    ("./pkg/Synth.vst3/Contents/self", Item::Symlink("../Contents/synth.so")),
+                ],
+            );
+            unpack_into(kind, &file, "pkg/Synth.vst3", &out).unwrap();
+            let bundle = out.join("Synth.vst3");
+            let mode = |path: &Path| fs::symlink_metadata(path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&bundle.join("Contents/synth.so")), 0o755, "{kind:?}");
+            assert_eq!(mode(&bundle.join("Contents/data")), 0o600, "{kind:?}");
+            assert_eq!(fs::read_link(bundle.join("Current")).unwrap(), Path::new("Contents"), "{kind:?}");
+            assert_eq!(fs::read_to_string(bundle.join("Contents/self")).unwrap(), "elf", "{kind:?}");
+            assert!(!out.join("README").exists());
+            assert_eq!(fs::read_dir(&out).unwrap().count(), 1, "{kind:?}");
+        }
     }
 
     #[test]
@@ -680,18 +776,20 @@ mod tests {
                 ("pkg/Synth.clap/link/file", Item::File("x", 0o644)),
             ],
         ];
-        for (index, entries) in cases.iter().enumerate() {
+        for (kind, write) in KINDS {
+            for (index, entries) in cases.iter().enumerate() {
+                let dir = tempfile::tempdir().unwrap();
+                let out = dir.path().join("out");
+                fs::create_dir(&out).unwrap();
+                let file = write(dir.path(), entries);
+                assert!(unpack_into(kind, &file, "pkg/Synth.clap", &out).is_err(), "{kind:?} case {index} unpacked");
+                assert!(!dir.path().join("evil").exists() && !dir.path().join("other").exists());
+            }
+            // A symlink climbing within its item is fine.
             let dir = tempfile::tempdir().unwrap();
-            let out = dir.path().join("out");
-            fs::create_dir(&out).unwrap();
-            let file = tar_gz(dir.path(), entries);
-            assert!(unpack_into(&file, "pkg/Synth.clap", &out).is_err(), "case {index} unpacked");
-            assert!(!dir.path().join("evil").exists() && !dir.path().join("other").exists());
+            let file = write(dir.path(), &[("pkg/Synth.clap/a/link", Item::Symlink("../b"))]);
+            unpack_into(kind, &file, "pkg/Synth.clap", dir.path()).unwrap();
         }
-        // A symlink climbing within its item is fine.
-        let dir = tempfile::tempdir().unwrap();
-        let file = tar_gz(dir.path(), &[("pkg/Synth.clap/a/link", Item::Symlink("../b"))]);
-        unpack_into(&file, "pkg/Synth.clap", dir.path()).unwrap();
     }
 
     fn paths(root: &Path) -> Paths {
@@ -718,7 +816,7 @@ mod tests {
             dir.path(),
             &[("lib/Synth.clap", Item::File("v1", 0o755)), ("share/synth/", Item::Dir), ("share/synth/patch", Item::File("p", 0o644))],
         );
-        install_from("clap:synth", &ARCHIVE, &file, &Progress::default(), &paths).unwrap();
+        install_from("synth", &ARCHIVE, &file, &Progress::default(), &paths).unwrap();
         let clap = dir.path().join(".clap/Synth.clap");
         assert_eq!(fs::read_to_string(&clap).unwrap(), "v1");
         assert!(dir.path().join("share/synth/patch").exists());
@@ -727,13 +825,29 @@ mod tests {
 
         // Again: ours are replaced.
         let file = tar_gz(dir.path(), &[("lib/Synth.clap", Item::File("v2", 0o755)), ("share/synth/", Item::Dir)]);
-        install_from("clap:synth", &ARCHIVE, &file, &Progress::default(), &paths).unwrap();
+        install_from("synth", &ARCHIVE, &file, &Progress::default(), &paths).unwrap();
         assert_eq!(fs::read_to_string(&clap).unwrap(), "v2");
         assert!(!dir.path().join("share/synth/patch").exists());
 
-        remove_with("clap:synth", &paths).unwrap();
+        remove_with("synth", &paths).unwrap();
         assert!(!clap.exists() && !dir.path().join("share/synth").exists());
-        assert!(Manifest::load(&paths.manifest).plugins.is_empty());
+        assert!(Manifest::load(&paths.manifest).packages.is_empty());
+    }
+
+    #[test]
+    fn installs_many_items_into_one_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(dir.path());
+        const TWO: PluginArchive = PluginArchive {
+            extract: &[Extract { path: "pkg/A.clap", folder: Folder::Clap }, Extract { path: "pkg/B.clap", folder: Folder::Clap }],
+            ..ARCHIVE
+        };
+        let file = tar_gz(dir.path(), &[("pkg/A.clap", Item::File("a", 0o755)), ("pkg/B.clap", Item::File("b", 0o755))]);
+        install_from("synths", &TWO, &file, &Progress::default(), &paths).unwrap();
+        assert_eq!(fs::read_to_string(dir.path().join(".clap/B.clap")).unwrap(), "b");
+        assert_eq!(fs::read_dir(dir.path().join(".clap")).unwrap().count(), 2);
+        remove_with("synths", &paths).unwrap();
+        assert_eq!(fs::read_dir(dir.path().join(".clap")).unwrap().count(), 0);
     }
 
     #[test]
@@ -744,19 +858,19 @@ mod tests {
         // The user's own data: kept, not recorded.
         fs::create_dir_all(dir.path().join("share/synth")).unwrap();
         fs::write(dir.path().join("share/synth/x"), "theirs").unwrap();
-        install_from("clap:synth", &ARCHIVE, &file, &Progress::default(), &paths).unwrap();
+        install_from("synth", &ARCHIVE, &file, &Progress::default(), &paths).unwrap();
         assert_eq!(fs::read_to_string(dir.path().join("share/synth/x")).unwrap(), "theirs");
-        remove_with("clap:synth", &paths).unwrap();
+        remove_with("synth", &paths).unwrap();
         assert!(dir.path().join("share/synth/x").exists());
         // Someone else's plugin: refused, nothing changed, nothing left over.
         fs::write(dir.path().join(".clap/Synth.clap"), "theirs").unwrap();
-        assert!(install_from("clap:synth", &ARCHIVE, &file, &Progress::default(), &paths).is_err());
+        assert!(install_from("synth", &ARCHIVE, &file, &Progress::default(), &paths).is_err());
         assert_eq!(fs::read_to_string(dir.path().join(".clap/Synth.clap")).unwrap(), "theirs");
         assert_eq!(fs::read_dir(dir.path().join(".clap")).unwrap().count(), 1);
         // An archive missing an item installs nothing.
         fs::remove_file(dir.path().join(".clap/Synth.clap")).unwrap();
         let partial = tar_gz(dir.path(), &[("share/synth/x", Item::File("ours", 0o644))]);
-        assert!(install_from("clap:synth", &ARCHIVE, &partial, &Progress::default(), &paths).is_err());
+        assert!(install_from("synth", &ARCHIVE, &partial, &Progress::default(), &paths).is_err());
         assert_eq!(fs::read_dir(dir.path().join(".clap")).unwrap().count(), 0);
     }
 }

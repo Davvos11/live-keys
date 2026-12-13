@@ -286,8 +286,8 @@ a thread each, `Samples::remove`), refused while the set is queued or downloadin
 the set counts as not installed and shows "Removing…" with an indeterminate bar (as
 "Waiting…" does) on its card and row, `pick` refuses to load it and `enqueue` to download it;
 once done it's checked on disk again, and a failure is the view's `message`. Likewise a
-plugin installed from its archive (`archive_installed`: the ids in the archive manifest,
-cached, re-read after an install and a removal): `remove` deletes it on a thread
+plugin installed from its archive (`archive_installed`: the exact plugin ids of the packages
+in the archive manifest, `archive::installed`, cached, re-read after an install and a removal): `remove` deletes it on a thread
 (`live_keys_packages::archive::remove`), refused while it's queued or installing, and once
 done asks for a scan of its format (`Polled::needs_scan`, `scan_formats`), so it disappears
 from the plugin list and its card greys out. `kick` in `main`
@@ -359,12 +359,19 @@ after the batch doesn't make it say something failed). Its `started`/
 `dont-show-again` state is the popup's own.
 
 **`crates/packages`** (`live-keys-packages`, UI-independent; the cards and the "Sounds and
-plugins" view use it): `recommended.rs` maps a plugin id to its `Sources` — distribution
+plugins" view use it): `recommended.rs` lists `Package`s — plugins that install together (a
+name, their plugin ids, exact or a prefix ending in `*`: LSP's ~200 LV2 URIs) — and
+`package(id)`/`sources(id)` map a plugin id to its package and its `Sources` — distribution
 package names per `Family` (Debian/Ubuntu, Fedora, Arch, as checked in `docs/design/plugins.md`),
 pinned vendor packages (URL, SHA-256, family, architecture: Surge XT's `.deb`), pinned
-archives (`PluginArchive`: OS, architecture, URL, SHA-256, `ArchiveKind` tar.gz/tar.xz/zip,
-and which items to take into which `Folder`: Surge XT's full Linux archive, Sledge
-Distortion's) and a website. Beside it `about.rs` has `about(id)` → `About`: the name the UI's source
+archives (`PluginArchive`: OS, architecture, URL, SHA-256, `ArchiveKind` tar.gz/tar.xz/zip/7z,
+and which items to take into which `Folder`; the list per plugin in `docs/design/plugins.md`)
+and a website. The packages: setBfree, Surge XT, Vital, AVL Drums, Dragonfly Reverb, ZAM, LSP,
+x42-plugins and Calf (distribution packages only) and Sledge Distortion. An archive takes the
+format the distributions' packages give (LV2, Surge's CLAP, Sledge's VST3), so a plugin keeps
+its id whichever way it got installed; a package lists only the plugins its archive has
+(setBfree's x42 archive has no `b_whirl`, so x42 Whirl isn't setBfree's). Installing any of a
+package's plugins installs the package; removing one removes the package. Beside it `about.rs` has `about(id)` → `About`: the name the UI's source
 lines use ("Surge"), an optional note (Sledge Distortion's telemetry; the (i) on rows and
 cards) and the archives' sizes by URL (download and installed MB). `plan_all(ids)` says what
 installing each would do (as `plan_install`, PackageKit connected once), for the rows.
@@ -381,21 +388,25 @@ with nothing from it, the archive for this OS and architecture; else the website
 **The plugin download** (`archive.rs`): the archive is downloaded like a vendor package
 (progress "Downloading… 120 of 351 MB"; a copy in the cache that still matches is reused,
 deleted once unpacked), then "Unpacking…" (by compressed bytes read) by our own code over
-`tar`/`flate2`/`lzma-rust2`/`zip`: only the entries under the wanted items, file modes kept
+`tar`/`flate2`/`lzma-rust2`/`zip`/`sevenz-rust2` (7z with LZMA2 and BCJ2, for LSP; a
+7z entry's Unix mode and symlink-ness come from the high 16 bits of its attributes): only the entries under the wanted items, file modes kept
 (`& 0o777`; folders always `u+rwx`), symlinks kept; refused outright: entries with `..` or
 absolute paths, symlinks whose target (read as written) leaves their item, an item that is
 itself a symlink, writing through a symlink, hard links to outside the item (others become
 copies). Each item is unpacked into a hidden `.live-keys-unpack-*` folder inside its target
-folder (same filesystem; stale ones from an interrupted install are deleted first), then
+folder (same filesystem; stale ones from an interrupted install are deleted first, once per
+folder before any item's), then
 renamed into place — all items or none (undone on a failure); an older copy of ours is
 replaced. The folders (`Folder::path`): `~/.clap`, `~/.vst3`, `~/.lv2` and the data folder
 (`$XDG_DATA_HOME`, for Surge's factory data in `surge-xt`) on Linux; Windows
-`%LOCALAPPDATA%\Programs\Common\{CLAP,VST3}`, macOS `~/Library/Audio/Plug-Ins/{CLAP,VST3,LV2}`
-(defined, no archives for them yet). An item already there that isn't ours stops the install
+`%LOCALAPPDATA%\Programs\Common\{CLAP,VST3}` and `%APPDATA%\LV2`, macOS
+`~/Library/Audio/Plug-Ins/{CLAP,VST3,LV2}` (archives listed, not tried on those systems). An item already there that isn't ours stops the install
 for a plugin folder ("… is there already"); in the data folder it's kept and used. What was
-put in place is recorded per plugin id in `<data dir>/live-keys/plugin-downloads.json`
-(`{"version": 1, "plugins": {id: {url, paths}}}`), which Remove (`archive::remove`) deletes
-again, only paths directly in one of the folders.
+put in place is recorded per package in `<data dir>/live-keys/plugin-downloads.json`
+(`{"version": 1, "packages": {name: {url, paths}}}`; `archive::installed_packages`), which
+Remove (`archive::remove(plugin id)`: its package) deletes again, only paths directly in one
+of the folders. Remove's in-use check in the GUI looks at the one plugin only: fine while every
+curated plugin's package holds just that one.
 
 `packagekit.rs` is a blocking zbus client: a transaction per call,
 `SetHints(["interactive=true"])` first (without it installs fail at once with "Failed to

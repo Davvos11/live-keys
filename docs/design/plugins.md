@@ -705,18 +705,33 @@ the Fedora/Arch package names and the plugin download (below).
   hardly anyone has it installed (Discover lists it as an optional, "not recommended"
   dependency), so on Arch the plugin download is the main path. openSUSE has most of these
   only in the extra `multimedia:proaudio` repository: not worth supporting.
-- **The plugin download** (built 2026-12-13, Linux archives filled in: Surge XT, Sledge
-  Distortion; `crates/packages/src/archive.rs`, `docs/architecture/gui.md`; the package names
+- **The plugin download** (built 2026-12-13, every downloadable recommended plugin's archives
+  filled in, below; `crates/packages/src/archive.rs`, `docs/architecture/gui.md`; the package names
   above are in `recommended.rs`) (no PackageKit, Windows, macOS): pinned URL plus our own SHA-256 per
   plugin and platform (most vendors publish no checksums; Sledge has `SHA256SUMS`, Surge MD5
   only), unpacked into the per-user plugin folders (`~/.clap`, `~/.vst3`, `~/.lv2`;
   Windows `%LOCALAPPDATA%\Programs\Common\{VST3,CLAP}`; macOS
   `~/Library/Audio/Plug-Ins/{VST3,CLAP}`, per the VST3 and CLAP specs).
-  - Downloadable: Surge XT (Linux/Windows/macOS archives; its "plugins only" archives lack the
-    factory data, which comes from the full archive or `surge-xt-portable-content`), Sledge Distortion (tar.gz/zip, VST3 only;
-    now 2.6.0), Dragonfly and ZAM (tar.xz/zip; macOS only as `.dmg`), setBfree and AVL Drums
-    (x42-plugins.com tarballs for Linux; Windows/macOS installers only), LSP (Linux `.7z`
-    only; Windows builds are sold).
+  - **The archives** (pinned 2026-12-13 in `recommended.rs`, each downloaded and hashed by us;
+    a plugin's whole package, plugins listed by the ids the scan reports for the unpacked
+    archive; the format the distributions' packages give: LV2, Surge's CLAP, Sledge's VST3):
+
+    | Package | Version | Linux x86_64 | Windows x86_64 | macOS | Checksum cross-check |
+    |---|---|---|---|---|---|
+    | Surge XT | 1.3.4 | full `.tar.gz` | portable `.zip` (plugin + `SurgeXTData` into the CLAP folder) | — (`.dmg`; "plugins only" zip lacks the data) | vendor MD5 |
+    | Sledge Distortion | 2.6.0 | `.tar.gz` | `.zip` (needs the VC++ runtime) | `.zip` (universal) | vendor `SHA256SUMS` |
+    | setBfree | 0.8.17 | x42 `.tar.gz` | x42 LV2 `.zip` | x42 LV2 `.zip` (x86_64 only) | Linux: vendor sha1/md5; zips: none |
+    | AVL Drums (9 kits) | 0.7.6 | x42 `.tar.gz` | x42 LV2 `.zip` | x42 LV2 `.zip` (x86_64 only) | Linux: vendor sha1/md5; zips: none |
+    | Dragonfly Reverb (Hall, Room, Plate, Early Reflections) | 3.2.10 | `.tar.xz` | `.zip` | — (`.dmg`) | Open Audio Stack registry |
+    | ZAM (19 plugins) | 4.5 | `.tar.xz` | `.zip` | — (`.dmg`) | GitHub's file digests |
+    | LSP (~200 plugins, one bundle) | 1.2.37 | `.7z` | — (sold) | — | GitHub's file digests |
+
+    Tested on Linux (2026-12-13, scratch `HOME`, `LIVE_KEYS_NO_PACKAGEKIT=1`, system copies
+    hidden with bwrap): each installs, the scan finds every listed id, setBfree and AVL Drums
+    render notes offline, the effects run in a live chain, Remove of any one plugin id
+    removes its whole package. The Windows/macOS archives unpack with our unpacker into the
+    listed items; not tried on those systems. x42 Whirl (`b_whirl`) comes with setBfree's
+    distribution packages but not its x42 archive, so it isn't listed under setBfree.
   - **Surge's factory data on Linux** (checked 2026-12-13 in its 1.3.4 source,
     `SurgeStorage.cpp` and sst-plugininfra's `paths_linux.cpp`): a `SurgeXTData` folder in the
     binary's folder or any parent (portable mode), else the first existing of
@@ -728,8 +743,11 @@ the Fedora/Arch package names and the plugin download (below).
     data, 0 presets without. Surge keeps the user's own patches elsewhere (`~/.Surge XT` or
     `~/Documents/Surge XT`); Remove leaves them. A data folder the user already has (not ours)
     is kept and used; a plugin file that isn't ours stops the install.
-  - Not downloadable: Vital (account), Vitalium (no binaries), Calf and Guitarix (source).
-  - Formats to unpack: tar.gz, tar.xz, zip (and 7z only for LSP). Extraction must keep modes
+  - Not downloadable: Vital (account), Vitalium (no binaries), Calf and Guitarix (source),
+    x42-plugins as a collection (x42 publishes one archive per plugin: distribution packages
+    only, like Calf), macOS builds shipped only as `.dmg`/`.pkg` and Windows ones only as
+    installers.
+  - Formats unpacked: tar.gz, tar.xz, zip and 7z (LSP; `sevenz-rust2`, pure Rust, Apache-2.0). Extraction must keep modes
     and symlinks (macOS bundle signatures break otherwise).
   - Our own downloads carry no quarantine attribute (macOS) or Mark-of-the-Web (Windows), so
     Gatekeeper/SmartScreen don't step in; a hardened-runtime macOS build would need the

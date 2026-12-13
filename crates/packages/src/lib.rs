@@ -1,5 +1,6 @@
 //! Installing live-keys' recommended third-party plugins (`docs/design/plugins.md`,
-//! Part D): where each comes from ([`Sources`], per plugin id in [`sources`]), and
+//! Part D): where each comes from ([`Sources`], per plugin id in [`sources`];
+//! plugins installed together share a [`Package`]), and
 //! installing it ([`install`]): through PackageKit, or from the vendor's archive.
 //! UI-independent: the instrument picker's cards and the "Sounds and plugins"
 //! view use it.
@@ -24,7 +25,7 @@ use anyhow::{Context, Result};
 
 pub use archive::{ArchiveKind, Extract, Folder, Os, PluginArchive};
 pub use about::{About, about};
-pub use recommended::sources;
+pub use recommended::{package, sources};
 
 /// A family of distributions sharing package names and formats.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -69,6 +70,28 @@ impl Sources {
     /// The archive for `os` and `arch` (`std::env::consts::ARCH`'s names).
     pub fn archive(&self, os: Os, arch: &str) -> Option<&PluginArchive> {
         self.archives.iter().find(|archive| archive.os == os && archive.arch == arch)
+    }
+}
+
+/// What installs together: plugins sharing their sources (a distribution
+/// package, a vendor's archive). Installing one of them installs them all;
+/// removing one (installed from its archive) removes them all.
+pub struct Package {
+    /// Names it in the manifest of what was installed from archives.
+    pub name: &'static str,
+    /// Its plugins' `PluginInfo::id`s; one ending in `*` stands for every id
+    /// starting with what's before it (LSP's 200 plugins).
+    pub plugins: &'static [&'static str],
+    pub sources: Sources,
+}
+
+impl Package {
+    /// Whether the plugin with `PluginInfo::id` `plugin_id` is one of its own.
+    pub fn has(&self, plugin_id: &str) -> bool {
+        self.plugins.iter().any(|id| match id.strip_suffix('*') {
+            Some(prefix) => plugin_id.starts_with(prefix),
+            None => *id == plugin_id,
+        })
     }
 }
 
@@ -278,11 +301,13 @@ fn plan_with(packagekit: Option<&packagekit::PackageKit>, sources: &'static Sour
     planned.context("Nothing to install it from on this system")
 }
 
-/// Installs the recommended plugin `plugin_id`: blocking (minutes, with
+/// Installs the recommended plugin `plugin_id`, with the rest of its
+/// [`Package`]: blocking (minutes, with
 /// PackageKit's password dialog), so run it on a thread of its own. Its errors
 /// read well as they are.
 pub fn install(plugin_id: &str, progress: &Progress) -> Result<Outcome> {
-    let sources = sources(plugin_id).with_context(|| format!("{plugin_id} isn't a recommended plugin"))?;
+    let package = package(plugin_id).with_context(|| format!("{plugin_id} isn't a recommended plugin"))?;
+    let sources = &package.sources;
     if sources.website_only() {
         return Ok(Outcome::Website(sources.website.expect("website_only")));
     }
@@ -300,7 +325,7 @@ pub fn install(plugin_id: &str, progress: &Progress) -> Result<Outcome> {
             Ok(Outcome::Installed)
         }
         Plan::Archive(archive) => {
-            archive::install(plugin_id, archive, progress)?;
+            archive::install(package.name, archive, progress)?;
             Ok(Outcome::Installed)
         }
         Plan::Website(website) => Ok(Outcome::Website(website)),
