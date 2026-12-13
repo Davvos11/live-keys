@@ -19,7 +19,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
 use live_keys_builtin::{DownloadProgress, Samples};
-use live_keys_engine::PluginInfo;
+use live_keys_engine::{PluginFormat, PluginInfo};
 use live_keys_packages::{Outcome, Progress, Sources};
 use slint::{Model, VecModel};
 
@@ -329,6 +329,19 @@ impl Downloads {
         drop(items);
         self.advance();
         polled
+    }
+
+    /// The formats of the installs that need a scan, from their plugin ids:
+    /// only those are scanned (`Engine::rescan`).
+    pub fn scan_formats(&self) -> Vec<PluginFormat> {
+        let mut formats = Vec::new();
+        for item in self.items.borrow().iter().filter(|item| matches!(item.state, State::NeedsScan)) {
+            let format = live_keys_engine::plugin_format(&item.id);
+            if !formats.contains(&format) {
+                formats.push(format);
+            }
+        }
+        formats
     }
 
     /// A scan for the installs that need one has started.

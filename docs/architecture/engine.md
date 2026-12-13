@@ -188,6 +188,17 @@ Scanning is a `PluginScan`: `PluginScan::start(extra_dirs)` sets `LV2_PATH` to t
 folders plus the extra ones (see `paths.rs`), builds the LV2 world on a thread of its own and
 starts a `Vst3Scan` and a `ClapScan` with the same folders, which `step` advances (VST3,
 then CLAP; `true` once all are done);
+`Engine::rescan(extra_dirs, formats)` starts one of some formats only, after an install (the
+GUI's "Adding it…"; the plugin's format comes from its id, `plugin_format`): the other formats'
+hosts stay as they are. For LV2 it lists the bundle folders in `LV2_PATH`
+(`Lv2Host::new_bundles`, against those the world was loaded with) and, if there are new ones,
+loads just those into the existing world on installing (`Lv2Host::load_bundles`); with none
+(a plugin updated in place), or with one gone (a plugin removed), it rebuilds the world as a
+whole scan does. Measured on the
+developer's machine: a whole rescan 1.35 s (nearly all of it livi reading LSP's ~200 plugins),
+loading Surge XT's new LV2 bundle 10 ms, a CLAP or VST3 rescan under 1 ms (modules are cached).
+A CLAP rescan keeps the old host's preset-discovery results for plugins found in the same file
+(`ClapHost::keep_presets`). `install_plugins` logs how long the scan took.
 `Engine::install_plugins(scan)` finishes it and swaps in what it found, leaving the stream and
 every loaded plugin alone: VST3 and CLAP hosts are only lists of what was found (modules are
 cached process-wide and never unloaded), so they're replaced; `Lv2Host::rescan` replaces the

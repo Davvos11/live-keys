@@ -259,6 +259,8 @@ export component Select inherits Rectangle {
     in property <[ColourPair]> swatches;
     in-out property <int> current-index;
     callback selected(/* index */ int);
+    // Just before the list opens: the model can still change.
+    callback opening();
 
     height: Theme.control-height;
 
@@ -270,7 +272,10 @@ export component Select inherits Rectangle {
         swatches: root.current-index >= 0 && root.current-index < root.swatches.length
             ? [root.swatches[root.current-index].unlit, root.swatches[root.current-index].lit] : [];
         open: popup.is-open;
-        clicked => { popup.show(); }
+        clicked => {
+            root.opening();
+            popup.show();
+        }
     }
 
     popup := PopupWindow {

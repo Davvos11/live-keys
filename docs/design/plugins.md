@@ -739,6 +739,15 @@ PackageKit, Fedora/Arch package names, the "Sounds and plugins" view.
 
 Next, to build later:
 
+  **Done (2026-12-13)**: an install rescans only its plugin's formats (`Engine::rescan`), LV2
+  by loading only the bundles new since the last scan into the existing world
+  (`Lv2Host::load_bundles`, through a vendored `livi::World::load_bundle`), and a CLAP card's
+  presets wait for its dropdown to open (or Insert). Measured on the developer's machine: a
+  whole rescan 1.35 s (nearly all livi reading LSP's ~200 plugins); after it, Surge XT's LV2
+  bundle added in 10 ms, a CLAP or VST3 rescan under 1 ms, and no 0.7 s preset listing when
+  the card turns active. "Adding it…" is now about the time to list the plugin folders plus
+  the new plugin's own data, whatever else is installed. A removal (a bundle gone) still
+  rescans LV2 as a whole. Not yet measured in the VM.
 - **AVL Drums as a curated instrument** (shipped by Ubuntu Studio; one plugin per kit, so the
   card's dropdown picks the kit). First investigate the most ergonomic way to play them from
   a keyboard's **pads** instead of its keys when the connected keyboard has pads (control

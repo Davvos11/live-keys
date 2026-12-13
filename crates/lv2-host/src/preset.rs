@@ -144,6 +144,13 @@ impl PresetWorld {
         }
     }
 
+    /// Loads the bundle at `bundle_uri` (a file URI ending in `/`), installed
+    /// since this world was.
+    pub fn load_bundle(&self, bundle_uri: &str) {
+        let uri = self.uri(bundle_uri);
+        unsafe { lib::lilv_world_load_bundle(self.world, uri.0) };
+    }
+
     fn uri(&self, uri: &str) -> Node {
         let uri = CString::new(uri).unwrap_or_default();
         Node(unsafe { lib::lilv_new_uri(self.world, uri.as_ptr()) })

@@ -11,10 +11,11 @@ checks the platforms we build for (`[graph] targets`: Linux, Windows and macOS o
 aarch64), so a dependency only some other platform pulls in (wasm32's `webpki-root-certs`,
 CDLA-Permissive-2.0) doesn't count.
 
-`vendor/livi` is `livi` 0.9.0 (MIT, its `LICENSE` kept) with one addition,
+`vendor/livi` is `livi` 0.9.0 (MIT, its `LICENSE` kept) with two additions,
 `Plugin::instantiate_with_features` (host features beyond livi's own — the inline display's
-`queue_draw`), used through `[patch.crates-io]` and excluded from the workspace (not linted or
-tested as ours). Updating livi means re-applying that addition to the new version (vendored
+`queue_draw`) and `World::load_bundle` (a bundle installed after the scan, loaded into the
+world there is), used through `[patch.crates-io]` and excluded from the workspace (not linted or
+tested as ours). Updating livi means re-applying those additions to the new version (vendored
 only, by decision; no upstream PR so far).
 
 Assets compiled into the GUI (`crates/gui/ui/assets/`, embedded by Slint) carry their own

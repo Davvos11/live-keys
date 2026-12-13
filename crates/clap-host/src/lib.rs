@@ -106,6 +106,11 @@ impl ClapScan {
     }
 }
 
+/// The file `id` was found in, among `plugins`.
+fn binary_of(plugins: &[ScannedPlugin], id: &str) -> Option<PathBuf> {
+    plugins.iter().find(|plugin| plugin.info.id == id).map(|plugin| plugin.binary.clone())
+}
+
 /// The CLAP plugins found by the last scan, and how to instantiate them.
 /// Main thread only.
 pub struct ClapHost {
@@ -141,8 +146,27 @@ impl ClapHost {
         plugin::instantiate(module, plugin.clap_id(), plugin.info.name.clone(), sample_rate, self.max_block_size)
     }
 
+    /// Whether [`ClapHost::presets`] of plugin `id` is cheap: its preset
+    /// discovery has run (or it isn't known).
+    pub fn presets_listed(&self, id: &str) -> bool {
+        self.plugin(id).is_err() || self.discovered.borrow().contains_key(id)
+    }
+
+    /// Takes over what `old`'s preset discovery found, for the plugins found
+    /// again in the same file: a rescan needn't make them read every preset
+    /// file again.
+    pub fn keep_presets(&mut self, old: ClapHost) {
+        let mut discovered = old.discovered.into_inner();
+        discovered.retain(|id, _| {
+            binary_of(&self.plugins, id).is_some_and(|binary| Some(binary) == binary_of(&old.plugins, id))
+        });
+        self.discovered.get_mut().extend(discovered);
+    }
+
     /// The presets of plugin `id`: those its own preset discovery finds, and
-    /// those saved here, sorted by name.
+    /// those saved here, sorted by name. The first call per plugin runs its
+    /// preset discovery, which reads every preset file (Surge XT's 2,966 take
+    /// 0.7 s); later ones are cheap (see [`ClapHost::presets_listed`]).
     pub fn presets(&self, id: &str) -> Vec<PresetInfo> {
         let Ok(plugin) = self.plugin(id) else { return Vec::new() };
         let mut presets = preset::user_presets(plugin.clap_id());

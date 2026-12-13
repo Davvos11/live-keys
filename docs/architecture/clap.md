@@ -61,7 +61,9 @@ bindings to the CLAP headers; all calls `unsafe`). Modules:
   file location's folder for the declared extensions; a plugin location asked once) and each
   file's metadata collected for presets naming this plugin's id (`user` from the
   `IS_USER_CONTENT` flag); loaded with `clap.preset-load`'s `from_location`. Surge XT finds
-  ~3000 in ~2 s, so `ClapHost` caches them per plugin. CLAP has no shared user-preset file
+  ~3000 in ~0.7 s, so `ClapHost` caches them per plugin, and the picker's cards wait for a
+dropdown to open before asking (`ClapHost::presets_listed`; see `gui.md`); a CLAP rescan keeps
+the cache for plugins found in the same file (`ClapHost::keep_presets`). CLAP has no shared user-preset file
   format, so **user presets saved here are state files** (`state.rs`: `LKCLAPS1`, the plugin
   id, then its state; `.clapstate`) in `<data dir>/live-keys/clap-presets/<plugin id>/`;
   discovered user presets that are a file of their own can be deleted too. Preset ids are

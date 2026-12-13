@@ -277,6 +277,9 @@ export global AppLogic {
     // A card's Insert: loads the plugin as the slot's instrument, then applies
     // the preset (an `InstrumentCard.preset-ids` entry; "" for none).
     callback insert-instrument(/* slot */ int, /* plugin id */ string, /* preset id */ string);
+    // A card's preset dropdown opens with its presets pending
+    // (`InstrumentCard.presets-pending`): lists them on the card.
+    callback list-card-presets(/* plugin id */ string);
     // The sample download offered by `download-state`: start it (or retry the
     // sets not installed yet), or cancel it / close the dialog.
     callback start-download();

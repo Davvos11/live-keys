@@ -179,6 +179,11 @@ component InstrumentCardItem inherits Rectangle {
                 current-index: root.card.preset-index;
                 horizontal-stretch: 1;
                 opacity: root.dim;
+                opening => {
+                    if root.card.presets-pending {
+                        AppLogic.list-card-presets(root.card.id);
+                    }
+                }
             }
             if root.card.installed : KButton {
                 text: "Insert";

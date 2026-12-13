@@ -237,9 +237,15 @@ format), an `Artwork` index and a default preset; pinned cards first, otherwise 
 A card shows the photo under its tint, the alias, format and star, the description, a preset
 `Select` and an **Insert** button. Its presets are listed without loading the plugin
 (`Engine::plugin_presets`: built-ins' tables and preset files, LV2 presets via lilv, VST3
-`.vstpreset` files, CLAP preset discovery — cached per run, so the first listing after a scan
-pays for it — plus our own state files); with none, the dropdown has one "Default" entry (id
-"", no preset applied). The default preset is selected if present, else the first. A curated
+`.vstpreset` files, CLAP preset discovery, plus our own state files); with none, the dropdown
+has one "Default" entry (id "", no preset applied). A CLAP plugin's first preset listing runs its
+preset discovery (Surge XT's 2,966 presets: 0.7 s; cached per run, kept across rescans for a
+plugin found in the same file), so until then (`Engine::plugin_presets_listed`) its card isn't
+given them: `presets-pending`, the dropdown holds only the default preset's name with id
+`curated::DEFAULT_PRESET` (or "Default", ""). Opening it (`Select.opening`, before the popup)
+calls `AppLogic.list-card-presets(id)`, which lists them into that card's row only (a refilter
+would rebuild the card under the open dropdown); Insert with the pending id looks the default
+preset up then (`curated::preset_id`) — loading the plugin lists its presets for the slot anyway. The default preset is selected if present, else the first. A curated
 plugin not found by the scan, or a built-in instrument whose samples aren't downloaded, gives
 a greyed card (`installed: false`) whose accent button (`install-label`) is **Install**,
 **Download** (a built-in's samples), or **Get it** for one that only has a website (Vital); a
@@ -251,7 +257,10 @@ status —, `install-progress`, below 0 for an indeterminate bar), in place of t
 dropdown and button. A built-in's card turns active once its samples are in (the cards are
 refiltered, which lists its presets); it isn't inserted. A plugin's, once its packages are in:
 `Scanner::start_quiet` scans without `AppState.scanning` (the picker keeps its cards; the card
-says "Adding it…"), and when that scan is installed `Downloads::scanned` lets the card turn
+says "Adding it…"), and only the formats of the plugins waiting for it
+(`Downloads::scan_formats`, from their ids via `live_keys_engine::plugin_format`), through
+`Engine::rescan(extra_dirs, formats)` — for LV2 only the bundles new since the last scan are
+loaded (see `engine.md`). Any install that ends in `State::NeedsScan` (a package, a download) gets the same. When that scan is installed `Downloads::scanned` lets the card turn
 active, or shows "Installed, but live-keys didn't find the plugin". Failures (the password
 dialog cancelled, no PackageKit, a download that doesn't match its checksum…) show in place of
 the description for `ERROR_SHOWN`, then the button comes back. A plan that ends at the website

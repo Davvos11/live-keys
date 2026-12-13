@@ -268,11 +268,26 @@ struct Hosts {
 /// A plugin scan in progress: LV2 on a thread of its own, VST3 and CLAP a step
 /// at a time in [`PluginScan::step`] on the thread that will use the plugins (see
 /// [`Vst3Scan`], [`ClapScan`]), so a GUI can keep drawing while it runs.
-/// Installed with [`Engine::install_plugins`].
+/// Installed with [`Engine::install_plugins`]. A whole one comes from
+/// [`PluginScan::start`]; one of some formats only, keeping the others' plugins,
+/// from [`Engine::rescan`].
 pub struct PluginScan {
-    lv2: std::thread::JoinHandle<Lv2Scan>,
-    vst3: Vst3Scan,
-    clap: ClapScan,
+    lv2: Lv2Job,
+    /// `None`: the plugins known stay.
+    vst3: Option<Vst3Scan>,
+    clap: Option<ClapScan>,
+    started: Instant,
+}
+
+/// What a [`PluginScan`] does for LV2.
+enum Lv2Job {
+    /// Nothing: the plugins known stay.
+    Keep,
+    /// A whole new world.
+    Scan(std::thread::JoinHandle<Lv2Scan>),
+    /// Load these bundles, new since the last scan, into the world there is
+    /// (`Lv2Host::load_bundles`), on installing.
+    Bundles(Vec<PathBuf>),
 }
 
 impl PluginScan {
@@ -280,34 +295,61 @@ impl PluginScan {
     /// `LV2_PATH` (for this scan and the LV2 preset world), so call it from the
     /// control thread, with no other scan running.
     pub fn start(extra_dirs: &[PathBuf]) -> Self {
-        // SAFETY: only ever called from the control thread; nothing else in this
-        // process reads or writes environment variables concurrently.
-        unsafe { std::env::set_var("LV2_PATH", build_lv2_path(extra_dirs)) };
+        Self::of(extra_dirs, &[PluginFormat::Lv2, PluginFormat::Vst3, PluginFormat::Clap], None)
+    }
+
+    /// Scans `formats`; LV2 by loading `lv2_bundles` if given, else a whole scan.
+    fn of(extra_dirs: &[PathBuf], formats: &[PluginFormat], lv2_bundles: Option<Vec<PathBuf>>) -> Self {
+        let lv2 = match (formats.contains(&PluginFormat::Lv2), lv2_bundles) {
+            (false, _) => Lv2Job::Keep,
+            (true, Some(bundles)) => Lv2Job::Bundles(bundles),
+            (true, None) => {
+                set_lv2_path(extra_dirs);
+                Lv2Job::Scan(
+                    std::thread::Builder::new()
+                        .name("lv2-scan".into())
+                        .spawn(Lv2Scan::run)
+                        .expect("failed to spawn the LV2 scan thread"),
+                )
+            }
+        };
         Self {
-            lv2: std::thread::Builder::new()
-                .name("lv2-scan".into())
-                .spawn(Lv2Scan::run)
-                .expect("failed to spawn the LV2 scan thread"),
-            vst3: Vst3Scan::new(extra_dirs),
-            clap: ClapScan::new(extra_dirs),
+            lv2,
+            vst3: formats.contains(&PluginFormat::Vst3).then(|| Vst3Scan::new(extra_dirs)),
+            clap: formats.contains(&PluginFormat::Clap).then(|| ClapScan::new(extra_dirs)),
+            started: Instant::now(),
         }
     }
 
     /// Does one step of the VST3 scan, or once that's done the CLAP one; `true`
     /// once the whole scan is done.
     pub fn step(&mut self) -> bool {
-        !self.vst3.step() && !self.clap.step() && self.lv2.is_finished()
-    }
-
-    /// Waits for the LV2 scan and finishes the others.
-    fn finish(self, max_block_size: usize) -> (Lv2Scan, Vst3Host, ClapHost) {
-        let vst3 = self.vst3.finish(max_block_size);
-        let clap = self.clap.finish(max_block_size);
-        let lv2 = match self.lv2.join() {
-            Ok(scan) => scan,
-            Err(panic) => std::panic::resume_unwind(panic),
+        let lv2_done = match &self.lv2 {
+            Lv2Job::Scan(thread) => thread.is_finished(),
+            Lv2Job::Keep | Lv2Job::Bundles(_) => true,
         };
-        (lv2, vst3, clap)
+        !self.vst3.as_mut().is_some_and(Vst3Scan::step) && !self.clap.as_mut().is_some_and(ClapScan::step) && lv2_done
+    }
+}
+
+/// Sets `LV2_PATH` to the default LV2 folders plus `extra_dirs`, for lilv.
+fn set_lv2_path(extra_dirs: &[PathBuf]) {
+    // SAFETY: only ever called from the control thread; nothing else in this
+    // process reads or writes environment variables concurrently.
+    unsafe { std::env::set_var("LV2_PATH", build_lv2_path(extra_dirs)) };
+}
+
+/// The format of the plugin with [`PluginInfo::id`] `plugin_id`, from its
+/// prefix (an LV2 plugin's id is its URI).
+pub fn plugin_format(plugin_id: &str) -> PluginFormat {
+    if plugin_id.starts_with(live_keys_builtin::ID_PREFIX) {
+        PluginFormat::Builtin
+    } else if plugin_id.starts_with(live_keys_vst3_host::ID_PREFIX) {
+        PluginFormat::Vst3
+    } else if plugin_id.starts_with(live_keys_clap_host::ID_PREFIX) {
+        PluginFormat::Clap
+    } else {
+        PluginFormat::Lv2
     }
 }
 
@@ -737,28 +779,71 @@ impl Engine {
             .map_err(|_| anyhow::anyhow!("rack command queue full, audio thread isn't draining it"))
     }
 
+    /// Starts a scan of `formats` only (the default plugin folders plus
+    /// `extra_dirs`), for plugins just installed: the other formats' plugins
+    /// stay as they are. For LV2, the bundles installed since the last scan are
+    /// loaded into the world there is, if there are any (a whole LV2 scan takes
+    /// seconds with many bundles); if there are none (a plugin updated in
+    /// place) or one is gone (removed), LV2 is scanned again. Before the first
+    /// scan, scans everything.
+    /// Call it from the control thread, with no other scan running.
+    pub fn rescan(&self, extra_dirs: &[PathBuf], formats: &[PluginFormat]) -> PluginScan {
+        let Some(hosts) = &self.hosts else { return PluginScan::start(extra_dirs) };
+        let lv2_bundles = formats.contains(&PluginFormat::Lv2).then(|| {
+            // The bundles are looked for in `LV2_PATH`.
+            set_lv2_path(extra_dirs);
+            hosts.lv2.new_bundles()
+        });
+        PluginScan::of(extra_dirs, formats, lv2_bundles.flatten().filter(|bundles| !bundles.is_empty()))
+    }
+
     /// Replaces the plugins known with what `scan` found, waiting for it to finish
     /// if it hasn't. The plugins already loaded stay, and keep playing: VST3 and
     /// CLAP modules are never unloaded, and an LV2 instance keeps the world it
     /// came from alive (see `Lv2Host::rescan`). A plugin no longer found keeps
-    /// running where it's loaded; it just can't be added again.
+    /// running where it's loaded; it just can't be added again. A format the scan
+    /// left out keeps its plugins.
     pub fn install_plugins(&mut self, scan: PluginScan) {
-        let (lv2, vst3, clap) = scan.finish(self.max_block_size);
+        let PluginScan { lv2, vst3, clap, started } = scan;
+        let max_block_size = self.max_block_size;
+        let vst3 = vst3.map(|scan| scan.finish(max_block_size));
+        let clap = clap.map(|scan| scan.finish(max_block_size));
+        let (lv2, bundles) = match lv2 {
+            Lv2Job::Scan(thread) => match thread.join() {
+                Ok(scan) => (Some(scan), Vec::new()),
+                Err(panic) => std::panic::resume_unwind(panic),
+            },
+            Lv2Job::Bundles(bundles) => (None, bundles),
+            Lv2Job::Keep => (None, Vec::new()),
+        };
         match &mut self.hosts {
             Some(hosts) => {
-                hosts.lv2.rescan(lv2);
-                hosts.vst3 = vst3;
-                hosts.clap = clap;
+                if let Some(lv2) = lv2 {
+                    hosts.lv2.rescan(lv2);
+                }
+                if !bundles.is_empty() {
+                    let added = hosts.lv2.load_bundles(&bundles);
+                    log::info!("loaded {} new LV2 bundles: {added} plugins", bundles.len());
+                }
+                if let Some(vst3) = vst3 {
+                    hosts.vst3 = vst3;
+                }
+                if let Some(clap) = clap {
+                    let old = std::mem::replace(&mut hosts.clap, clap);
+                    hosts.clap.keep_presets(old);
+                }
             }
             None => {
+                // A first scan is a whole one (see `Engine::rescan`).
                 self.hosts = Some(Hosts {
-                    lv2: Lv2Host::from_scan(lv2, self.max_block_size),
-                    vst3,
-                    clap,
+                    lv2: Lv2Host::from_scan(lv2.unwrap_or_else(Lv2Scan::run), max_block_size),
+                    vst3: vst3.unwrap_or_else(|| Vst3Host::new(max_block_size, &[])),
+                    clap: clap.unwrap_or_else(|| ClapHost::new(max_block_size, &[])),
                     builtin: BuiltinHost::new(),
                 })
             }
         }
+        log::info!("plugin scan took {:?}", started.elapsed());
     }
 
     /// Stops the running stream, if any, and empties every slot. MIDI devices stay
@@ -1135,6 +1220,17 @@ impl Engine {
             (Some(hosts), PluginFormat::Clap) => hosts.clap.presets(plugin_id),
             (Some(hosts), PluginFormat::Builtin) => hosts.builtin.presets(plugin_id),
             (None, _) => Vec::new(),
+        }
+    }
+
+    /// Whether [`Engine::plugin_presets`] of `plugin_id` is cheap. Not for a
+    /// CLAP plugin whose preset discovery hasn't run yet: its first listing
+    /// reads every preset file (Surge XT: 0.7 s), so a list that can wait for
+    /// it waits.
+    pub fn plugin_presets_listed(&self, format: PluginFormat, plugin_id: &str) -> bool {
+        match (&self.hosts, format) {
+            (Some(hosts), PluginFormat::Clap) => hosts.clap.presets_listed(plugin_id),
+            _ => true,
         }
     }
 

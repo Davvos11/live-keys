@@ -119,13 +119,13 @@ pub const CURATED: &[Curated] = &[
 /// first. `plugins` are the installed ones; the others' cards say so, and offer
 /// to install them (`downloads`), as do built-ins whose samples aren't
 /// downloaded. A plugin's presets come from `presets` (asked only for
-/// installed plugins).
+/// installed plugins; `None` while listing them would be slow).
 pub fn cards(
     plugins: &[PluginInfo],
     query: &str,
     pinned: &[String],
     downloads: &Downloads,
-    mut presets: impl FnMut(&Curated) -> Vec<PresetInfo>,
+    mut presets: impl FnMut(&Curated) -> Option<Vec<PresetInfo>>,
 ) -> Vec<InstrumentCard> {
     let matching = CURATED.iter().filter(|curated| {
         crate::matches_query(
@@ -141,8 +141,8 @@ pub fn cards(
         .map(|curated| {
             let installed = plugins.iter().any(|plugin| plugin.id == curated.id)
                 && downloads.samples_installed(curated.id) != Some(false);
-            let presets = if installed { presets(curated) } else { Vec::new() };
-            let mut card = card(curated, installed, pinned.iter().any(|id| id == curated.id), &presets);
+            let presets = if installed { presets(curated) } else { Some(Vec::new()) };
+            let mut card = card(curated, installed, pinned.iter().any(|id| id == curated.id), presets.as_deref());
             if !installed {
                 downloads.show(&mut card);
             }
@@ -151,19 +151,16 @@ pub fn cards(
         .collect()
 }
 
+/// The preset id of a card's default preset while its presets aren't listed
+/// (`InstrumentCard.presets-pending`): inserting it looks the preset up
+/// ([`preset_id`]).
+const DEFAULT_PRESET: &str = "curated:default";
+
 /// `curated`'s card. Without presets to list, the dropdown has one entry,
-/// "Default" (no preset applied, id "").
-fn card(curated: &Curated, installed: bool, pinned: bool, presets: &[PresetInfo]) -> InstrumentCard {
-    let (names, ids): (Vec<SharedString>, Vec<SharedString>) = if presets.is_empty() {
-        (vec!["Default".into()], vec![SharedString::new()])
-    } else {
-        presets.iter().map(|preset| (preset.name.as_str().into(), preset.id.as_str().into())).unzip()
-    };
-    let preset_index = curated
-        .default_preset
-        .and_then(|name| presets.iter().position(|preset| preset.name == name))
-        .unwrap_or(0);
-    InstrumentCard {
+/// "Default" (no preset applied, id ""); with `presets` `None` (not listed
+/// yet), one for the default preset (see [`DEFAULT_PRESET`]).
+fn card(curated: &Curated, installed: bool, pinned: bool, presets: Option<&[PresetInfo]>) -> InstrumentCard {
+    let mut card = InstrumentCard {
         id: curated.id.into(),
         name: curated.alias.into(),
         description: curated.description.into(),
@@ -171,16 +168,71 @@ fn card(curated: &Curated, installed: bool, pinned: bool, presets: &[PresetInfo]
         artwork: curated.artwork,
         pinned,
         installed,
-        presets: ModelRc::new(VecModel::from(names)),
-        preset_ids: ModelRc::new(VecModel::from(ids)),
-        preset_index: preset_index as i32,
         ..Default::default()
+    };
+    match presets {
+        Some(presets) => set_presets(&mut card, curated, presets),
+        None => {
+            let (name, id) = match curated.default_preset {
+                Some(name) => (name, DEFAULT_PRESET),
+                None => ("Default", ""),
+            };
+            card.presets = ModelRc::new(VecModel::from(vec![SharedString::from(name)]));
+            card.preset_ids = ModelRc::new(VecModel::from(vec![SharedString::from(id)]));
+            card.presets_pending = true;
+        }
     }
+    card
 }
 
-/// `curated`'s presets as the engine lists them.
-pub fn presets(engine: &Engine, curated: &Curated) -> Vec<PresetInfo> {
-    engine.plugin_presets(curated.format, curated.id)
+/// Fills `card`'s dropdown with `presets`, the default one selected.
+fn set_presets(card: &mut InstrumentCard, curated: &Curated, presets: &[PresetInfo]) {
+    let (names, ids): (Vec<SharedString>, Vec<SharedString>) = if presets.is_empty() {
+        (vec!["Default".into()], vec![SharedString::new()])
+    } else {
+        presets.iter().map(|preset| (preset.name.as_str().into(), preset.id.as_str().into())).unzip()
+    };
+    card.preset_index = curated
+        .default_preset
+        .and_then(|name| presets.iter().position(|preset| preset.name == name))
+        .unwrap_or(0) as i32;
+    card.presets = ModelRc::new(VecModel::from(names));
+    card.preset_ids = ModelRc::new(VecModel::from(ids));
+    card.presets_pending = false;
+}
+
+/// Lists the presets of `card` (pending, see [`card`]): its dropdown opens.
+pub fn list_presets(engine: &Engine, card: &mut InstrumentCard) {
+    let Some(curated) = CURATED.iter().find(|curated| curated.id == card.id.as_str()) else { return };
+    set_presets(card, curated, &engine.plugin_presets(curated.format, curated.id));
+}
+
+/// `curated`'s presets as the engine lists them, or `None` if that would be
+/// slow (see `Engine::plugin_presets_listed`).
+pub fn presets(engine: &Engine, curated: &Curated) -> Option<Vec<PresetInfo>> {
+    engine
+        .plugin_presets_listed(curated.format, curated.id)
+        .then(|| engine.plugin_presets(curated.format, curated.id))
+}
+
+/// The preset to apply for a card's `preset_id` of plugin `plugin_id`: its
+/// default preset's, looked up now, for [`DEFAULT_PRESET`].
+pub fn preset_id(engine: &Engine, plugin_id: &str, preset_id: &str) -> String {
+    if preset_id != DEFAULT_PRESET {
+        return preset_id.to_string();
+    }
+    CURATED
+        .iter()
+        .find(|curated| curated.id == plugin_id)
+        .and_then(|curated| {
+            let name = curated.default_preset?;
+            engine
+                .plugin_presets(curated.format, curated.id)
+                .into_iter()
+                .find(|preset| preset.name == name)
+        })
+        .map(|preset| preset.id)
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

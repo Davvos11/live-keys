@@ -31,7 +31,7 @@ use live_keys_builtin::Samples;
 use sample_check::Needed;
 use live_keys_engine::{
     Engine, LoadedPluginMeta, MAX_EFFECTS, MAX_MIDI_EFFECTS, ParamInfo, ParamKind, PluginEditor,
-    MASTER_SLOT, PluginInfo, PluginKey, PluginKind, PluginScan, PresetInfo, SLOT_COUNT, Section, SlotChain,
+    MASTER_SLOT, PluginFormat, PluginInfo, PluginKey, PluginKind, PluginScan, PresetInfo, SLOT_COUNT, Section, SlotChain,
     MAX_MIDI_INPUTS, default_plugin_search_paths, list_logical_output_devices, list_midi_ports,
 };
 use live_keys_lv2_ui::{
@@ -2250,7 +2250,9 @@ fn main() -> anyhow::Result<()> {
             let timer_weak = Rc::downgrade(&timer);
             timer.start(slint::TimerMode::Repeated, INSTALL_POLL_INTERVAL, move || {
                 let polled = picker.downloads.poll();
-                if polled.needs_scan && scanner.start_quiet(&config.borrow().extra_plugin_dirs) {
+                if polled.needs_scan
+                    && scanner.start_quiet(&engine.borrow(), &config.borrow().extra_plugin_dirs, &picker.downloads.scan_formats())
+                {
                     picker.downloads.scan_started();
                 }
                 if polled.sets_changed {
@@ -2542,9 +2544,28 @@ fn main() -> anyhow::Result<()> {
             pick(slot as usize, kind_from(category), &plugin_id, "");
         });
     }
-    logic.on_insert_instrument(move |slot, plugin_id, preset_id| {
-        pick(slot as usize, PluginKind::Instrument, &plugin_id, &preset_id);
-    });
+    {
+        let engine = engine.clone();
+        logic.on_insert_instrument(move |slot, plugin_id, preset_id| {
+            // A card whose presets weren't listed names its default preset.
+            let preset_id = curated::preset_id(&engine.borrow(), &plugin_id, &preset_id);
+            pick(slot as usize, PluginKind::Instrument, &plugin_id, &preset_id);
+        });
+    }
+    {
+        let engine = engine.clone();
+        let picker = picker.clone();
+        logic.on_list_card_presets(move |plugin_id| {
+            let row = (0..picker.cards.row_count())
+                .find(|&row| picker.cards.row_data(row).is_some_and(|card| card.id == plugin_id));
+            if let Some(row) = row
+                && let Some(mut card) = picker.cards.row_data(row)
+            {
+                curated::list_presets(&engine.borrow(), &mut card);
+                picker.cards.set_row_data(row, card);
+            }
+        });
+    }
 
     {
         let engine = engine.clone();
@@ -4342,13 +4363,14 @@ impl Scanner {
         self.timer.restart();
     }
 
-    /// Starts a scan without showing it (the picker keeps its list), unless one
-    /// is running; whether it started.
-    fn start_quiet(&self, extra_dirs: &[std::path::PathBuf]) -> bool {
+    /// Starts a scan of `formats` only (see `Engine::rescan`: the plugins just
+    /// installed are of those) without showing it (the picker keeps its list),
+    /// unless one is running; whether it started.
+    fn start_quiet(&self, engine: &Engine, extra_dirs: &[std::path::PathBuf], formats: &[PluginFormat]) -> bool {
         if self.scan.borrow().is_some() {
             return false;
         }
-        *self.scan.borrow_mut() = Some(PluginScan::start(extra_dirs));
+        *self.scan.borrow_mut() = Some(engine.rescan(extra_dirs, formats));
         self.timer.restart();
         true
     }

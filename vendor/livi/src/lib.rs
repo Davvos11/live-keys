@@ -114,6 +114,43 @@ impl World {
     where
         P: Fn(&Plugin) -> bool,
     {
+        let plugins = Self::supported_plugins(&world, plugin_predicate, |_| false);
+        World {
+            world,
+            livi_plugins: plugins,
+        }
+    }
+
+    /// live-keys addition: loads the bundle at `bundle_uri` (as for
+    /// [`World::with_load_bundle`]) into this world, which already has others
+    /// loaded, and adds the supported plugins it brings. Plugins already known
+    /// stay as they are (lilv ignores a plugin a second bundle also describes).
+    /// Returns how many plugins were added.
+    ///
+    /// lilv isn't thread-safe: nothing may use this world (or a [`Plugin`] from
+    /// it) on another thread meanwhile. Running instances don't use it.
+    pub fn load_bundle(&mut self, bundle_uri: &str) -> usize {
+        let uri = self.world.new_uri(bundle_uri);
+        self.world.load_bundle(&uri);
+        let known: std::collections::HashSet<String> =
+            self.livi_plugins.iter().map(Plugin::uri).collect();
+        let added = Self::supported_plugins(
+            &self.world,
+            |_| true,
+            |p| p.uri().as_str().is_some_and(|uri| known.contains(uri)),
+        );
+        let count = added.len();
+        self.livi_plugins.extend(added);
+        count
+    }
+
+    // The supported plugins of `world`, except those `skip` (checked before
+    // anything else, since validating reads a plugin's data).
+    fn supported_plugins<P, S>(world: &Arc<lilv::World>, plugin_predicate: P, skip: S) -> Vec<Plugin>
+    where
+        P: Fn(&Plugin) -> bool,
+        S: Fn(&lilv::plugin::Plugin) -> bool,
+    {
         let common_uris = Arc::new(CommonUris::new(&world));
         let supported_features = crate::Features::supported_features();
         info!(
@@ -122,9 +159,10 @@ impl World {
         );
         let class_to_parent = class_utils::make_class_to_parent_map(&world);
         // TODO: Collect list of warnings per plugin instead of just displaying one.
-        let plugins: Vec<Plugin> = world
+        world
             .plugins()
             .into_iter()
+            .filter(|p| !skip(p))
             .filter(|p| {
                 let unsupported_features: Vec<_> = p
                     .required_features()
@@ -165,11 +203,7 @@ impl World {
                 keep
             })
             .inspect(|p| info!("Found plugin {}: {}", p.name(), p.uri()))
-            .collect();
-        World {
-            world,
-            livi_plugins: plugins,
-        }
+            .collect()
     }
 
     /// Iterate through all plugins.

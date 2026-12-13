@@ -9,7 +9,16 @@ discovery/hosting. `Lv2Host` owns the `livi::World` and the shared real-time `Fe
 (URID map, block size bounds). Building the world is the slow part (~3 s with LSP installed:
 livi reads every plugin's ports up front), so it's split out as `Lv2Scan::run` — `Send`,
 unlike the host — and `Lv2Host::from_scan` makes the host from it; `Lv2Host::rescan` takes a
-later scan's world while keeping the features (see `engine.md`, scanning). `Lv2Host::instantiate` accepts plugins with audio input ports
+later scan's world while keeping the features (see `engine.md`, scanning). After an install,
+`Lv2Host::load_bundles` loads only the bundles installed since (`Lv2Host::new_bundles`: the
+bundle folders of `LV2_PATH` not in the set the scan recorded; `None` if one of those is gone,
+for a whole scan) into the world there is, through
+`livi::World::load_bundle` (our vendored addition: `lilv_world_load_bundle`, then livi's checks
+for the plugins it didn't know), and into the preset world if it's loaded. That mutates a
+world plugins were made from, which is safe because only the control thread touches it:
+running instances, their GUI threads (given paths and URIs) and the worker never use the world.
+A bundle already loaded is never loaded again (lilv would re-read it under the plugins made
+from it). `Lv2Host::instantiate` accepts plugins with audio input ports
 (e.g. effects, not just MIDI-only instruments) — see [known-simplifications.md](known-simplifications.md) for what
 feeds those inputs. It also accepts
 plugins that write an atom-sequence or CV output port (e.g. an arpeggiator's MIDI-out, or a

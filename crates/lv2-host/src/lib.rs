@@ -5,7 +5,9 @@ mod time_position;
 mod worker;
 
 use std::cell::OnceCell;
+use std::collections::BTreeSet;
 use std::mem::ManuallyDrop;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
@@ -243,18 +245,49 @@ fn read_params(world: &livi::World, plugin: &livi::Plugin, sample_rate: f64) -> 
 /// The slow part of [`Lv2Host::new`] — loading every bundle in `LV2_PATH` and
 /// reading each plugin's data (seconds, with LSP installed) — which, unlike the
 /// host itself, can be done on another thread.
-pub struct Lv2Scan(livi::World);
+pub struct Lv2Scan {
+    world: livi::World,
+    /// The bundle folders in `LV2_PATH` when it ran.
+    bundles: BTreeSet<PathBuf>,
+}
 
 impl Lv2Scan {
     pub fn run() -> Self {
-        Self(livi::World::new())
+        // Listed first: a bundle installed meanwhile is loaded again by
+        // `Lv2Host::load_bundles` rather than missed.
+        let bundles = bundle_dirs();
+        Self { world: livi::World::new(), bundles }
     }
+}
+
+/// Every bundle folder (one with a `manifest.ttl`) in the folders of `LV2_PATH`,
+/// as `lilv_world_load_all` loads them (lilv's defaults when it isn't set).
+fn bundle_dirs() -> BTreeSet<PathBuf> {
+    let path = std::env::var_os("LV2_PATH").unwrap_or_else(|| {
+        let home = dirs::home_dir().unwrap_or_default();
+        std::env::join_paths([home.join(".lv2"), "/usr/local/lib/lv2".into(), "/usr/lib/lv2".into()])
+            .unwrap_or_default()
+    });
+    std::env::split_paths(&path)
+        .filter_map(|dir| std::fs::read_dir(dir).ok())
+        .flatten()
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|bundle| bundle.join("manifest.ttl").is_file())
+        .collect()
+}
+
+/// The URI lilv names the bundle folder `bundle` by: a file URI ending in `/`.
+fn bundle_uri(world: &livi::lilv::World, bundle: &Path) -> Option<String> {
+    let uri = world.new_file_uri(None, bundle.to_str()?);
+    Some(format!("{}/", uri.as_uri()?.trim_end_matches('/')))
 }
 
 /// Owns the LV2 plugin world and the real-time features (URID map, block size) that
 /// every plugin instantiated from it shares.
 pub struct Lv2Host {
     world: livi::World,
+    /// The bundle folders the world has loaded (see [`Lv2Host::new_bundles`]).
+    bundles: BTreeSet<PathBuf>,
     features: Arc<livi::Features>,
     max_block_size: usize,
     /// Loaded on first use: it parses every bundle a second time.
@@ -272,13 +305,14 @@ impl Lv2Host {
 
     /// The host for the plugins `scan` found; see [`Lv2Host::new`].
     pub fn from_scan(scan: Lv2Scan, max_block_size: usize) -> Self {
-        let world = scan.0;
+        let Lv2Scan { world, bundles } = scan;
         let features = world
             .try_build_features(livi::FeaturesBuilder { min_block_length: 1, max_block_length: max_block_size })
             .expect("block lengths from 1 to max_block_size");
         let workers = Workers::start(features.worker_manager().clone());
         Self {
             world,
+            bundles,
             features,
             max_block_size,
             presets: OnceCell::new(),
@@ -292,8 +326,46 @@ impl Lv2Host {
     /// world alive until the instance is gone, and their presets, state and
     /// GUIs go through the same features. Presets are read again on first use.
     pub fn rescan(&mut self, scan: Lv2Scan) {
-        self.world = scan.0;
+        self.world = scan.world;
+        self.bundles = scan.bundles;
         self.presets = OnceCell::new();
+    }
+
+    /// The bundle folders in `LV2_PATH` the world hasn't loaded: those
+    /// installed since the last scan. `None` if one it loaded is gone (removed:
+    /// only a whole scan forgets its plugins). Cheap (lists the folders).
+    pub fn new_bundles(&self) -> Option<Vec<PathBuf>> {
+        let now = bundle_dirs();
+        self.bundles
+            .is_subset(&now)
+            .then(|| now.difference(&self.bundles).cloned().collect())
+    }
+
+    /// Loads `bundles` (from [`Lv2Host::new_bundles`]) into the world, in place
+    /// of a whole new scan: only their plugins' data is read. Returns how many
+    /// plugins they added. A bundle already loaded is skipped (lilv would
+    /// re-read it under the plugins made from it); so is a plugin some loaded
+    /// bundle already describes.
+    ///
+    /// Safe on the world plugins were made from: lilv isn't thread-safe, but
+    /// only this thread uses the world — running instances, their GUIs (handed
+    /// paths and URIs) and the worker don't.
+    pub fn load_bundles(&mut self, bundles: &[PathBuf]) -> usize {
+        let mut added = 0;
+        for bundle in bundles {
+            if !self.bundles.insert(bundle.clone()) {
+                continue;
+            }
+            let Some(uri) = bundle_uri(self.world.raw(), bundle) else {
+                log::warn!("LV2 bundle {} has no URI", bundle.display());
+                continue;
+            };
+            added += self.world.load_bundle(&uri);
+            if let Some(presets) = self.presets.get() {
+                presets.load_bundle(&uri);
+            }
+        }
+        added
     }
 
     fn preset_world(&self) -> &PresetWorld {

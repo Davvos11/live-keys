@@ -57,6 +57,9 @@ export struct InstrumentCard {
     presets: [string],
     preset-ids: [string],
     preset-index: int,
+    // The presets aren't listed yet (a CLAP plugin's first listing reads every
+    // preset file): the dropdown has the default preset alone until it opens.
+    presets-pending: bool,
 }
 
 // A plugin the scan found, in the Settings window's list: "Surge XT",

@@ -10,7 +10,7 @@ mod setbfree;
 
 pub use audio::{find_output_device, is_logical_output_device, list_logical_output_devices};
 pub use engine::{
-    Engine, LoadedPluginMeta, MASTER_SLOT, PluginEditor, PluginKey, PluginScan, SLOT_COUNT, SlotChain, SlotSettings,
+    Engine, LoadedPluginMeta, MASTER_SLOT, PluginEditor, PluginKey, PluginScan, SLOT_COUNT, SlotChain, SlotSettings, plugin_format,
 };
 pub use mapper::{MapperReport, MapperSetup, Output, SurfaceSetup, TargetSpec, ToValue};
 pub use mapping::{ControlSetup, Light, Link, Mode, Takeover, TargetId};
