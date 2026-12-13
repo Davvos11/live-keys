@@ -2,9 +2,9 @@ slint::include_modules!();
 
 mod config;
 mod curated;
+mod downloads;
 mod epiano;
 mod inline_displays;
-mod install;
 mod learn;
 mod mappings;
 mod metronome;
@@ -17,6 +17,7 @@ mod scenes;
 mod session;
 mod slot_presets;
 mod slot_view;
+mod sounds;
 mod surface_editor;
 mod surfaces;
 
@@ -26,12 +27,8 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use anyhow::Context;
-use live_keys_builtin::{DownloadProgress, MissingSamples};
+use live_keys_builtin::Samples;
 use sample_check::Needed;
-use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering::Relaxed;
 use live_keys_engine::{
     Engine, LoadedPluginMeta, MAX_EFFECTS, MAX_MIDI_EFFECTS, ParamInfo, ParamKind, PluginEditor,
     MASTER_SLOT, PluginInfo, PluginKey, PluginKind, PluginScan, PresetInfo, SLOT_COUNT, Section, SlotChain,
@@ -109,23 +106,23 @@ impl OpenEditor {
     }
 }
 
-/// Built-in instruments' sample sets, offered or being downloaded one after
-/// another, and what waits for them.
+/// Built-in instruments' sample sets, offered by the dialog or downloading
+/// (through the download queue, one after another), and what waits for them.
 struct SampleDownload {
     then: AfterDownload,
     /// Never empty.
-    sets: Vec<Needed<MissingSamples>>,
-    /// How many of `sets` are installed, in order (the worker counts them).
-    installed: Arc<AtomicUsize>,
-    /// The set being installed's progress.
-    progress: Arc<DownloadProgress>,
-    worker: Option<std::thread::JoinHandle<anyhow::Result<()>>>,
+    sets: Vec<Needed<Samples>>,
+    /// Queued (`start-download`), not just offered.
+    started: bool,
+    /// The sets this dialog queued itself (not those already queued, from a
+    /// card): stopped when one of them fails, or when it's cancelled.
+    queued: Vec<String>,
     /// `AppState.download-rows`: a row per set.
     rows: Rc<VecModel<DownloadRow>>,
 }
 
 /// Offers `sets` (`AppState.download-state` 1), `then` waiting for them.
-fn offer_download(app: &AppWindow, then: AfterDownload, sets: Vec<Needed<MissingSamples>>) -> SampleDownload {
+fn offer_download(app: &AppWindow, then: AfterDownload, sets: Vec<Needed<Samples>>) -> SampleDownload {
     let state = app.global::<AppState>();
     let rows: Vec<DownloadRow> = sets
         .iter()
@@ -170,14 +167,7 @@ fn offer_download(app: &AppWindow, then: AfterDownload, sets: Vec<Needed<Missing
     state.set_download_progress(0.0);
     state.set_download_status("".into());
     state.set_download_state(1);
-    SampleDownload {
-        then,
-        sets,
-        installed: Arc::default(),
-        progress: Arc::default(),
-        worker: None,
-        rows,
-    }
+    SampleDownload { then, sets, started: false, queued: Vec::new(), rows }
 }
 
 /// What waits for a sample download.
@@ -204,91 +194,69 @@ enum SceneLoad {
     Saved,
 }
 
-/// Follows a running download: its progress, and whether it failed. Once it's
-/// over, returns what waited for it and whether the samples are in (not if it
-/// was cancelled).
-fn poll_download(app: &AppWindow, download: &RefCell<Option<SampleDownload>>) -> Option<(AfterDownload, bool)> {
+/// Follows the dialog's sets in the download queue: the rows' states, one
+/// progress bar over all of them, and whether one failed (which stops the rest:
+/// Try again resumes). Once none is queued any more, returns what waited for
+/// them and whether they're all in.
+fn poll_download(
+    app: &AppWindow,
+    download: &RefCell<Option<SampleDownload>>,
+    downloads: &downloads::Downloads,
+) -> Option<(AfterDownload, bool)> {
+    use downloads::Shown;
     let state = app.global::<AppState>();
-    let finished = {
-        let current = download.borrow();
-        let current = current.as_ref()?;
-        let worker = current.worker.as_ref()?;
-        let installed = current.installed.load(Relaxed).min(current.sets.len());
-        let total: u32 = current.sets.iter().map(|set| set.samples.files).sum();
-        let mut files: u32 = current.sets[..installed].iter().map(|set| set.samples.files).sum();
-        let mut status = String::new();
-        if let Some(set) = current.sets.get(installed) {
-            let set_files = current.progress.files.load(Relaxed).min(set.samples.files);
-            let megabytes = current.progress.bytes.load(Relaxed) / 1_000_000;
-            files += set_files;
-            status = format!("{}: {set_files} of {} files, {megabytes} MB", set.samples.instrument, set.samples.files);
-        }
-        if current.progress.cancel.load(Relaxed) {
-            status = "Cancelling…".to_string();
-        }
-        state.set_download_progress(files as f32 / total.max(1) as f32);
-        state.set_download_status(status.into());
-        for (i, mut row) in current.rows.iter().enumerate() {
-            let row_state = match i.cmp(&installed) {
-                std::cmp::Ordering::Less => 2,
-                std::cmp::Ordering::Equal => 1,
-                std::cmp::Ordering::Greater => 0,
+    let all_installed = {
+        let mut current = download.borrow_mut();
+        let current = current.as_mut().filter(|current| current.started)?;
+        let shown: Vec<Option<Shown>> = current.sets.iter().map(|set| downloads.shown(&set.samples.plugin_id)).collect();
+        // Rows: 1 for the one downloading (or that failed), 2 once installed.
+        let total_mb: u32 = current.sets.iter().map(|set| set.samples.download_mb).sum();
+        let mut done_mb = 0.0;
+        let mut status = None;
+        let mut failed = None;
+        for (i, (set, shown)) in current.sets.iter().zip(&shown).enumerate() {
+            let (row_state, part) = match shown {
+                Some(Shown::Running { fraction, status: running }) => {
+                    status = Some(format!("{}: {running}", set.samples.instrument));
+                    (1, fraction.max(0.0))
+                }
+                Some(Shown::Failed { message, .. }) => {
+                    failed.get_or_insert((set.samples.instrument, set.samples.plugin_id.clone(), message.clone()));
+                    (1, 0.0)
+                }
+                None if downloads.samples_installed(&set.samples.plugin_id) == Some(true) => (2, 1.0),
+                _ => (0, 0.0),
             };
-            if row.state != row_state {
+            done_mb += part * set.samples.download_mb as f32;
+            if let Some(mut row) = current.rows.row_data(i)
+                && row.state != row_state
+            {
                 row.state = row_state;
                 current.rows.set_row_data(i, row);
             }
         }
-        worker.is_finished()
+        if let Some((instrument, failed_id, message)) = failed {
+            for id in current.queued.drain(..).filter(|id| *id != failed_id) {
+                downloads.cancel(&id);
+            }
+            if state.get_download_state() != 3 {
+                state.set_download_title("Couldn't download the samples".into());
+                state.set_download_text(format!("{instrument}: {message}").into());
+                state.set_download_state(3);
+            }
+            return None;
+        }
+        if shown.iter().any(Option::is_some) {
+            state.set_download_state(2);
+            state.set_download_progress(done_mb / total_mb.max(1) as f32);
+            state.set_download_status(status.unwrap_or_else(|| "Waiting for the other downloads…".into()).into());
+            return None;
+        }
+        current.sets.iter().all(|set| downloads.samples_installed(&set.samples.plugin_id) == Some(true))
     };
-    if !finished {
-        return None;
-    }
-    let mut current = download.borrow_mut();
-    let done = current.as_mut()?;
-    let result = match done.worker.take().map(std::thread::JoinHandle::join) {
-        Some(Ok(result)) => result,
-        _ => Err(anyhow::anyhow!("the download stopped unexpectedly")),
-    };
-    let cancelled = done.progress.cancel.load(Relaxed);
-    match result {
-        Ok(()) => {
-            let done = current.take().expect("checked above");
-            drop(current);
-            state.set_download_state(0);
-            Some((done.then, true))
-        }
-        Err(_) if cancelled => {
-            let done = current.take().expect("checked above");
-            state.set_download_state(0);
-            Some((done.then, false))
-        }
-        Err(err) => {
-            log::error!("downloading samples: {err:#}");
-            state.set_download_title("Couldn't download the samples".into());
-            state.set_download_text(format!("{err:#}").into());
-            state.set_download_state(3);
-            None
-        }
-    }
-}
-
-/// Installs `sets` one after another, counting each in `installed`; stops at
-/// the first that fails, or when `progress` is cancelled.
-fn install_sets(sets: &[MissingSamples], installed: &AtomicUsize, progress: &DownloadProgress) -> anyhow::Result<()> {
-    for samples in sets {
-        if progress.cancel.load(Relaxed) {
-            anyhow::bail!("cancelled");
-        }
-        samples.install(progress).with_context(|| samples.instrument)?;
-        log::info!("installed {} into {}", samples.name, samples.dir.display());
-        // Before counting it, so the next set's progress never starts at this
-        // one's end.
-        progress.files.store(0, Relaxed);
-        progress.bytes.store(0, Relaxed);
-        installed.fetch_add(1, Relaxed);
-    }
-    Ok(())
+    let done = download.borrow_mut().take()?;
+    state.set_download_state(0);
+    Some((done.then, all_installed))
 }
 
 /// Whether this host can show `meta`'s own GUI. For VST3 that's only known by
@@ -328,8 +296,8 @@ struct Picker {
     rows: Rc<VecModel<PickerRow>>,
     /// The instrument picker's curated cards (`curated::CURATED`).
     cards: Rc<VecModel<InstrumentCard>>,
-    /// Installs started from the cards.
-    installs: install::Installs,
+    /// The download queue: cards show it, and their Download/Install add to it.
+    downloads: downloads::Downloads,
     /// The last `filter` arguments, to refilter with after pinning.
     filter: RefCell<(PluginKind, String)>,
 }
@@ -340,7 +308,7 @@ impl Picker {
             plugins: RefCell::new(Vec::new()),
             rows: Rc::new(VecModel::default()),
             cards: Rc::new(VecModel::default()),
-            installs: install::Installs::default(),
+            downloads: downloads::Downloads::new(),
             filter: RefCell::new((PluginKind::Instrument, String::new())),
         }
     }
@@ -357,7 +325,7 @@ impl Picker {
         *self.filter.borrow_mut() = (kind, query.to_string());
         let plugins = self.plugins.borrow();
         if kind == PluginKind::Instrument {
-            let cards = curated::cards(&plugins, query, pinned, &self.installs, |entry| curated::presets(engine, entry));
+            let cards = curated::cards(&plugins, query, pinned, &self.downloads, |entry| curated::presets(engine, entry));
             self.cards.set_vec(cards);
         }
         let matches = plugins.iter().filter(|plugin| {
@@ -1641,6 +1609,29 @@ fn main() -> anyhow::Result<()> {
     state.set_max_effects(MAX_EFFECTS as i32);
     state.set_picker_rows(ModelRc::from(picker.rows.clone()));
     state.set_picker_cards(ModelRc::from(picker.cards.clone()));
+    // The "Sounds and plugins" view: one rows model, shown by both windows.
+    let sounds = Rc::new(sounds::Sounds::default());
+    for global in [app.global::<SoundsAndPlugins>(), settings.global::<SoundsAndPlugins>()] {
+        global.set_rows(sounds.rows());
+    }
+    state.set_show_sounds_popup(sounds::popup_wanted(&picker.downloads, config.borrow().sounds_popup_dismissed));
+    let refresh_sounds: Rc<dyn Fn()> = {
+        let app_weak = app.as_weak();
+        let settings_weak = settings.as_weak();
+        let picker = picker.clone();
+        let sounds = sounds.clone();
+        Rc::new(move || {
+            let summary = sounds.refresh(&picker.downloads, &picker.plugins.borrow());
+            let (Some(app), Some(settings)) = (app_weak.upgrade(), settings_weak.upgrade()) else { return };
+            for global in [app.global::<SoundsAndPlugins>(), settings.global::<SoundsAndPlugins>()] {
+                global.set_selected_size(summary.selected_size.as_str().into());
+                global.set_selected_count(summary.selected_count);
+                global.set_all_selected(summary.all_selected);
+                global.set_busy(summary.busy);
+            }
+        })
+    };
+    refresh_sounds();
     state.set_preset_rows(ModelRc::from(rack.preset_rows.clone()));
     state.set_param_search_rows(ModelRc::from(rack.param_search_rows.clone()));
     state.set_effect_control_pool(ModelRc::from(rack.effect_pool_rows.clone()));
@@ -2140,6 +2131,7 @@ fn main() -> anyhow::Result<()> {
         let rack = rack.clone();
         let picker = picker.clone();
         let start_up = start_up.clone();
+        let refresh_sounds = refresh_sounds.clone();
         scanner.timer.start(slint::TimerMode::Repeated, SCAN_TICK, move || {
             let (Some(scanner), Some(app), Some(settings)) =
                 (scanner_weak.upgrade(), app_weak.upgrade(), settings_weak.upgrade())
@@ -2166,7 +2158,8 @@ fn main() -> anyhow::Result<()> {
             // The plugins loaded stay (see `Engine::install_plugins`).
             engine.borrow_mut().install_plugins(scan);
             refresh_plugin_list(&settings, &engine.borrow(), &picker);
-            picker.installs.scanned(&picker.plugins.borrow());
+            picker.downloads.scanned(&picker.plugins.borrow());
+            refresh_sounds();
             // The picker may be open, waiting for the list.
             picker.refilter(&engine.borrow(), &config.borrow().pinned_plugins);
             rack.refresh_all(&engine.borrow());
@@ -2208,53 +2201,164 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Installs from the curated cards; once one is done, a quiet scan (the
-    // picker stays) adds its plugin.
-    let install_timer = Rc::new(slint::Timer::default());
-    {
+    // The download queue (`downloads.rs`): the cards' Download/Install, the
+    // "Sounds and plugins" view and the samples dialog add to it; `kick` shows
+    // it at once and polls it while it's busy. A plugin's install, once done,
+    // needs a quiet scan (the picker stays) to be found.
+    let queue_timer = Rc::new(slint::Timer::default());
+    let kick: Rc<dyn Fn()> = {
         let picker = picker.clone();
         let scanner = scanner.clone();
         let config = config.clone();
-        let timer = Rc::downgrade(&install_timer);
-        logic.on_install_plugin(move |plugin_id| {
-            picker.installs.start(&plugin_id);
-            picker.installs.refresh(&picker.cards);
-            let (picker, scanner, config) = (picker.clone(), scanner.clone(), config.clone());
+        let engine = engine.clone();
+        let refresh_sounds = refresh_sounds.clone();
+        let timer = Rc::downgrade(&queue_timer);
+        Rc::new(move || {
+            picker.downloads.refresh(&picker.cards);
+            refresh_sounds();
             let Some(timer) = timer.upgrade() else { return };
+            if timer.running() {
+                return;
+            }
+            let (picker, scanner, config, engine, refresh_sounds) =
+                (picker.clone(), scanner.clone(), config.clone(), engine.clone(), refresh_sounds.clone());
             let timer_weak = Rc::downgrade(&timer);
             timer.start(slint::TimerMode::Repeated, INSTALL_POLL_INTERVAL, move || {
-                if picker.installs.poll() && scanner.start_quiet(&config.borrow().extra_plugin_dirs) {
-                    picker.installs.scan_started();
+                let polled = picker.downloads.poll();
+                if polled.needs_scan && scanner.start_quiet(&config.borrow().extra_plugin_dirs) {
+                    picker.downloads.scan_started();
                 }
-                picker.installs.refresh(&picker.cards);
-                if !picker.installs.busy() && let Some(timer) = timer_weak.upgrade() {
+                if polled.samples_installed {
+                    // Its card turns active, with its presets.
+                    picker.refilter(&engine.borrow(), &config.borrow().pinned_plugins);
+                }
+                picker.downloads.refresh(&picker.cards);
+                refresh_sounds();
+                if !picker.downloads.busy() && let Some(timer) = timer_weak.upgrade() {
                     timer.stop();
                 }
             });
+        })
+    };
+    {
+        let picker = picker.clone();
+        let kick = kick.clone();
+        logic.on_install_plugin(move |plugin_id| {
+            picker.downloads.enqueue(&plugin_id);
+            kick();
+        });
+    }
+
+    // The "Sounds and plugins" view's actions, alike from both windows.
+    {
+        let toggle: Rc<dyn Fn(&str)> = {
+            let sounds = sounds.clone();
+            let refresh_sounds = refresh_sounds.clone();
+            Rc::new(move |id| {
+                sounds.toggle(id);
+                refresh_sounds();
+            })
+        };
+        let select_all: Rc<dyn Fn(bool)> = {
+            let sounds = sounds.clone();
+            let refresh_sounds = refresh_sounds.clone();
+            Rc::new(move |selected| {
+                sounds.select_all(selected);
+                refresh_sounds();
+            })
+        };
+        let download_selected: Rc<dyn Fn()> = {
+            let sounds = sounds.clone();
+            let picker = picker.clone();
+            let kick = kick.clone();
+            Rc::new(move || {
+                for id in sounds.selected() {
+                    picker.downloads.enqueue(&id);
+                }
+                kick();
+            })
+        };
+        let cancel: Rc<dyn Fn()> = {
+            let picker = picker.clone();
+            let kick = kick.clone();
+            Rc::new(move || {
+                picker.downloads.cancel_all();
+                kick();
+            })
+        };
+        let remove: Rc<dyn Fn(&str)> = {
+            let app_weak = app.as_weak();
+            let settings_weak = settings.as_weak();
+            let picker = picker.clone();
+            let engine = engine.clone();
+            let config = config.clone();
+            let refresh_sounds = refresh_sounds.clone();
+            Rc::new(move |id| {
+                let message = remove_samples(&engine.borrow(), &picker.downloads, id);
+                picker.downloads.recheck(id);
+                picker.refilter(&engine.borrow(), &config.borrow().pinned_plugins);
+                refresh_sounds();
+                let (Some(app), Some(settings)) = (app_weak.upgrade(), settings_weak.upgrade()) else { return };
+                for global in [app.global::<SoundsAndPlugins>(), settings.global::<SoundsAndPlugins>()] {
+                    global.set_message(message.as_deref().unwrap_or_default().into());
+                }
+            })
+        };
+        let get_it: Rc<dyn Fn(&str)> = Rc::new(|id| {
+            if let Some(website) = live_keys_packages::sources(id).and_then(|sources| sources.website) {
+                downloads::open_website(website);
+            }
+        });
+        for global in [app.global::<SoundsAndPlugins>(), settings.global::<SoundsAndPlugins>()] {
+            let toggle = toggle.clone();
+            global.on_toggle(move |id| toggle(&id));
+            let select_all = select_all.clone();
+            global.on_select_all(move |selected| select_all(selected));
+            let download_selected = download_selected.clone();
+            global.on_download_selected(move || download_selected());
+            let cancel = cancel.clone();
+            global.on_cancel(move || cancel());
+            let remove = remove.clone();
+            global.on_remove(move |id| remove(&id));
+            let get_it = get_it.clone();
+            global.on_get_it(move |id| get_it(&id));
+        }
+    }
+    {
+        let app_weak = app.as_weak();
+        let config = config.clone();
+        logic.on_dismiss_sounds_popup(move |dont_show_again| {
+            if let Some(app) = app_weak.upgrade() {
+                app.global::<AppState>().set_show_sounds_popup(false);
+            }
+            if dont_show_again {
+                let mut config = config.borrow_mut();
+                config.sounds_popup_dismissed = true;
+                log_on_err(config::save(&config));
+            }
         });
     }
 
     {
         let download = download.clone();
         let app_weak = app.as_weak();
+        let picker = picker.clone();
+        let kick = kick.clone();
         logic.on_start_download(move || {
             let mut current = download.borrow_mut();
             let Some(current) = current.as_mut() else { return };
-            if current.worker.is_some() {
-                return;
+            // Queued one after another (or, after a failure, the sets not in
+            // yet queued again; finished ones are skipped). Sets a card queued
+            // already are followed there. (Checked on disk first: the cached
+            // state may be older than the dialog's check.)
+            for set in &current.sets {
+                let id = &set.samples.plugin_id;
+                picker.downloads.recheck(id);
+                if picker.downloads.enqueue(id) && !current.queued.contains(id) {
+                    current.queued.push(id.clone());
+                }
             }
-            // A fresh start, or a retry from the set that failed.
-            let progress = Arc::new(DownloadProgress::default());
-            current.progress = progress.clone();
-            let installed = current.installed.clone();
-            let sets: Vec<MissingSamples> =
-                current.sets[installed.load(Relaxed)..].iter().map(|set| set.samples.clone()).collect();
-            current.worker = Some(
-                std::thread::Builder::new()
-                    .name("sample-download".into())
-                    .spawn(move || install_sets(&sets, &installed, &progress))
-                    .expect("failed to spawn the download thread"),
-            );
+            current.started = true;
             if let Some(app) = app_weak.upgrade() {
                 let state = app.global::<AppState>();
                 state.set_download_title("Downloading samples…".into());
@@ -2263,6 +2367,7 @@ fn main() -> anyhow::Result<()> {
                 state.set_download_status("Starting…".into());
                 state.set_download_state(2);
             }
+            kick();
         });
     }
     // Continues what waited for a download, once it's over: with the samples
@@ -2301,23 +2406,29 @@ fn main() -> anyhow::Result<()> {
         let download = download.clone();
         let app_weak = app.as_weak();
         let after_download = after_download.clone();
+        let picker = picker.clone();
+        let kick = kick.clone();
         logic.on_cancel_download(move || {
-            let mut current = download.borrow_mut();
-            match current.as_ref() {
-                // The poll timer closes the dialog once it has stopped.
-                Some(running) if running.worker.is_some() => {
-                    running.progress.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-                }
-                _ => {
-                    let dropped = current.take();
-                    drop(current);
-                    if let Some(app) = app_weak.upgrade() {
-                        app.global::<AppState>().set_download_state(0);
+            // Stops what the dialog queued (not what a card did) and forgets
+            // its failures, then closes it at once: a running download stops
+            // on its own thread.
+            let dropped = download.borrow_mut().take();
+            if let Some(app) = app_weak.upgrade() {
+                app.global::<AppState>().set_download_state(0);
+            }
+            if let Some(dropped) = dropped {
+                if dropped.started {
+                    for id in &dropped.queued {
+                        picker.downloads.cancel(id);
                     }
-                    if let Some(dropped) = dropped {
-                        after_download(dropped.then, false);
+                    for set in &dropped.sets {
+                        if matches!(picker.downloads.shown(&set.samples.plugin_id), Some(downloads::Shown::Failed { .. })) {
+                            picker.downloads.cancel(&set.samples.plugin_id);
+                        }
                     }
+                    kick();
                 }
+                after_download(dropped.then, false);
             }
         });
     }
@@ -2333,11 +2444,12 @@ fn main() -> anyhow::Result<()> {
         let app_weak = app.as_weak();
         Rc::new(move |slot, kind, plugin_id, preset_id| {
             // A built-in instrument without its samples: offer them first; the
-            // instrument loads once they're in (`poll_download`).
+            // instrument loads once they're in (`poll_download`). (A card's
+            // Download queues them without the dialog.)
             if kind == PluginKind::Instrument
                 && let Some(samples) = live_keys_builtin::missing_samples(plugin_id)
             {
-                if download.borrow().as_ref().is_some_and(|d| d.worker.is_some()) {
+                if download.borrow().as_ref().is_some_and(|d| d.started) {
                     return;
                 }
                 if let Some(app) = app_weak.upgrade() {
@@ -3387,8 +3499,16 @@ fn main() -> anyhow::Result<()> {
         let app_weak = app.as_weak();
         let surfaces = surfaces.clone();
         let learn = learn.clone();
+        let picker = picker.clone();
+        let sounds = sounds.clone();
+        let refresh_sounds = refresh_sounds.clone();
         poll_timer.start(slint::TimerMode::Repeated, UI_POLL_INTERVAL, move || {
             learn.poll();
+            // Samples of an instrument in the rack can't be removed.
+            let builtins = |engine| loaded_instruments(engine).filter(|id| id.starts_with(live_keys_builtin::ID_PREFIX));
+            if sounds.set_in_use(builtins(&engine.borrow())) {
+                refresh_sounds();
+            }
             let activity = surfaces.tick();
             if let Some(app) = app_weak.upgrade() {
                 let state = app.global::<AppState>();
@@ -3412,7 +3532,7 @@ fn main() -> anyhow::Result<()> {
                 rack.refresh_scenes(&app);
             }
             if let Some(app) = app_weak.upgrade()
-                && let Some((then, installed)) = poll_download(&app, &download)
+                && let Some((then, installed)) = poll_download(&app, &download, &picker.downloads)
             {
                 after_download(then, installed);
             }
@@ -3841,6 +3961,33 @@ fn save_session(engine: &RefCell<Engine>, rack: &Rack) -> bool {
     result.is_ok()
 }
 
+/// The instruments loaded in the rack, by plugin id.
+fn loaded_instruments(engine: &Engine) -> impl Iterator<Item = &str> + Clone {
+    (0..SLOT_COUNT).filter_map(|slot| engine.slot(slot)?.instrument.as_ref().map(|meta| meta.id.as_str()))
+}
+
+/// Deletes `plugin_id`'s samples, unless it's loaded (it streams from them) or
+/// they're being downloaded. Returns why not, or what failed.
+fn remove_samples(engine: &Engine, downloads: &downloads::Downloads, plugin_id: &str) -> Option<String> {
+    let samples = live_keys_builtin::samples(plugin_id)?;
+    if loaded_instruments(engine).any(|id| id == plugin_id) {
+        return Some(format!("{} is in use: remove it from the rack first", samples.instrument));
+    }
+    if downloads.shown(plugin_id).is_some_and(|shown| !matches!(shown, downloads::Shown::Failed { .. })) {
+        return Some(format!("{}'s samples are being downloaded", samples.instrument));
+    }
+    match samples.remove() {
+        Ok(()) => {
+            log::info!("removed the samples for {plugin_id}");
+            None
+        }
+        Err(err) => {
+            log::error!("removing the samples for {plugin_id}: {err:#}");
+            Some(format!("Couldn't remove all of {}'s samples: {err:#}", samples.instrument))
+        }
+    }
+}
+
 /// Loads `stored` as `how` says.
 fn load_scene_as(
     engine: &RefCell<Engine>,
@@ -3857,7 +4004,7 @@ fn load_scene_as(
 
 /// The samples the instruments that loading `stored` as `how` says loads still
 /// need (a recall loads its draft, if it has one).
-fn scene_missing_samples(stored: &scenes::Stored, how: SceneLoad) -> Vec<Needed<MissingSamples>> {
+fn scene_missing_samples(stored: &scenes::Stored, how: SceneLoad) -> Vec<Needed<Samples>> {
     let draft = matches!(how, SceneLoad::Recall).then(|| scenes::draft(stored).and_then(Result::ok)).flatten();
     sample_check::scene_missing(draft.as_ref().unwrap_or(stored), &stored.scene.name)
 }

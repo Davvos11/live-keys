@@ -194,7 +194,8 @@ whose controls went missing is filled from the pool, up to its own length; a use
 just loses the missing ones. Unit-tested (value mappings, row resolution and adding, the
 shipped files parsing). `config.rs` handles settings persistence (`dirs` +
 `serde_json`; a `config.json` that can't be read is renamed `config.json.unreadable` and
-the defaults used, rather than overwritten at the next save). **Saved files survive
+the defaults used, rather than overwritten at the next save; version 2 added
+`sounds_popup_dismissed`). **Saved files survive
 updates** (`src/migrate.rs`): `config.json`, `session.json`, `slot.json` and `scene.json`
 are each a `migrate::Format` — a `"version"` key (missing = 1) and a list of migrations,
 `fn(&mut serde_json::Value)`, each upgrading one version to the next. `Format::read` runs
@@ -237,20 +238,60 @@ A card shows the photo under its tint, the alias, format and star, the descripti
 `.vstpreset` files, CLAP preset discovery — cached per run, so the first listing after a scan
 pays for it — plus our own state files); with none, the dropdown has one "Default" entry (id
 "", no preset applied). The default preset is selected if present, else the first. A curated
-plugin not found by the scan gives a greyed card (`installed: false`) whose accent button
-(`install-label`) is **Install**, or **Get it** for one that only has a website (Vital); a
+plugin not found by the scan, or a built-in instrument whose samples aren't downloaded, gives
+a greyed card (`installed: false`) whose accent button (`install-label`) is **Install**,
+**Download** (a built-in's samples), or **Get it** for one that only has a website (Vital); a
 plugin with no install sources keeps a disabled "Not installed". The button calls
-`AppLogic.install-plugin(id)`, handled by `install.rs`'s `Installs` (held by the `Picker`): a
-website-only plugin opens its site (`xdg-open`); otherwise a thread runs
-`live_keys_packages::install` (see `crates/packages` below) while `INSTALL_POLL_INTERVAL`'s
-timer copies its progress onto the card (`installing`, `install-status`,
-`install-progress`, below 0 for an indeterminate bar), which replaces the preset dropdown and
-button. Once packages are in, `Scanner::start_quiet` scans without `AppState.scanning` (the
-picker keeps its cards; the card says "Adding it…"), and when that scan is installed
-`Installs::scanned` lets the card turn active, or shows "Installed, but live-keys didn't find
-the plugin". Failures (the password dialog cancelled, no PackageKit, a download that doesn't
-match its checksum…) show in place of the description for `ERROR_SHOWN`, then the button
-comes back. A plan that ends at the website (no package for this system) opens it too.
+`AppLogic.install-plugin(id)`, which adds it to the **download queue** (below; a website-only
+plugin opens its site with `xdg-open` instead); while queued or running the card shows it
+(`installing`, `install-status` — "Waiting…", "Downloading… 120 of 280 MB", PackageKit's
+status —, `install-progress`, below 0 for an indeterminate bar), in place of the preset
+dropdown and button. A built-in's card turns active once its samples are in (the cards are
+refiltered, which lists its presets); it isn't inserted. A plugin's, once its packages are in:
+`Scanner::start_quiet` scans without `AppState.scanning` (the picker keeps its cards; the card
+says "Adding it…"), and when that scan is installed `Downloads::scanned` lets the card turn
+active, or shows "Installed, but live-keys didn't find the plugin". Failures (the password
+dialog cancelled, no PackageKit, a download that doesn't match its checksum…) show in place of
+the description for `ERROR_SHOWN`, then the button comes back. A plan that ends at the website
+(no package for this system) opens it too.
+
+**The download queue** (`downloads.rs`'s `Downloads`, held by the `Picker`): one queue for
+our instruments' sample sets (`live_keys_builtin::Samples::install`) and curated plugins'
+installs (`live_keys_packages::install`), each item on a thread of its own, one at a time in
+the order asked for — the cards, the "Sounds and plugins" view and the missing-samples dialog
+all add to it and all show it, so each shows what the others started. Per item: waiting,
+running (progress text and fraction: a sample set's megabytes against its estimated size;
+PackageKit's status), a plugin's "Adding it…" until a scan finds it (no longer holding up the
+queue), failed with a message (kept until retried or cancelled). `cancel(id)` drops a waiting
+or failed item and stops a running download; `cancel_all` stops the running one and drops the
+rest. A plugin's install can't be stopped from here (its password dialog can). It also caches
+whether each sample set is installed (`live_keys_builtin::sample_sets`, checked on disk at
+start, after a download and after a removal: `recheck`), so cards and rows don't stat
+thousands of files per refresh. `kick` in `main` refreshes the cards and rows at once and runs
+`INSTALL_POLL_INTERVAL`'s timer while the queue is busy (`Downloads::poll` collects finished
+items and starts the next).
+
+**"Sounds and plugins"** (`sounds.rs`; the view in Settings and the first-start popup are
+still to be drawn, `docs/design/plugins.md` Part D): the data contract is the
+`SoundsAndPlugins` global (`globals.slint`), which both windows have (each its own instance:
+Rust sets the same rows model on both and wires both's callbacks alike). `rows: [AssetRow]`
+(`types.slint`): per built-in sample set (section 0, in the instruments' order: Grand Piano,
+Strings, Brass, Woodwinds, Mallets, Saxophones, Bass — the Electric Piano has none) and per
+curated plugin (section 1: setBfree, Surge XT, Vital): `id` (the plugin id), `name` (the card's
+alias), `detail` (its description), `credit`, `size` (download, or on disk once installed),
+`state` (`AssetState`: not-installed, installed, waiting, running, failed), `progress`,
+`status`, `selected`, `get-it` (website only), `can-remove` and `remove-note` ("In use").
+Totals: `selected-size` ("4.1 GB + 1 plugin"), `selected-count`, `all-selected`, `busy`,
+`message` (a failed removal). Callbacks: `toggle(id)`, `select-all(bool)`,
+`download-selected()` (queues the ticked rows in order), `cancel()` (`cancel_all`),
+`remove(id)`, `get-it(id)`. Every row not installed is ticked until the user unticks it
+(`Sounds::choices`). Plugins count as installed when the scan found them. **Remove** deletes
+a set (`Samples::remove`), refused while its instrument is in a slot (`loaded_instruments`;
+the UI poll timer refreshes the rows when that set changes) or being downloaded. The popup:
+`AppState.show-sounds-popup`, set at start when none of our sample sets is installed and
+`AppConfig.sounds_popup_dismissed` isn't set (`sounds::popup_wanted`; plugins don't count, a
+distribution may ship setBfree), cleared by `AppLogic.dismiss-sounds-popup(dont-show-again)`,
+which with `true` sets that config field.
 
 **`crates/packages`** (`live-keys-packages`, UI-independent, for the cards now and a "Sounds
 and plugins" view later): `recommended.rs` maps a plugin id to its `Sources` — distribution
@@ -278,16 +319,22 @@ a dialog over the whole window (`AppState.download-state`: 1 offered, 2 download
 `DownloadRow`: instrument, credit, "Used by the last session and the scenes …" — three names
 at most, then "and N more" —, size; in a framed list that scrolls past three rows; while downloading the set in progress
 is highlighted, those installed get a check by their size, the one that failed an alert),
-then the total and folder (`download-total`, `~` for the home folder), one `ProgressIndicator` over all sets' files and a status line naming
-the set ("Piano: 12 of 143 files, 120 MB"). One set: "Download samples for Piano?",
+then the total and folder (`download-total`, `~` for the home folder), one `ProgressIndicator` over all sets (weighted by their
+download sizes) and a status line naming the set ("Piano: Downloading… 0.3 of 1.1 GB", or
+"Waiting for the other downloads…" while the queue runs something else first). One set: "Download samples for Piano?",
 "Not now"/"Download"; several (startup's check): "Download samples your scenes use?",
 "Later"/"Download all" ("…your last session uses?" when no scene does); failed: the error, "Close"/"Try again". `SampleDownload` in `main`
 keeps what waits for it (`AfterDownload`: an `Insert` of slot, plugin and preset,
-`RestoreSession`, or `RecallScene`), the sets (`sample_check::Needed`: the `MissingSamples`
-and what uses it), how many are installed and the worker thread (`install_sets`: one set after
-another, stopping at a failure or a cancel; Try again starts from the set that failed); the
-poll timer's `poll_download` updates the progress and rows and, once it's done or cancelled,
-hands what waited to `after_download`: an insert invokes `insert-instrument` again (if the
+`RestoreSession`, or `RecallScene`), the sets (`sample_check::Needed`: the `Samples` and what
+uses it), whether it was started and which sets it queued itself. It runs on the **download
+queue** (below): `start-download` queues every set not installed, in order (one a card queued
+already is followed there, not queued twice; after a failure, the sets not in yet are queued
+again, so Try again resumes from the one that failed, finished ones skipped). The poll
+timer's `poll_download` reads the sets' items: rows and progress; a failure cancels the other
+sets the dialog queued (they stop at the first failure) and shows it; once none of its sets is
+in the queue any more, it hands what waited to `after_download` with whether all are in.
+`cancel-download` cancels what the dialog queued (not a card's download), forgets its sets'
+failures and closes it at once. An insert invokes `insert-instrument` again (if the
 samples are in), which now loads it; a scene is recalled, with or without them. Every scene
 load — a recall (click, number, name, step) or discarding the current scene's changes — goes
 through `recall` in `main` with a `SceneLoad` (as recalled, or as saved), which first checks

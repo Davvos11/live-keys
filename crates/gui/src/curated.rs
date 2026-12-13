@@ -6,7 +6,7 @@ use live_keys_engine::{Engine, PluginFormat, PluginInfo, PresetInfo};
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::InstrumentCard;
-use crate::install::Installs;
+use crate::downloads::Downloads;
 
 /// One curated instrument.
 pub struct Curated {
@@ -117,13 +117,14 @@ pub const CURATED: &[Curated] = &[
 
 /// The cards matching `query` (on alias, description and format), pinned ones
 /// first. `plugins` are the installed ones; the others' cards say so, and offer
-/// to install them (`installs`). A plugin's presets come from `presets` (asked
-/// only for installed plugins).
+/// to install them (`downloads`), as do built-ins whose samples aren't
+/// downloaded. A plugin's presets come from `presets` (asked only for
+/// installed plugins).
 pub fn cards(
     plugins: &[PluginInfo],
     query: &str,
     pinned: &[String],
-    installs: &Installs,
+    downloads: &Downloads,
     mut presets: impl FnMut(&Curated) -> Vec<PresetInfo>,
 ) -> Vec<InstrumentCard> {
     let matching = CURATED.iter().filter(|curated| {
@@ -138,11 +139,12 @@ pub fn cards(
         .into_iter()
         .chain(others)
         .map(|curated| {
-            let installed = plugins.iter().any(|plugin| plugin.id == curated.id);
+            let installed = plugins.iter().any(|plugin| plugin.id == curated.id)
+                && downloads.samples_installed(curated.id) != Some(false);
             let presets = if installed { presets(curated) } else { Vec::new() };
             let mut card = card(curated, installed, pinned.iter().any(|id| id == curated.id), &presets);
             if !installed {
-                installs.show(&mut card);
+                downloads.show(&mut card);
             }
             card
         })

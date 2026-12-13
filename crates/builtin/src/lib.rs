@@ -64,6 +64,8 @@ struct SampleSet {
     dir: fn() -> Option<PathBuf>,
     is_installed: fn(&Path) -> bool,
     install: fn(&Path, &DownloadProgress) -> Result<()>,
+    /// Deletes exactly its files (and the folders that leaves empty).
+    remove: fn(&Path) -> Result<()>,
 }
 
 /// An orchestral family's definition (`live_keys_orchestra::$family::FAMILY`).
@@ -86,9 +88,14 @@ macro_rules! orchestral {
                     name: FAMILY.sample_set,
                     size: |dir| {
                         // In proportion to the files missing (a set grown by
-                        // an update, files deleted by hand).
+                        // an update, files deleted by hand); the whole set's
+                        // once installed.
                         let files = FAMILY.file_count();
-                        let part = |mb: u32| (u64::from(mb) * u64::from(FAMILY.missing_count(dir))).div_ceil(u64::from(files.max(1))).max(1) as u32;
+                        let missing = match FAMILY.missing_count(dir) {
+                            0 => files,
+                            missing => missing,
+                        };
+                        let part = |mb: u32| (u64::from(mb) * u64::from(missing)).div_ceil(u64::from(files.max(1))).max(1) as u32;
                         Size {
                             download_mb: part(FAMILY.download_mb),
                             installed_mb: part(FAMILY.installed_mb),
@@ -99,6 +106,7 @@ macro_rules! orchestral {
                     dir: live_keys_orchestra::samples::default_sample_dir,
                     is_installed: |dir| FAMILY.is_installed(dir),
                     install: |dir, progress| FAMILY.install(dir, progress),
+                    remove: |dir| FAMILY.remove(dir),
                 }),
             },
         }
@@ -120,6 +128,7 @@ const DEFINITIONS: &[Definition] = &[Definition {
             dir: live_keys_piano::default_sample_dir,
             is_installed: live_keys_piano::samples::is_installed,
             install: live_keys_piano::samples::install,
+            remove: live_keys_piano::samples::remove,
         }),
     },
 },
@@ -151,60 +160,86 @@ struct Size {
     credit: &'static str,
 }
 
-/// Samples a built-in instrument needs and doesn't have yet.
+/// A built-in instrument's downloadable samples, and whether they're in.
 #[derive(Clone)]
-pub struct MissingSamples {
-    /// The instrument's name ("Piano").
+pub struct Samples {
+    /// The instrument's plugin id (`builtin:piano`) and name ("Piano").
+    pub plugin_id: String,
     pub instrument: &'static str,
     /// The sample set's name, and who made it under which licence.
     pub name: &'static str,
     pub credit: &'static str,
+    /// What installing them takes now (installed: the whole set's size).
     pub download_mb: u32,
     pub installed_mb: u32,
     /// Files an install writes (for progress).
     pub files: u32,
     /// Where they go.
     pub dir: PathBuf,
+    /// Whether every file is in place.
+    pub installed: bool,
     install: fn(&Path, &DownloadProgress) -> Result<()>,
+    remove: fn(&Path) -> Result<()>,
 }
 
-impl MissingSamples {
+impl Samples {
     /// Downloads and installs them. Blocking (minutes): run it on a thread of
     /// its own; `progress` shows how far it is and can cancel it.
     pub fn install(&self, progress: &DownloadProgress) -> Result<()> {
         (self.install)(&self.dir, progress)
     }
+
+    /// Deletes them: exactly the files of this instrument's manifests, then the
+    /// folders that leaves empty; nothing else in the samples folder. Never
+    /// while an instance of the instrument is alive (it streams from them).
+    pub fn remove(&self) -> Result<()> {
+        (self.remove)(&self.dir)
+    }
+}
+
+/// `plugin_id`'s samples, if it's a built-in instrument that downloads them.
+/// Checks every file on disk.
+pub fn samples(plugin_id: &str) -> Option<Samples> {
+    samples_of(definition(plugin_id).ok()?)
+}
+
+/// Every built-in instrument's downloadable samples, in the instruments' order.
+pub fn sample_sets() -> Vec<Samples> {
+    DEFINITIONS.iter().filter_map(samples_of).collect()
 }
 
 /// The samples `plugin_id` still needs, if it's a built-in instrument that
 /// downloads them and they aren't installed.
-pub fn missing_samples(plugin_id: &str) -> Option<MissingSamples> {
-    let definition = definition(plugin_id).ok()?;
+pub fn missing_samples(plugin_id: &str) -> Option<Samples> {
+    samples(plugin_id).filter(|samples| !samples.installed)
+}
+
+fn samples_of(definition: &Definition) -> Option<Samples> {
     let Core::Sfz { samples: Some(set), .. } = &definition.core else {
         return None;
     };
     let dir = (set.dir)()?;
-    if (set.is_installed)(&dir) {
-        return None;
-    }
     let size = (set.size)(&dir);
-    Some(MissingSamples {
+    Some(Samples {
+        plugin_id: format!("{ID_PREFIX}{}", definition.id),
         instrument: definition.name,
         name: set.name,
         credit: size.credit,
         download_mb: size.download_mb,
         installed_mb: size.installed_mb,
         files: size.files,
+        installed: (set.is_installed)(&dir),
         dir,
         install: set.install,
+        remove: set.remove,
     })
 }
 
 /// The piano's download: the upright's alone once the grand's are in (an
-/// install from before it had the upright).
+/// install from before it had the upright); the whole set once both are.
 fn piano_size(dir: &Path) -> Size {
     use live_keys_piano::samples::*;
-    if grand_installed(dir) {
+    if grand_installed(dir) && !is_installed(dir) {
         Size { download_mb: UPRIGHT_MB, installed_mb: UPRIGHT_MB, files: upright_file_count(), credit: UPRIGHT_CREDIT }
     } else {
         Size { download_mb: DOWNLOAD_MB, installed_mb: INSTALLED_MB, files: file_count(), credit: CREDIT }

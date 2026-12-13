@@ -78,6 +78,16 @@ pub fn install(dir: &Path, progress: &DownloadProgress) -> Result<()> {
     live_keys_orchestra::samples::install(upright_dir(dir)?, UPRIGHT_MANIFEST, progress)
 }
 
+/// Deletes the piano's samples: the grand's from `dir` (`dir` itself too, once
+/// empty), the upright's from beside it, and the folders that leaves empty.
+/// Files that aren't in the manifests stay.
+pub fn remove(dir: &Path) -> Result<()> {
+    let parent = upright_dir(dir)?;
+    let name = PathBuf::from(dir.file_name().context("no folder name")?);
+    live_keys_orchestra::samples::remove_files(parent, manifest().map(|(path, _)| name.join(path)))?;
+    live_keys_orchestra::samples::remove(parent, UPRIGHT_MANIFEST)
+}
+
 fn install_grand(dir: &Path, progress: &DownloadProgress) -> Result<()> {
     let staging = sibling(dir, "download")?;
     if staging.exists() {

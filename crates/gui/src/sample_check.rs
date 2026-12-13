@@ -3,7 +3,7 @@
 //! can add samples to an instrument, and samples can be deleted by hand). Each
 //! missing sample set comes once, with what uses it.
 
-use live_keys_builtin::MissingSamples;
+use live_keys_builtin::Samples;
 
 use crate::scenes;
 use crate::session;
@@ -44,7 +44,7 @@ impl<T> Needed<T> {
 
 /// The sets everything saved needs and doesn't have, in the order first used
 /// (the session first).
-pub fn missing() -> Vec<Needed<MissingSamples>> {
+pub fn missing() -> Vec<Needed<Samples>> {
     let session: Vec<String> = session::load()
         .map(|(_, chains)| {
             chains
@@ -68,7 +68,7 @@ pub fn missing() -> Vec<Needed<MissingSamples>> {
 
 /// The sets loading `stored` (a scene or its draft) needs and doesn't have,
 /// each used by the scene `name`.
-pub fn scene_missing(stored: &scenes::Stored, name: &str) -> Vec<Needed<MissingSamples>> {
+pub fn scene_missing(stored: &scenes::Stored, name: &str) -> Vec<Needed<Samples>> {
     collect(&[], &[(name.to_string(), restored_instruments(stored))], live_keys_builtin::missing_samples)
 }
 

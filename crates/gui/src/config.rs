@@ -44,6 +44,8 @@ pub struct AppConfig {
     /// Whether the main window was fullscreen; it opens that way next time.
     #[serde(default)]
     pub fullscreen: bool,
+    /// "Don't show this again" in the first-start "Sounds and plugins" popup.
+    pub sounds_popup_dismissed: bool,
 }
 
 /// The control surfaces panel.
@@ -203,7 +205,13 @@ fn config_path() -> Option<PathBuf> {
 }
 
 /// `config.json`, versioned (see `migrate`).
-pub const FORMAT: Format = Format { name: "config", migrations: &[] };
+pub const FORMAT: Format = Format { name: "config", migrations: &[add_sounds_popup_dismissed] };
+
+/// Version 2 remembers whether the first-start popup was turned off: not yet.
+fn add_sounds_popup_dismissed(json: &mut serde_json::Value) -> Result<()> {
+    json.as_object_mut().context("not an object")?.insert("sounds_popup_dismissed".into(), false.into());
+    Ok(())
+}
 
 /// Loads the saved config (upgraded if it's from an older version), or a default
 /// (empty) one if none exists yet. One that can't be read is kept beside it as

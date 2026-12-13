@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
 use crate::{
-    AppState, AppWindow, SettingsWindow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SurfaceControlView, SurfaceView, ParamRow, PickerRow, InstrumentCard, PresetRow,
+    AppState, AppWindow, SettingsWindow, SoundsAndPlugins, AssetRow, AssetState, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SurfaceControlView, SurfaceView, ParamRow, PickerRow, InstrumentCard, PresetRow,
     SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, LearnControl, LearnLevel, ColourPair,
     LearnTargetRow,
 };
@@ -115,7 +115,23 @@ macro_rules! slint_struct {
 }
 
 slint_struct!(PickerRow { id, name, format, pinned, after_pinned });
-slint_struct!(InstrumentCard { id, name, description, format, artwork, pinned, installed, presets, preset_ids, preset_index });
+slint_struct!(InstrumentCard {
+    id, name, description, format, artwork, pinned, installed, install_label, installing, install_status, install_progress, presets,
+    preset_ids, preset_index,
+});
+slint_struct!(AssetRow { id, section, name, detail, credit, size, state, progress, status, selected, get_it, can_remove, remove_note });
+
+impl ToSlint for AssetState {
+    fn write_slint(&self, out: &mut String, _indent: usize) {
+        out.push_str(match self {
+            AssetState::NotInstalled => "AssetState.not-installed",
+            AssetState::Installed => "AssetState.installed",
+            AssetState::Waiting => "AssetState.waiting",
+            AssetState::Running => "AssetState.running",
+            AssetState::Failed => "AssetState.failed",
+        });
+    }
+}
 slint_struct!(ParamRow {
     param_id, name, heading, kind, min_value, max_value, steps, logarithmic, value, text, choices,
     choice_values, choice_index,
@@ -169,7 +185,7 @@ pub fn generate(app: &AppWindow, settings: &SettingsWindow, params_window: (Shar
          // (see `src/mock_data.rs`), for the editor's preview: `AppState` and `ParamsWindow` fall\n\
          // back to these when `Platform.uses-mock-data`. Regenerate rather than edit by hand.\n\n\
          import { PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, MidiDeviceRow, MidiInputRow, \
-         SceneRow, SlotState, SurfaceView, SurfaceControlView, LearnControl, LearnTargetRow, PanelPoolRow, LearnParamRow } \
+         SceneRow, SlotState, SurfaceView, SurfaceControlView, LearnControl, LearnTargetRow, PanelPoolRow, LearnParamRow, AssetRow, AssetState } \
          from \"types.slint\";\n\n\
          export global MockData {\n",
     );
@@ -195,6 +211,12 @@ pub fn generate(app: &AppWindow, settings: &SettingsWindow, params_window: (Shar
     property(&mut out, "[string]", "discovered-plugins", &settings.get_discovered_plugins());
     property(&mut out, "[PickerRow]", "picker-rows", &state.get_picker_rows());
     property(&mut out, "[InstrumentCard]", "picker-cards", &state.get_picker_cards());
+    let sounds = app.global::<SoundsAndPlugins>();
+    property(&mut out, "[AssetRow]", "asset-rows", &sounds.get_rows());
+    property(&mut out, "string", "asset-selected-size", &sounds.get_selected_size());
+    property(&mut out, "int", "asset-selected-count", &sounds.get_selected_count());
+    property(&mut out, "bool", "asset-all-selected", &sounds.get_all_selected());
+    property(&mut out, "bool", "asset-busy", &sounds.get_busy());
     property(&mut out, "[SlotState]", "slots", &state.get_slots());
     property(&mut out, "int", "preset-browser-key", &state.get_preset_browser_key());
     property(&mut out, "[PresetRow]", "preset-rows", &state.get_preset_rows());

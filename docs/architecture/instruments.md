@@ -273,7 +273,8 @@ tarball's own bytes aren't guaranteed stable, its files are; only listed files a
 written), then swapped in for `<dir>` — skipped when they're all there; then the upright's
 (`upright.sha256`) file by file into the `vcsl/` folder beside it, through the orchestra's
 `samples::install`. `is_installed` = every listed file of both present (a manual `git clone`
-counts); a `DownloadProgress` is shared with the caller. Blocking:
+counts); a `DownloadProgress` is shared with the caller. `remove` deletes both manifests'
+files (the grand's folder too, once empty). Blocking:
 run it on a thread. `cargo run -p live-keys-piano --example install_samples --release --
 [folder]` does it from the command line.
 
@@ -284,7 +285,7 @@ Sampled orchestral instruments (design: `docs/design/own-plugins.md` §4), one p
 `FAMILIES`: Strings, Brass, Woodwinds, Mallets, Saxophones, Bass —, each with its own download.
 `family.rs`: a `Family` is data — id, name, its SFZ and sample manifest (compiled in), sample
 set name and credit, voices, download size, controls and the controller each drives, presets —
-with `file_count`/`is_installed`/`install`/`load(sample_dir, preload)` (as the piano's); the
+with `file_count`/`is_installed`/`install`/`remove`/`load(sample_dir, preload)` (as the piano's); the
 same control always drives the same controller in every family's SFZ (200 instrument or
 section, 201 articulation, 202 dynamics, 203 brightness, 204 tune, 205 width, 206 attack, 207
 release, 208 expression, 209 layers — beyond MIDI's 0–127, so a keyboard's knobs can't move
@@ -301,8 +302,8 @@ pinned commit (VSCO's repository is 3.2 GB, a family needs a part of it), into o
 start with the source's folder, which picks the repository. `install` fetches only the missing
 files, four at a time, each as `<name>.part`, checked, then renamed — so a file under its own
 name is complete, `is_installed` is every listed file present, and an interrupted install picks
-up where it stopped. Same TLS set-up as the piano's (rustls with the system's certificates,
-aws-lc-rs).
+up where it stopped. `remove` deletes a manifest's files and the folders that leaves empty.
+Same TLS set-up as the piano's (rustls with the system's certificates, aws-lc-rs).
 
 **The SFZs are generated** by the Python scripts in `gen/` (one per family on a shared
 `sfzgen.py`; steps in `gen/README.md`) from the sources' own SFZ files — their key and velocity
@@ -381,11 +382,18 @@ around a `Box<dyn Engine>`: renders between MIDI events' frame offsets; `set_par
 — a `Weak` per core — while any instance holds it), and handles presets: shipped ones (`shipped\t<name>` ids) and user ones as files in
 the core's state format (`<data dir>/live-keys/presets/<core id>/<name>.lkpreset`, `file\t<path>`
 ids); state files (`.lkstate`, for slot presets and the session) are the same format.
-`missing_samples(plugin id)` is a core's sample set (`SampleSet` in its definition) if it
-isn't installed: a `MissingSamples` (names, and the credit, sizes and file count of what's
-still to fetch — `SampleSet.size` of the folder: an orchestral family's in proportion to its
-files missing, the piano's the upright's alone when the grand's are in —, folder) whose `install(&DownloadProgress)`
-downloads it. A set that grows in an update (the piano's upright) counts as not installed
-until the new files are in; the GUI offers them when a saved session needs them.
+`samples(plugin id)` is a core's sample set (`SampleSet` in its definition), checked on
+disk: a `Samples` (plugin id, names, and the credit, sizes and file count of what's still to
+fetch — `SampleSet.size` of the folder: an orchestral family's in proportion to its files
+missing, the piano's the upright's alone when the grand's are in; the whole set's once
+installed —, folder, `installed`) whose `install(&DownloadProgress)` downloads it and
+`remove()` deletes it: exactly the files of its manifests (the piano's two; no file is in two
+manifests, though families share source folders), with any `.part` beside them, then the
+folders that leaves empty, nothing else (the orchestra's `samples::remove_files`, unit-tested
+on a temp folder). Never remove a set while an instance of its instrument is alive (it
+streams from the files): the GUI checks the rack first. `sample_sets()` lists every set, in
+the instruments' order; `missing_samples(plugin id)` is `samples` when not installed. A set
+that grows in an update (the piano's upright) counts as not installed until the new files are
+in; the GUI offers them when a saved session needs them.
 Parameters are the controls: id = index, symbol = the control's symbol, values in its range
 (a choice: 0, 1, …), `group` = the control's group.

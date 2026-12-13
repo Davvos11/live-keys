@@ -59,6 +59,52 @@ export struct InstrumentCard {
     preset-index: int,
 }
 
+// Where an `AssetRow` is.
+export enum AssetState {
+    // Not on this computer: a checkbox (or "Get it"), selected at first.
+    not-installed,
+    // In place: "Installed" (and, for our samples, "Remove").
+    installed,
+    // Queued behind another download.
+    waiting,
+    // Downloading or installing (`AssetRow.progress`, `status`).
+    running,
+    // The last try failed (`AssetRow.status` says why); a checkbox again.
+    failed,
+}
+
+// One row of the "Sounds and plugins" view (Settings tab and first-start
+// popup): one of our instruments' sample sets, or a curated plugin.
+export struct AssetRow {
+    // The plugin id (a built-in's for its samples): what the callbacks take.
+    id: string,
+    // 0: our instruments (sample sets), 1: plugins.
+    section: int,
+    // "Grand Piano", "Surge XT"; a line about it; for samples, who made them
+    // under which licence ("" for plugins).
+    name: string,
+    detail: string,
+    credit: string,
+    // Samples: what the download takes ("280 MB", "1.1 GB"), or once
+    // installed what they take on disk; "" for plugins.
+    size: string,
+    state: AssetState,
+    // While running: how far (0 to 1; below 0 when not known).
+    progress: float,
+    // While waiting or running, what's happening ("Downloading… 120 of 280
+    // MB"); when failed, why.
+    status: string,
+    // Ticked for "Download selected"; only rows not installed (nor waiting or
+    // running) and without `get-it` are ever selected.
+    selected: bool,
+    // Only its website has it (Vital): "Get it" instead of a checkbox.
+    get-it: bool,
+    // Installed samples that can be removed now; if not, `remove-note` says
+    // why ("In use": an instrument in the rack streams from them).
+    can-remove: bool,
+    remove-note: string,
+}
+
 export struct ParamRow {
     param-id: int,
     name: string,

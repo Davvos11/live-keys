@@ -53,6 +53,12 @@ impl Family {
         samples::install(dir, self.manifest, progress)
     }
 
+    /// Deletes its samples from `dir` (no other family's: no file is in two
+    /// manifests), and the folders that leaves empty.
+    pub fn remove(&self, dir: &Path) -> Result<()> {
+        samples::remove(dir, self.manifest)
+    }
+
     /// Loads the instrument from the sample folder: streaming its samples
     /// (`Preload::default()`), or whole for offline rendering.
     pub fn load(&self, sample_dir: &Path, preload: Preload) -> Result<Instrument> {

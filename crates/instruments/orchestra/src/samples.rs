@@ -139,6 +139,46 @@ pub fn install(dir: &Path, manifest: &'static str, progress: &DownloadProgress) 
     Ok(())
 }
 
+/// Deletes `manifest`'s files from `dir` (with any half-downloaded `.part`
+/// beside them), then the folders that leaves empty. Nothing else is touched.
+pub fn remove(dir: &Path, manifest: &'static str) -> Result<()> {
+    remove_files(dir, files(manifest).map(|(path, _)| PathBuf::from(path)))
+}
+
+/// Deletes these files (paths from `dir`, each with any `.part` beside it),
+/// then the folders under `dir` that leaves empty; `dir` itself stays. Files
+/// already gone are fine.
+pub fn remove_files(dir: &Path, paths: impl IntoIterator<Item = PathBuf>) -> Result<()> {
+    let mut folders = std::collections::BTreeSet::new();
+    for path in paths {
+        if path.as_os_str().is_empty() || !path.components().all(|c| matches!(c, Component::Normal(_))) {
+            bail!("a bad path among the files to remove: {}", path.display());
+        }
+        let target = dir.join(&path);
+        let part = target.with_file_name(format!("{}.part", target.file_name().context("no file name")?.to_string_lossy()));
+        for file in [&target, &part] {
+            match std::fs::remove_file(file) {
+                Ok(()) => {}
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) => return Err(err).with_context(|| format!("deleting {}", file.display())),
+            }
+        }
+        let mut folder = path.parent();
+        while let Some(f) = folder.filter(|f| !f.as_os_str().is_empty()) {
+            folders.insert(f.to_path_buf());
+            folder = f.parent();
+        }
+    }
+    // Deepest first, so a folder's empty subfolders are gone before it;
+    // `remove_dir` only removes empty ones.
+    let mut folders: Vec<PathBuf> = folders.into_iter().collect();
+    folders.sort_by_key(|f| std::cmp::Reverse(f.components().count()));
+    for folder in folders {
+        let _ = std::fs::remove_dir(dir.join(folder));
+    }
+    Ok(())
+}
+
 fn fetch(agent: &ureq::Agent, dir: &Path, path: &str, hash: &str, progress: &DownloadProgress) -> Result<()> {
     let target = dir.join(path);
     let parent = target.parent().context("a file without a folder")?;
@@ -228,5 +268,30 @@ mod tests {
             "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/28092772094b2d9f1148d84cea97f4545b8c687d/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_A%230_v1_rr1.wav"
         );
         assert_eq!(url("elsewhere/a.wav"), None);
+    }
+
+    #[test]
+    fn removing_deletes_only_listed_files_and_the_folders_left_empty() {
+        let dir = std::env::temp_dir().join(format!("live-keys-remove-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let write = |path: &str| {
+            let path = dir.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"x").unwrap();
+        };
+        // Ours, a half-download of ours, and another set's file in a shared folder.
+        write("vsco2/Brass/Horn/a.wav");
+        write("vsco2/Brass/Horn/b.wav.part");
+        write("vsco2/Brass/Tuba/c.wav");
+        write("vsco2/Strings/d.wav");
+        write("notes.txt");
+        let manifest: &'static str = "h  vsco2/Brass/Horn/a.wav\nh  vsco2/Brass/Horn/b.wav\nh  vsco2/Brass/Tuba/c.wav\n";
+        remove(&dir, manifest).unwrap();
+        assert!(!dir.join("vsco2/Brass").exists());
+        assert!(dir.join("vsco2/Strings/d.wav").is_file() && dir.join("notes.txt").is_file());
+        // Again: nothing left to delete is fine; a path out of the folder isn't.
+        remove(&dir, manifest).unwrap();
+        assert!(remove_files(&dir, [PathBuf::from("../notes.txt")]).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
