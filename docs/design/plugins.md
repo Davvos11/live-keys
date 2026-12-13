@@ -625,6 +625,22 @@ Decided 2026-12-12 (supersedes the window above where they differ):
 - **One "Sounds and plugins" view, two places**: a Settings tab and a first-run onboarding
   popup share the same code and design. It lists our instruments' samples (download, remove,
   size) and the curated third-party plugins (install buttons), each selectable, with "all".
+  Decided 2026-12-13:
+  - **Settings gets tabs**: "Sounds and plugins" first, then "Plugin folders" (today's page:
+    folders, Rescan, discovered plugins) and "About" (the Slint attribution).
+  - **Rows have a checkbox**, plus "Select all" and one primary "Download selected (size)"
+    button that runs them in order. Installed rows show "Installed" instead of a checkbox;
+    our sample sets also get "Remove" (distribution packages are removed with the system's
+    software app). Vital has "Get it" instead of a checkbox.
+  - **The popup preselects everything** (about 4.2 GB of samples plus Surge XT) and comes
+    back on every start, while nothing of it is installed, until the user downloads
+    something or ticks "Don't show this again". A scene's missing samples keep their own
+    dialog.
+  - **The instrument picker's cards follow**: a built-in instrument without its samples is
+    greyed out like a plugin that isn't installed, with "Download" instead of Insert; the
+    progress shows on the card and it turns active when done (it isn't inserted). Downloads
+    from the cards and from the view share one queue, so either shows the other's.
+  - Design: Penpot boards "Sounds and plugins 1", "Settings 1–3" and "Add instrument 4".
   - **Startup's sample check (built 2026-12-13):** on every start, before the session is
     restored, the session, every scene and every scene's draft are checked for built-in
     instruments without their samples; one dialog lists each missing set with what uses it
