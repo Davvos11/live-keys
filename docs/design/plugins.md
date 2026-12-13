@@ -675,8 +675,8 @@ effect pickers lost the category tabs: search and the list for one kind.
 **Installing from the cards (built 2026-12-13, phase 1):** a greyed card's button is
 **Install** (PackageKit: the distribution's package, else the vendor's pinned `.deb`) or **Get
 it** (Vital: opens its site); progress shows on the card, then a quiet rescan turns it active
-(`crates/packages`, `docs/architecture/gui.md`). Not yet: the plugin-archive download without
-PackageKit, Fedora/Arch package names, the "Sounds and plugins" view.
+(`crates/packages`, `docs/architecture/gui.md`). Since built: the "Sounds and plugins" view,
+the Fedora/Arch package names and the plugin download (below).
 
 **Installing, the remaining parts (research, 2026-12-13):**
 
@@ -700,17 +700,29 @@ PackageKit, Fedora/Arch package names, the "Sounds and plugins" view.
   hardly anyone has it installed (Discover lists it as an optional, "not recommended"
   dependency), so on Arch the plugin download is the main path. openSUSE has most of these
   only in the extra `multimedia:proaudio` repository: not worth supporting.
-- **The plugin download** (no PackageKit, Windows, macOS): pinned URL plus our own SHA-256 per
+- **The plugin download** (built 2026-12-13, Linux archives filled in: Surge XT, Sledge
+  Distortion; `crates/packages/src/archive.rs`, `docs/architecture/gui.md`; the package names
+  above are in `recommended.rs`) (no PackageKit, Windows, macOS): pinned URL plus our own SHA-256 per
   plugin and platform (most vendors publish no checksums; Sledge has `SHA256SUMS`, Surge MD5
   only), unpacked into the per-user plugin folders (`~/.clap`, `~/.vst3`, `~/.lv2`;
   Windows `%LOCALAPPDATA%\Programs\Common\{VST3,CLAP}`; macOS
   `~/Library/Audio/Plug-Ins/{VST3,CLAP}`, per the VST3 and CLAP specs).
   - Downloadable: Surge XT (Linux/Windows/macOS archives; its "plugins only" archives lack the
-    factory data, which comes from the full archive or `surge-xt-portable-content`; where it
-    looks for that data on Linux is unverified), Sledge Distortion (tar.gz/zip, VST3 only;
+    factory data, which comes from the full archive or `surge-xt-portable-content`), Sledge Distortion (tar.gz/zip, VST3 only;
     now 2.6.0), Dragonfly and ZAM (tar.xz/zip; macOS only as `.dmg`), setBfree and AVL Drums
     (x42-plugins.com tarballs for Linux; Windows/macOS installers only), LSP (Linux `.7z`
     only; Windows builds are sold).
+  - **Surge's factory data on Linux** (checked 2026-12-13 in its 1.3.4 source,
+    `SurgeStorage.cpp` and sst-plugininfra's `paths_linux.cpp`): a `SurgeXTData` folder in the
+    binary's folder or any parent (portable mode), else the first existing of
+    `$XDG_DATA_HOME/Surge XT`, `$XDG_DATA_HOME/surge-xt` (`~/.local/share/…` without
+    `XDG_DATA_HOME`), then `/usr/share/surge-xt` (or its build prefix). So we download the full
+    Linux archive (351 MB; one file, one checksum) and take `lib/clap/Surge XT.clap` into
+    `~/.clap` and `share/surge-xt` into `~/.local/share/surge-xt` (385 MB). Tested with
+    `/usr/lib/clap` and `/usr/share/surge-xt` hidden: 2,973 presets and "Init Saw" with the
+    data, 0 presets without. Surge keeps the user's own patches elsewhere (`~/.Surge XT` or
+    `~/Documents/Surge XT`); Remove leaves them. A data folder the user already has (not ours)
+    is kept and used; a plugin file that isn't ours stops the install.
   - Not downloadable: Vital (account), Vitalium (no binaries), Calf and Guitarix (source).
   - Formats to unpack: tar.gz, tar.xz, zip (and 7z only for LSP). Extraction must keep modes
     and symlinks (macOS bundle signatures break otherwise).

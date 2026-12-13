@@ -14,7 +14,15 @@ sha2 = "0.11"
 # PackageKit's D-Bus API, blocking (run on a worker thread). The major version others in the
 # tree already use.
 zbus = "5"
-serde = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The plugin download's archives: tar.gz, tar.xz and zip, unpacked by our own code
+# (modes and symlinks kept, nothing outside the target). Pure Rust, no system libraries.
+tar = "0.4"
+flate2 = "1"
+lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "xz"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+tempfile = "3"
 # As the sample downloads (crates/instruments/orchestra): TLS with the system's certificates,
 # aws-lc-rs as rustls' crypto.
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }

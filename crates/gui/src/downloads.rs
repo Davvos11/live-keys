@@ -10,8 +10,10 @@
 //!
 //! It also keeps whether each sample set is installed, checked on disk at start
 //! and after a download or a removal, so the cards and the view don't stat
-//! thousands of files on every refresh; and removes sample sets, each on a
-//! thread of its own (not queued: deleting is quick, but not instant).
+//! thousands of files on every refresh, and which plugins were installed from
+//! their archives (`live_keys_packages::archive`); and removes sample sets and
+//! those plugins, each on a thread of its own (not queued: deleting is quick,
+//! but not instant). A removed plugin, too, waits for a scan.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -20,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use live_keys_builtin::{DownloadProgress, Samples};
 use live_keys_engine::{PluginFormat, PluginInfo};
-use live_keys_packages::{Outcome, Progress, Sources};
+use live_keys_packages::{Outcome, Progress};
 use slint::{Model, VecModel};
 
 use crate::InstrumentCard;
@@ -32,8 +34,12 @@ pub const ERROR_SHOWN: Duration = Duration::from_secs(8);
 pub struct Downloads {
     items: RefCell<Vec<Item>>,
     sets: RefCell<Vec<Samples>>,
-    /// Sample sets being removed, by plugin id.
+    /// The plugins installed from their archives (which Remove can delete).
+    archived: RefCell<Vec<String>>,
+    /// Sample sets and plugins being removed, by plugin id.
     removals: RefCell<Vec<(String, std::thread::JoinHandle<anyhow::Result<()>>)>>,
+    /// Plugins removed since the last scan started: one is needed.
+    removed: RefCell<Vec<String>>,
     /// Why the last removal failed or was refused ("" if it didn't).
     message: RefCell<String>,
 }
@@ -47,7 +53,8 @@ struct Item {
 
 enum Work {
     Samples(Samples),
-    Plugin(&'static Sources),
+    /// A curated plugin's install (`live_keys_packages::install`).
+    Plugin,
 }
 
 enum State {
@@ -87,7 +94,9 @@ impl Downloads {
         Self {
             items: RefCell::default(),
             sets: RefCell::new(live_keys_builtin::sample_sets()),
+            archived: RefCell::new(live_keys_packages::archive::installed()),
             removals: RefCell::default(),
+            removed: RefCell::default(),
             message: RefCell::default(),
         }
     }
@@ -100,6 +109,11 @@ impl Downloads {
     /// Whether `plugin_id`'s samples are installed; `None` if it has none to download.
     pub fn samples_installed(&self, plugin_id: &str) -> Option<bool> {
         self.sets.borrow().iter().find(|set| set.plugin_id == plugin_id).map(|set| set.installed)
+    }
+
+    /// Whether `plugin_id` was installed from its archive (and can be removed).
+    pub fn archive_installed(&self, plugin_id: &str) -> bool {
+        self.archived.borrow().iter().any(|id| id == plugin_id)
     }
 
     /// Checks `plugin_id`'s samples on disk again (after a download or removal).
@@ -129,7 +143,7 @@ impl Downloads {
                 open_website(sources.website.expect("website_only"));
                 return false;
             }
-            Work::Plugin(sources)
+            Work::Plugin
         };
         let mut items = self.items.borrow_mut();
         if let Some(index) = items.iter().position(|item| item.id == plugin_id) {
@@ -150,11 +164,16 @@ impl Downloads {
         self.removals.borrow().iter().any(|(id, _)| id == plugin_id)
     }
 
-    /// Starts removing `plugin_id`'s samples on a thread (the caller checked
-    /// the rack doesn't use them); refused while they're queued, downloading
-    /// or being removed. From now on they count as not installed; `poll`
-    /// checks them on disk once it's done.
+    /// Starts removing `plugin_id`'s samples, or the plugin if it was
+    /// installed from its archive, on a thread (the caller checked the rack
+    /// doesn't use them); refused while they're queued, downloading or being
+    /// removed. From now on samples count as not installed; `poll` checks them
+    /// on disk once it's done (and asks for a scan after a plugin).
     pub fn remove(&self, plugin_id: &str) {
+        if !self.sets.borrow().iter().any(|set| set.plugin_id == plugin_id) {
+            self.remove_plugin(plugin_id);
+            return;
+        }
         let refusal = if self.removing(plugin_id) {
             Some("being removed")
         } else if self.items.borrow().iter().any(|item| item.id == plugin_id && !matches!(item.state, State::Failed { .. })) {
@@ -175,6 +194,26 @@ impl Downloads {
         let worker = std::thread::Builder::new()
             .name("sample-removal".into())
             .spawn(move || samples.remove())
+            .expect("failed to spawn the removal thread");
+        self.removals.borrow_mut().push((plugin_id.to_string(), worker));
+    }
+
+    fn remove_plugin(&self, plugin_id: &str) {
+        if !self.archive_installed(plugin_id) {
+            return;
+        }
+        if self.removing(plugin_id)
+            || self.items.borrow().iter().any(|item| item.id == plugin_id && !matches!(item.state, State::Failed { .. }))
+        {
+            *self.message.borrow_mut() = "It's being installed or removed".into();
+            return;
+        }
+        self.message.borrow_mut().clear();
+        self.items.borrow_mut().retain(|item| item.id != plugin_id);
+        let id = plugin_id.to_string();
+        let worker = std::thread::Builder::new()
+            .name("plugin-removal".into())
+            .spawn(move || live_keys_packages::archive::remove(&id))
             .expect("failed to spawn the removal thread");
         self.removals.borrow_mut().push((plugin_id.to_string(), worker));
     }
@@ -209,14 +248,14 @@ impl Downloads {
                 };
                 State::Downloading { progress, worker }
             }
-            Work::Plugin(sources) => {
+            Work::Plugin => {
                 let progress = Arc::new(Progress::default());
-                let sources: &'static Sources = sources;
+                let id = item.id.clone();
                 let worker = {
                     let progress = progress.clone();
                     std::thread::Builder::new()
                         .name("install".into())
-                        .spawn(move || live_keys_packages::install(sources, &progress))
+                        .spawn(move || live_keys_packages::install(&id, &progress))
                         .expect("failed to spawn the install thread")
                 };
                 State::Installing { progress, worker }
@@ -262,15 +301,22 @@ impl Downloads {
             finished
         };
         for (id, worker) in finished {
+            let samples = self.samples_installed(&id).is_some();
+            let what = if samples { "the samples" } else { "the plugin" };
             match worker.join().unwrap_or_else(|_| Err(anyhow::anyhow!("the removal stopped unexpectedly"))) {
-                Ok(()) => log::info!("removed the samples for {id}"),
+                Ok(()) => log::info!("removed {what} for {id}"),
                 Err(err) => {
-                    log::error!("removing the samples for {id}: {err:#}");
-                    *self.message.borrow_mut() = format!("Couldn't remove all of the samples: {err:#}");
+                    log::error!("removing {what} for {id}: {err:#}");
+                    *self.message.borrow_mut() = format!("Couldn't remove all of {what}: {err:#}");
                 }
             }
-            self.recheck(&id);
-            polled.sets_changed = true;
+            if samples {
+                self.recheck(&id);
+                polled.sets_changed = true;
+            } else {
+                *self.archived.borrow_mut() = live_keys_packages::archive::installed();
+                self.removed.borrow_mut().push(id);
+            }
         }
         let mut items = self.items.borrow_mut();
         let mut index = 0;
@@ -308,6 +354,7 @@ impl Downloads {
                     }
                 }
                 State::Installing { worker, .. } => {
+                    *self.archived.borrow_mut() = live_keys_packages::archive::installed();
                     item.state = match worker.join() {
                         Ok(Ok(Outcome::Installed | Outcome::AlreadyInstalled)) => State::NeedsScan,
                         Ok(Ok(Outcome::Website(url))) => {
@@ -325,18 +372,21 @@ impl Downloads {
             }
             index += 1;
         }
-        polled.needs_scan = items.iter().any(|item| matches!(item.state, State::NeedsScan));
+        polled.needs_scan =
+            items.iter().any(|item| matches!(item.state, State::NeedsScan)) || !self.removed.borrow().is_empty();
         drop(items);
         self.advance();
         polled
     }
 
-    /// The formats of the installs that need a scan, from their plugin ids:
-    /// only those are scanned (`Engine::rescan`).
+    /// The formats of the installs (and plugin removals) that need a scan,
+    /// from their plugin ids: only those are scanned (`Engine::rescan`).
     pub fn scan_formats(&self) -> Vec<PluginFormat> {
         let mut formats = Vec::new();
-        for item in self.items.borrow().iter().filter(|item| matches!(item.state, State::NeedsScan)) {
-            let format = live_keys_engine::plugin_format(&item.id);
+        let items = self.items.borrow();
+        let installed = items.iter().filter(|item| matches!(item.state, State::NeedsScan)).map(|item| &item.id);
+        for id in installed.chain(self.removed.borrow().iter()) {
+            let format = live_keys_engine::plugin_format(id);
             if !formats.contains(&format) {
                 formats.push(format);
             }
@@ -346,6 +396,7 @@ impl Downloads {
 
     /// A scan for the installs that need one has started.
     pub fn scan_started(&self) {
+        self.removed.borrow_mut().clear();
         for item in self.items.borrow_mut().iter_mut() {
             if matches!(item.state, State::NeedsScan) {
                 item.state = State::Scanning;

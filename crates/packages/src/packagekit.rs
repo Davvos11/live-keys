@@ -36,20 +36,28 @@ pub struct PackageKit {
 }
 
 impl PackageKit {
-    /// Connects to the system bus; fails if PackageKit isn't on it.
-    pub fn connect() -> Result<Self> {
-        let unavailable = "PackageKit isn't available on this system, so live-keys can't install packages";
-        let connection = Connection::system().map_err(|err| {
-            log::warn!("no system D-Bus: {err}");
-            anyhow!(unavailable)
-        })?;
+    /// Connects to PackageKit on the system bus; `None` if it isn't there (no
+    /// system bus, its name neither owned nor activatable) or doesn't answer
+    /// (logged): installs then go another way.
+    pub fn connect() -> Option<Self> {
+        let connection = Connection::system().map_err(|err| log::warn!("no system D-Bus: {err}")).ok()?;
+        let dbus = zbus::blocking::fdo::DBusProxy::new(&connection).map_err(|err| log::warn!("D-Bus: {err}")).ok()?;
+        let name = zbus::names::BusName::try_from(SERVICE).expect("a valid bus name");
+        let owned = dbus.name_has_owner(name).unwrap_or(false);
+        let activatable = || dbus.list_activatable_names().is_ok_and(|names| names.iter().any(|name| name.as_str() == SERVICE));
+        if !owned && !activatable() {
+            log::info!("no PackageKit on the system bus");
+            return None;
+        }
         let packagekit = Self { connection };
         // Activates the service if it isn't running.
-        packagekit.distro_id().map_err(|err| {
-            log::warn!("no PackageKit: {err:#}");
-            anyhow!(unavailable)
-        })?;
-        Ok(packagekit)
+        match packagekit.distro_id() {
+            Ok(_) => Some(packagekit),
+            Err(err) => {
+                log::warn!("PackageKit doesn't answer: {err:#}");
+                None
+            }
+        }
     }
 
     /// `name;version;arch`, e.g. `ubuntu;26.04;x86_64`.

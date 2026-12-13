@@ -29,8 +29,8 @@ pub struct Sounds {
     seen: RefCell<Vec<String>>,
     /// Ticks the user changed, by id; otherwise every row that can be ticked is.
     choices: RefCell<HashMap<String, bool>>,
-    /// The built-in instruments loaded in the rack, by plugin id: their
-    /// samples can't be removed.
+    /// The instruments loaded in the rack, by plugin id: their samples (or
+    /// the plugin) can't be removed.
     in_use: RefCell<Vec<String>>,
     /// Download sizes of the sample rows, by id (for the total).
     sizes: RefCell<HashMap<String, u32>>,
@@ -77,7 +77,7 @@ impl Sounds {
         self.popup_rows.iter().any(|row| row.state != AssetState::Installed)
     }
 
-    /// Sets the built-in instruments in the rack; returns whether that changed.
+    /// Sets the instruments in the rack; returns whether that changed.
     pub fn set_in_use<'a>(&self, ids: impl Iterator<Item = &'a str> + Clone) -> bool {
         let mut in_use = self.in_use.borrow_mut();
         if in_use.iter().map(String::as_str).eq(ids.clone()) {
@@ -144,13 +144,19 @@ impl Sounds {
             let sources = live_keys_packages::sources(curated.id);
             let installed = plugins.iter().any(|plugin| plugin.id == curated.id);
             let get_it = !installed && sources.is_some_and(|sources| sources.website_only());
+            let state = state(downloads.shown(curated.id), installed);
+            // Only one installed from its archive can be removed from here.
+            let removable = state == AssetState::Installed && downloads.archive_installed(curated.id);
+            let in_use = self.in_use(curated.id);
             let mut row = AssetRow {
                 id: curated.id.into(),
                 section: 1,
                 name: curated.alias.into(),
                 detail: curated.description.into(),
-                state: state(downloads.shown(curated.id), installed),
+                state,
                 get_it,
+                can_remove: removable && !in_use,
+                remove_note: if removable && in_use { "In use".into() } else { "".into() },
                 ..Default::default()
             };
             progress(&mut row, downloads.shown(curated.id));

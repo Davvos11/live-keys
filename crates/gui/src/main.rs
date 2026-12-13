@@ -2319,17 +2319,23 @@ fn main() -> anyhow::Result<()> {
                 kick();
             })
         };
-        // Removes a set on a thread (`Downloads::remove`), unless an
-        // instrument in the rack streams from it.
+        // Removes a set, or a plugin installed from its archive, on a thread
+        // (`Downloads::remove`), unless an instrument in the rack uses it.
         let remove: Rc<dyn Fn(&str)> = {
             let picker = picker.clone();
             let engine = engine.clone();
             let config = config.clone();
             let kick = kick.clone();
             Rc::new(move |id| {
-                let Some(samples) = live_keys_builtin::samples(id) else { return };
+                let name = match live_keys_builtin::samples(id) {
+                    Some(samples) => samples.instrument.to_string(),
+                    None if picker.downloads.archive_installed(id) => {
+                        curated::CURATED.iter().find(|curated| curated.id == id).map_or(id, |curated| curated.alias).to_string()
+                    }
+                    None => return,
+                };
                 if loaded_instruments(&engine.borrow()).any(|loaded| loaded == id) {
-                    picker.downloads.set_message(format!("{} is in use: remove it from the rack first", samples.instrument));
+                    picker.downloads.set_message(format!("{name} is in use: remove it from the rack first"));
                 } else {
                     picker.downloads.remove(id);
                     // Its card greys out, showing the removal.
@@ -3561,9 +3567,8 @@ fn main() -> anyhow::Result<()> {
         let refresh_sounds = refresh_sounds.clone();
         poll_timer.start(slint::TimerMode::Repeated, UI_POLL_INTERVAL, move || {
             learn.poll();
-            // Samples of an instrument in the rack can't be removed.
-            let builtins = |engine| loaded_instruments(engine).filter(|id| id.starts_with(live_keys_builtin::ID_PREFIX));
-            if sounds.set_in_use(builtins(&engine.borrow())) {
+            // Samples of an instrument in the rack (or the plugin) can't be removed.
+            if sounds.set_in_use(loaded_instruments(&engine.borrow())) {
                 refresh_sounds();
             }
             let activity = surfaces.tick();

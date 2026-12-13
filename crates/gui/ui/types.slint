@@ -116,8 +116,9 @@ export struct AssetRow {
     // Only its website has it (Vital) and it isn't installed: "Get it"
     // instead of a checkbox.
     get-it: bool,
-    // Installed samples that can be removed now; if not, `remove-note` says
-    // why ("In use": an instrument in the rack streams from them).
+    // Installed samples (or a plugin installed from its archive) that can be
+    // removed now; if not, `remove-note` says why ("In use": an instrument in
+    // the rack streams from them, or is the plugin).
     can-remove: bool,
     remove-note: string,
 }

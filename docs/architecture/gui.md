@@ -253,7 +253,7 @@ plugin with no install sources keeps a disabled "Not installed". The button call
 `AppLogic.install-plugin(id)`, which adds it to the **download queue** (below; a website-only
 plugin opens its site with `xdg-open` instead); while queued or running the card shows it
 (`installing`, `install-status` — "Waiting…", "Downloading… 120 of 280 MB", PackageKit's
-status —, `install-progress`, below 0 for an indeterminate bar), in place of the preset
+status, "Unpacking…" —, `install-progress`, below 0 for an indeterminate bar), in place of the preset
 dropdown and button. A built-in's card turns active once its samples are in (the cards are
 refiltered, which lists its presets); it isn't inserted. A plugin's, once its packages are in:
 `Scanner::start_quiet` scans without `AppState.scanning` (the picker keeps its cards; the card
@@ -262,7 +262,7 @@ says "Adding it…"), and only the formats of the plugins waiting for it
 `Engine::rescan(extra_dirs, formats)` — for LV2 only the bundles new since the last scan are
 loaded (see `engine.md`). Any install that ends in `State::NeedsScan` (a package, a download) gets the same. When that scan is installed `Downloads::scanned` lets the card turn
 active, or shows "Installed, but live-keys didn't find the plugin". Failures (the password
-dialog cancelled, no PackageKit, a download that doesn't match its checksum…) show in place of
+dialog cancelled, nothing to install it from here, a download that doesn't match its checksum…) show in place of
 the description for `ERROR_SHOWN`, then the button comes back. A plan that ends at the website
 (no package for this system) opens it too.
 
@@ -282,7 +282,12 @@ thousands of files per refresh. It removes sample sets too (`Downloads::remove`,
 a thread each, `Samples::remove`), refused while the set is queued or downloading; meanwhile
 the set counts as not installed and shows "Removing…" with an indeterminate bar (as
 "Waiting…" does) on its card and row, `pick` refuses to load it and `enqueue` to download it;
-once done it's checked on disk again, and a failure is the view's `message`. `kick` in `main`
+once done it's checked on disk again, and a failure is the view's `message`. Likewise a
+plugin installed from its archive (`archive_installed`: the ids in the archive manifest,
+cached, re-read after an install and a removal): `remove` deletes it on a thread
+(`live_keys_packages::archive::remove`), refused while it's queued or installing, and once
+done asks for a scan of its format (`Polled::needs_scan`, `scan_formats`), so it disappears
+from the plugin list and its card greys out. `kick` in `main`
 refreshes the cards and rows at once and runs `INSTALL_POLL_INTERVAL`'s timer while the queue
 is busy or a removal runs (`Downloads::poll` collects finished items and removals and starts
 the next item).
@@ -308,7 +313,8 @@ queued since the queue was last empty: "2 of 3 · 1.5 GB in all", `Sounds::batch
 `download-selected()` (queues the ticked rows in order), `cancel()` (`cancel_all`),
 `remove(id)`, `get-it(id)`. Every row not installed is ticked until the user unticks it
 (`Sounds::choices`). Plugins count as installed when the scan found them. **Remove** deletes
-a set on a thread (above), refused while its instrument is in a slot (`loaded_instruments`;
+a set, or a plugin installed from its archive (PackageKit's installs are left to the system's
+tools), on a thread (above), refused while its instrument is in a slot (`loaded_instruments`;
 the UI poll timer refreshes the rows when that set changes) or being downloaded. **The
 popup** lists the rows whose ids aren't in `AppConfig.sounds_popup_seen` (as of this start),
 and `AppState.show-sounds-popup` is set once the first scan is in and the session restored
@@ -333,22 +339,48 @@ cards and in Settings — and Cancel), and once the queue is idle it ends in a f
 failure on its row) the text says so and "Download selected" tries again. Its `started`/
 `dont-show-again` state is the popup's own.
 
-**`crates/packages`** (`live-keys-packages`, UI-independent, for the cards now and a "Sounds
-and plugins" view later): `recommended.rs` maps a plugin id to its `Sources` — distribution
-package names per `Family` (Debian/Ubuntu filled in; Fedora and Arch not yet checked), pinned
-vendor packages (URL, SHA-256, family, architecture: Surge XT's `.deb`) and a website.
-`install` asks PackageKit's `DistroId` (`ubuntu;26.04;x86_64`, plus `/etc/os-release`'s
-`ID_LIKE` for derivatives) for the family, `Resolve`s the names (no password), then `plan`s:
-the repositories' packages when every name resolves for the native architecture (all
-installed already → just rescan), else the vendor package for this family and architecture
-(downloaded into `<cache dir>/live-keys/packages/`, checked, installed with `InstallFiles`),
-else the website. `packagekit.rs` is a blocking zbus client: a transaction per call,
+**`crates/packages`** (`live-keys-packages`, UI-independent; the cards and the "Sounds and
+plugins" view use it): `recommended.rs` maps a plugin id to its `Sources` — distribution
+package names per `Family` (Debian/Ubuntu, Fedora, Arch, as checked in `docs/design/plugins.md`),
+pinned vendor packages (URL, SHA-256, family, architecture: Surge XT's `.deb`), pinned
+archives (`PluginArchive`: OS, architecture, URL, SHA-256, `ArchiveKind` tar.gz/tar.xz/zip,
+and which items to take into which `Folder`: Surge XT's full Linux archive, Sledge
+Distortion's) and a website. `install(plugin id)` first looks for PackageKit: none when the
+system bus has no `org.freedesktop.PackageKit` (neither owned nor activatable), it doesn't
+answer, or `LIVE_KEYS_NO_PACKAGEKIT` is set (to test the archive path). With PackageKit it
+asks `DistroId` (`ubuntu;26.04;x86_64`, plus `/etc/os-release`'s `ID_LIKE` for derivatives)
+for the family and `Resolve`s the names (no password). Then `plan`: the repositories'
+packages when every name resolves for the native architecture (all installed already → just
+rescan), else the vendor package for this family and architecture (downloaded into `<cache
+dir>/live-keys/packages/`, checked, installed with `InstallFiles`); without PackageKit or
+with nothing from it, the archive for this OS and architecture; else the website.
+
+**The plugin download** (`archive.rs`): the archive is downloaded like a vendor package
+(progress "Downloading… 120 of 351 MB"; a copy in the cache that still matches is reused,
+deleted once unpacked), then "Unpacking…" (by compressed bytes read) by our own code over
+`tar`/`flate2`/`lzma-rust2`/`zip`: only the entries under the wanted items, file modes kept
+(`& 0o777`; folders always `u+rwx`), symlinks kept; refused outright: entries with `..` or
+absolute paths, symlinks whose target (read as written) leaves their item, an item that is
+itself a symlink, writing through a symlink, hard links to outside the item (others become
+copies). Each item is unpacked into a hidden `.live-keys-unpack-*` folder inside its target
+folder (same filesystem; stale ones from an interrupted install are deleted first), then
+renamed into place — all items or none (undone on a failure); an older copy of ours is
+replaced. The folders (`Folder::path`): `~/.clap`, `~/.vst3`, `~/.lv2` and the data folder
+(`$XDG_DATA_HOME`, for Surge's factory data in `surge-xt`) on Linux; Windows
+`%LOCALAPPDATA%\Programs\Common\{CLAP,VST3}`, macOS `~/Library/Audio/Plug-Ins/{CLAP,VST3,LV2}`
+(defined, no archives for them yet). An item already there that isn't ours stops the install
+for a plugin folder ("… is there already"); in the data folder it's kept and used. What was
+put in place is recorded per plugin id in `<data dir>/live-keys/plugin-downloads.json`
+(`{"version": 1, "plugins": {id: {url, paths}}}`), which Remove (`archive::remove`) deletes
+again, only paths directly in one of the folders.
+
+`packagekit.rs` is a blocking zbus client: a transaction per call,
 `SetHints(["interactive=true"])` first (without it installs fail at once with "Failed to
 obtain authentication" instead of polkit's password dialog), its signals followed through a
 `MessageIterator` on the transaction's path (`Package`, `ErrorCode`, `PropertiesChanged`'s
-`Status`/`Percentage`, `Finished`); error codes and statuses get readable texts. No
-PackageKit on the system bus is reported as such. `cargo run -p live-keys-packages --example
-plan -- <plugin id>…` shows what an install would do, without installing.
+`Status`/`Percentage`, `Finished`); error codes and statuses get readable texts.
+`cargo run -p live-keys-packages --example plan -- <plugin id>…` shows what an install would
+do, without installing; `--example install` installs (`docs/development.md`).
 Picking a row calls `pick-plugin(slot, category, id)` and a card's Insert
 `insert-instrument(slot, id, preset id)`; both go through `pick` in `main`, which loads an
 instrument (replacing) or appends to the matching effect section, then applies the preset

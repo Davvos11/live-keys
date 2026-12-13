@@ -14,6 +14,22 @@ LIVE_KEYS_MOCK_DATA=1 cargo run -p live-keys-gui --release
   # slint-lsp at least as new as our Slint (README: "Previewing the UI")
 ```
 
+## Installing recommended plugins
+
+```shell
+cargo run -p live-keys-packages --example plan -- <plugin id>...
+  # what an install would do here (PackageKit's Resolve, no password), installing nothing
+LIVE_KEYS_NO_PACKAGEKIT=1 HOME=/tmp/scratch XDG_DATA_HOME=/tmp/scratch/share XDG_CACHE_HOME=/tmp/scratch/cache \
+  cargo run -p live-keys-packages --example install --release -- <plugin id>...
+  # installs as the app does; LIVE_KEYS_NO_PACKAGEKIT (the app reads it too) takes the archive
+  # path even with PackageKit there; --remove <plugin id> deletes an archive install
+```
+
+A scratch `HOME` keeps your own `~/.clap`/`~/.vst3`; to see that a plugin installed this way
+is the one found (not a system copy), hide the system folders: `bwrap --dev-bind / / --tmpfs
+/usr/lib/clap --tmpfs /usr/share/surge-xt --setenv HOME … <command>` (with the GUI, inside
+`dbus-run-session`, on an Xvfb display).
+
 ## Plugin check
 
 ```shell
