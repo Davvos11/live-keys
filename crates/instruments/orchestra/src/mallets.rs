@@ -30,6 +30,7 @@ pub const FAMILY: Family = Family {
     sfz: include_str!("../mallets.sfz"),
     manifest: include_str!("../mallets.sha256"),
     sample_set: "Versilian Community Sample Library",
+    licence: "CC0",
     credit: "Versilian Community Sample Library by Versilian Studios (CC0)",
     // Undamped notes ring for seconds: a fast run piles them up.
     voices: 192,

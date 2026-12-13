@@ -22,6 +22,7 @@ pub const FAMILY: Family = Family {
     sfz: include_str!("../brass.sfz"),
     manifest: include_str!("../brass.sha256"),
     sample_set: "VSCO 2 Community Edition and War Tuba",
+    licence: "CC0",
     credit: "VSCO 2 Community Edition by Versilian Studios and War Tuba by Karoryfer Samples (both CC0)",
     // An Ensemble note is up to three instruments, two layers each while they
     // crossfade; staccatos ring on after the key.

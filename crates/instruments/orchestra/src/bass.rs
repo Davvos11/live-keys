@@ -46,6 +46,7 @@ pub const FAMILY: Family = Family {
     sfz: include_str!("../bass.sfz"),
     manifest: include_str!("../bass.sha256"),
     sample_set: "Black And Blue Basses and Meatbass",
+    licence: "CC0",
     credit: "Black And Blue Basses and Meatbass by Karoryfer Samples (CC0)",
     // A bass line is mostly single notes, but they ring on while held and the
     // bowed bass crossfades its loops.

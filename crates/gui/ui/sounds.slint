@@ -76,11 +76,14 @@ component AssetItem inherits Rectangle {
                 overflow: elide;
             }
             Text {
-                text: root.asset.state == AssetState.failed && root.asset.status != "" ? root.asset.status
-                    : root.asset.credit != "" ? root.asset.credit : root.asset.detail;
+                text: root.asset.state == AssetState.failed && root.asset.status != "" ? root.asset.status : root.asset.detail;
                 font-size: Theme.small-font-size;
                 color: root.asset.state == AssetState.failed ? #e06c6c : Theme.text-muted;
                 wrap: word-wrap;
+                // Who made the samples, in full, on hover.
+                if root.asset.credit != "" : Tooltip {
+                    text: @markdown("\{root.asset.credit}");
+                }
             }
             if root.in-progress : HorizontalLayout {
                 padding-top: 5px;

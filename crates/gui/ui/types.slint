@@ -90,8 +90,10 @@ export struct AssetRow {
     id: string,
     // 0: our instruments (sample sets), 1: plugins.
     section: int,
-    // "Grand Piano", "Surge XT"; a line about it; for samples, who made them
-    // under which licence ("" for plugins).
+    // "Grand Piano", "Surge XT"; a line about it (samples: the set's name and
+    // licence, "VSCO 2 Community Edition (CC0)"; plugins: a description); for
+    // samples, who made them under which licence in full, a tooltip ("" for
+    // plugins).
     name: string,
     detail: string,
     credit: string,

@@ -127,7 +127,8 @@ impl Sounds {
                 id: set.plugin_id.as_str().into(),
                 section: 0,
                 name: curated.map_or(set.instrument, |curated| curated.alias).into(),
-                detail: curated.map_or("", |curated| curated.description).into(),
+                // "VSCO 2 Community Edition (CC0)"; the full credit is the tooltip.
+                detail: format!("{} ({})", set.name, set.licence).into(),
                 credit: set.credit.into(),
                 size: size_text(if set.installed { set.installed_mb } else { set.download_mb }).into(),
                 state,

@@ -25,6 +25,7 @@ pub const FAMILY: Family = Family {
     sfz: include_str!("../strings.sfz"),
     manifest: include_str!("../strings.sha256"),
     sample_set: "VSCO 2 Community Edition",
+    licence: "CC0",
     credit: "VSCO 2 Community Edition by Versilian Studios (CC0)",
     // A Full note is up to three sections, two velocity layers each while they
     // crossfade, and released notes ring on.

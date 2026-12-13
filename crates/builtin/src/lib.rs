@@ -58,6 +58,8 @@ enum Core {
 /// A downloadable sample set.
 struct SampleSet {
     name: &'static str,
+    /// Its licences, short ("CC0"), for a one-line summary beside the name.
+    licence: &'static str,
     /// What installing into a folder takes, given what's there already, and
     /// who made what it downloads.
     size: fn(&Path) -> Size,
@@ -86,6 +88,7 @@ macro_rules! orchestral {
                 },
                 samples: Some(SampleSet {
                     name: FAMILY.sample_set,
+                    licence: FAMILY.licence,
                     size: |dir| {
                         // In proportion to the files missing (a set grown by
                         // an update, files deleted by hand); the whole set's
@@ -124,6 +127,7 @@ const DEFINITIONS: &[Definition] = &[Definition {
         load: load_piano,
         samples: Some(SampleSet {
             name: "Salamander Grand Piano and the VCSL upright",
+            licence: "CC BY 3.0, CC0",
             size: piano_size,
             dir: live_keys_piano::default_sample_dir,
             is_installed: live_keys_piano::samples::is_installed,
@@ -166,8 +170,10 @@ pub struct Samples {
     /// The instrument's plugin id (`builtin:piano`) and name ("Piano").
     pub plugin_id: String,
     pub instrument: &'static str,
-    /// The sample set's name, and who made it under which licence.
+    /// The sample set's name, its licences in short ("CC0"), and who made it
+    /// under which licence.
     pub name: &'static str,
+    pub licence: &'static str,
     pub credit: &'static str,
     /// What installing them takes now (installed: the whole set's size).
     pub download_mb: u32,
@@ -224,6 +230,7 @@ fn samples_of(definition: &Definition) -> Option<Samples> {
         plugin_id: format!("{ID_PREFIX}{}", definition.id),
         instrument: definition.name,
         name: set.name,
+        licence: set.licence,
         credit: size.credit,
         download_mb: size.download_mb,
         installed_mb: size.installed_mb,

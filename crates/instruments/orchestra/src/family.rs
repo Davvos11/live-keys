@@ -20,6 +20,8 @@ pub struct Family {
     pub manifest: &'static str,
     /// What the samples are called, and who to credit, as a download dialog shows them.
     pub sample_set: &'static str,
+    /// The samples' licences, short ("CC0"), for a one-line summary beside `sample_set`.
+    pub licence: &'static str,
     pub credit: &'static str,
     pub voices: usize,
     /// Roughly what's downloaded, and what it takes on disk.

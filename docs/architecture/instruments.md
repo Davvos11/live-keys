@@ -284,7 +284,7 @@ run it on a thread. `cargo run -p live-keys-piano --example install_samples --re
 Sampled orchestral instruments (design: `docs/design/own-plugins.md` §4), one per family —
 `FAMILIES`: Strings, Brass, Woodwinds, Mallets, Saxophones, Bass —, each with its own download.
 `family.rs`: a `Family` is data — id, name, its SFZ and sample manifest (compiled in), sample
-set name and credit, voices, download size, controls and the controller each drives, presets —
+set name, its licence in short ("CC0") and credit, voices, download size, controls and the controller each drives, presets —
 with `file_count`/`is_installed`/`install`/`remove`/`load(sample_dir, preload)` (as the piano's); the
 same control always drives the same controller in every family's SFZ (200 instrument or
 section, 201 articulation, 202 dynamics, 203 brightness, 204 tune, 205 width, 206 attack, 207
@@ -383,7 +383,7 @@ around a `Box<dyn Engine>`: renders between MIDI events' frame offsets; `set_par
 the core's state format (`<data dir>/live-keys/presets/<core id>/<name>.lkpreset`, `file\t<path>`
 ids); state files (`.lkstate`, for slot presets and the session) are the same format.
 `samples(plugin id)` is a core's sample set (`SampleSet` in its definition), checked on
-disk: a `Samples` (plugin id, names, and the credit, sizes and file count of what's still to
+disk: a `Samples` (plugin id, names, the set's short licence, and the credit, sizes and file count of what's still to
 fetch — `SampleSet.size` of the folder: an orchestral family's in proportion to its files
 missing, the piano's the upright's alone when the grand's are in; the whole set's once
 installed —, folder, `installed`) whose `install(&DownloadProgress)` downloads it and

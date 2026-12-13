@@ -288,7 +288,8 @@ callbacks alike, each acting on its window's rows). `rows: [AssetRow]`
 (`types.slint`): per built-in sample set (section 0, in the instruments' order: Grand Piano,
 Strings, Brass, Woodwinds, Mallets, Saxophones, Bass — the Electric Piano has none) and per
 curated plugin (section 1: setBfree, Surge XT, Vital): `id` (the plugin id), `name` (the card's
-alias), `detail` (its description), `credit`, `size` (download, or on disk once installed),
+alias), `detail` (a sample set's name and short licence, "VSCO 2 Community Edition (CC0)";
+a plugin's description), `credit` (a sample set's full credit; "" for plugins), `size` (download, or on disk once installed),
 `state` (`AssetState`: not-installed, installed, waiting, running, failed, removing), `progress`,
 `status`, `selected`, `get-it` (website only), `can-remove` and `remove-note` ("In use").
 Totals: `selected-size` ("4.1 GB + 1 plugin"), `selected-count`, `all-selected`, `busy`,
@@ -308,8 +309,8 @@ again" (`AppLogic.dismiss-sounds-popup(true)`) or "Download selected" starts fro
 Settings or a card it changes nothing): so it doesn't come back, and an update adding
 instruments brings it back with only the new rows, ticked. **The list** (`SoundsAndPluginsList`):
 a frame of rows under "OUR INSTRUMENTS" and "PLUGINS" headings — a `Tick` (rows not
-installed nor queued), the name, the credit (a plugin's description; a failure's message in
-red), a progress bar while queued/removing (indeterminate) or downloading (determinate); on
+installed nor queued), the name, the `detail` line (a failure's message in red instead; the
+full credit as its tooltip), a progress bar while queued/removing (indeterminate) or downloading (determinate); on
 the right the size or "Installed · size"/"Waiting · size"/the status, then Remove
 (`can-remove`; else `remove-note`) or Get it (website only, not installed) — scrolling past
 `max-list-height`; below it "Select all" and the queue or "… selected", followed by the

@@ -20,6 +20,7 @@ pub const FAMILY: Family = Family {
     sfz: include_str!("../saxophones.sfz"),
     manifest: include_str!("../saxophones.sha256"),
     sample_set: "Weresax, Bear Sax and the Versilian Community Sample Library",
+    licence: "CC0",
     credit: "Weresax and Bear Sax by Karoryfer Samples, Versilian Community Sample Library by Versilian Studios (all CC0)",
     // A Section note is up to three saxophones, two layers each while they
     // crossfade; staccatos ring on after the key.
