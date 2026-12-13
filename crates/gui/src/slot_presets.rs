@@ -15,6 +15,7 @@ use live_keys_engine::{Engine, LoadedPluginMeta, PluginKey, PresetInfo, Section}
 use serde::{Deserialize, Serialize};
 
 use crate::mappings::{SavedValue, SceneMapping};
+use crate::migrate::Format;
 
 const FILE_NAME: &str = "slot.json";
 
@@ -104,9 +105,12 @@ pub struct Stored {
     pub preset: SlotPreset,
 }
 
+/// `slot.json`, versioned (see `migrate`): presets, scenes and the session.
+const FORMAT: Format = Format { name: "slot preset", migrations: &[] };
+
 fn read(file: &Path) -> Result<SlotPreset> {
     let text = fs::read_to_string(file)?;
-    Ok(serde_json::from_str(&text)?)
+    FORMAT.read(&text)
 }
 
 /// Reads the slot preset in `dir`.
@@ -173,7 +177,7 @@ pub fn write(
         midi_effects: effects(&midi_effects, "midi")?,
         audio_effects: effects(&audio_effects, "audio")?,
     };
-    fs::write(dir.join(FILE_NAME), serde_json::to_string_pretty(&preset)?)?;
+    fs::write(dir.join(FILE_NAME), FORMAT.write(&preset)?)?;
     Ok(preset)
 }
 

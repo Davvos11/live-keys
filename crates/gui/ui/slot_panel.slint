@@ -662,6 +662,16 @@ export component SlotPanel inherits Rectangle {
             stroke: add-area.has-hover ? Theme.text-faint : Theme.control-border;
             stroke-width: 1.5px;
         }
+        // What went wrong, e.g. an instrument the session couldn't load.
+        if root.slot.status != "" : Text {
+            x: 12px;
+            y: 12px;
+            width: parent.width - 24px;
+            text: root.slot.status;
+            color: Theme.text-muted;
+            font-size: Theme.small-font-size;
+            wrap: word-wrap;
+        }
     }
 
     // Just cleared: a card over the empty slot's + saying what it was, with a

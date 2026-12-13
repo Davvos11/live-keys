@@ -17,9 +17,13 @@ use anyhow::{Context, Result};
 use live_keys_engine::{ChainPosition, Engine, MASTER_SLOT, PluginKey};
 use serde::{Deserialize, Serialize};
 
+use crate::migrate::Format;
 use crate::slot_presets;
 
 const FILE_NAME: &str = "session.json";
+
+/// `session.json`, versioned (see `migrate`).
+const FORMAT: Format = Format { name: "session", migrations: &[] };
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Session {
@@ -118,7 +122,7 @@ pub fn save(
                 open_params: to_save.open_params,
             });
         }
-        fs::write(temp.join(FILE_NAME), serde_json::to_string_pretty(&session)?)?;
+        fs::write(temp.join(FILE_NAME), FORMAT.write(&session)?)?;
         Ok(())
     })
 }
@@ -131,7 +135,7 @@ pub type Chains = Vec<(usize, Result<slot_presets::Stored>)>;
 pub fn load() -> Option<(Session, Chains)> {
     let dir = dir()?;
     let text = fs::read_to_string(dir.join(FILE_NAME)).ok()?;
-    let session: Session = match serde_json::from_str(&text) {
+    let session: Session = match FORMAT.read(&text) {
         Ok(session) => session,
         Err(err) => {
             log::warn!("ignoring the saved session: {err:#}");

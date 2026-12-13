@@ -21,6 +21,8 @@ pub const COMMIT: &str = "3382bf9496bba2486f5ab0de55a264d1dfc38404";
 /// Roughly what's downloaded, and what it takes on disk.
 pub const DOWNLOAD_MB: u32 = 1140;
 pub const INSTALLED_MB: u32 = 1170;
+/// The upright's part of both (WAV files, downloaded as they are).
+pub const UPRIGHT_MB: u32 = 420;
 /// Who to credit.
 pub const CREDIT: &str = "Salamander Grand Piano V3 by Alexander Holm (CC BY 3.0) and the Versilian Community Sample Library's upright by Versilian Studios (CC0)";
 
@@ -40,7 +42,12 @@ fn manifest() -> impl Iterator<Item = (&'static str, &'static str)> {
 
 /// How many files an install writes.
 pub fn file_count() -> u32 {
-    (manifest().count() + live_keys_orchestra::samples::files(UPRIGHT_MANIFEST).count()) as u32
+    manifest().count() as u32 + upright_file_count()
+}
+
+/// How many of them are the upright's.
+pub fn upright_file_count() -> u32 {
+    live_keys_orchestra::samples::files(UPRIGHT_MANIFEST).count() as u32
 }
 
 /// The samples folder the upright's are in: the grand's folder's parent.
@@ -54,7 +61,8 @@ pub fn is_installed(dir: &Path) -> bool {
     grand_installed(dir) && upright_dir(dir).is_ok_and(|parent| live_keys_orchestra::samples::is_installed(parent, UPRIGHT_MANIFEST))
 }
 
-fn grand_installed(dir: &Path) -> bool {
+/// Whether the grand's are, so an install only fetches the upright's.
+pub fn grand_installed(dir: &Path) -> bool {
     manifest().all(|(path, _)| dir.join(path).is_file())
 }
 

@@ -23,6 +23,7 @@ use live_keys_engine::{Engine, PluginKey};
 use serde::{Deserialize, Serialize};
 
 use crate::config::SlotRouting;
+use crate::migrate::Format;
 use crate::slot_presets;
 
 const FILE_NAME: &str = "scene.json";
@@ -292,9 +293,12 @@ pub fn apply_draft(stored: &Stored) -> Result<Stored> {
     Ok(Stored { dir: stored.dir.clone(), scene })
 }
 
+/// `scene.json`, versioned (see `migrate`).
+const FORMAT: Format = Format { name: "scene", migrations: &[] };
+
 fn read(dir: &Path) -> Result<Scene> {
     let text = fs::read_to_string(dir.join(FILE_NAME))?;
-    Ok(serde_json::from_str(&text)?)
+    FORMAT.read(&text)
 }
 
 fn copy_dir(from: &Path, to: &Path) -> Result<()> {
@@ -340,7 +344,7 @@ pub fn rename(stored: &Stored, name: &str) -> Result<Stored> {
 }
 
 fn write(dir: &Path, scene: &Scene) -> Result<()> {
-    fs::write(dir.join(FILE_NAME), serde_json::to_string_pretty(scene)?)?;
+    fs::write(dir.join(FILE_NAME), FORMAT.write(scene)?)?;
     Ok(())
 }
 

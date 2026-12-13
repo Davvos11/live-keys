@@ -59,9 +59,8 @@ enum Core {
 struct SampleSet {
     name: &'static str,
     credit: &'static str,
-    download_mb: u32,
-    installed_mb: u32,
-    files: fn() -> u32,
+    /// What installing into a folder takes, given what's there already.
+    size: fn(&Path) -> Size,
     dir: fn() -> Option<PathBuf>,
     is_installed: fn(&Path) -> bool,
     install: fn(&Path, &DownloadProgress) -> Result<()>,
@@ -86,9 +85,11 @@ macro_rules! orchestral {
                 samples: Some(SampleSet {
                     name: FAMILY.sample_set,
                     credit: FAMILY.credit,
-                    download_mb: FAMILY.download_mb,
-                    installed_mb: FAMILY.installed_mb,
-                    files: || FAMILY.file_count(),
+                    size: |_| Size {
+                        download_mb: FAMILY.download_mb,
+                        installed_mb: FAMILY.installed_mb,
+                        files: FAMILY.file_count(),
+                    },
                     dir: live_keys_orchestra::samples::default_sample_dir,
                     is_installed: |dir| FAMILY.is_installed(dir),
                     install: |dir, progress| FAMILY.install(dir, progress),
@@ -110,9 +111,7 @@ const DEFINITIONS: &[Definition] = &[Definition {
         samples: Some(SampleSet {
             name: "Salamander Grand Piano and the VCSL upright",
             credit: live_keys_piano::samples::CREDIT,
-            download_mb: live_keys_piano::samples::DOWNLOAD_MB,
-            installed_mb: live_keys_piano::samples::INSTALLED_MB,
-            files: live_keys_piano::samples::file_count,
+            size: piano_size,
             dir: live_keys_piano::default_sample_dir,
             is_installed: live_keys_piano::samples::is_installed,
             install: live_keys_piano::samples::install,
@@ -137,6 +136,13 @@ const DEFINITIONS: &[Definition] = &[Definition {
 pub use live_keys_instrument::DownloadProgress;
 /// What a running instrument shows a GUI (see [`BuiltinPlugin::monitor`]).
 pub use live_keys_instrument::Monitor;
+
+/// What a sample download takes: megabytes downloaded and on disk, files written.
+struct Size {
+    download_mb: u32,
+    installed_mb: u32,
+    files: u32,
+}
 
 /// Samples a built-in instrument needs and doesn't have yet.
 #[derive(Clone)]
@@ -174,16 +180,28 @@ pub fn missing_samples(plugin_id: &str) -> Option<MissingSamples> {
     if (set.is_installed)(&dir) {
         return None;
     }
+    let size = (set.size)(&dir);
     Some(MissingSamples {
         instrument: definition.name,
         name: set.name,
         credit: set.credit,
-        download_mb: set.download_mb,
-        installed_mb: set.installed_mb,
-        files: (set.files)(),
+        download_mb: size.download_mb,
+        installed_mb: size.installed_mb,
+        files: size.files,
         dir,
         install: set.install,
     })
+}
+
+/// The piano's download: the upright's alone once the grand's are in (an
+/// install from before it had the upright).
+fn piano_size(dir: &Path) -> Size {
+    use live_keys_piano::samples::*;
+    if grand_installed(dir) {
+        Size { download_mb: UPRIGHT_MB, installed_mb: UPRIGHT_MB, files: upright_file_count() }
+    } else {
+        Size { download_mb: DOWNLOAD_MB, installed_mb: INSTALLED_MB, files: file_count() }
+    }
 }
 
 fn load_piano(preload: Preload) -> Result<Instrument> {

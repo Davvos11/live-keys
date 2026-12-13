@@ -7,6 +7,7 @@ mod inline_displays;
 mod learn;
 mod mappings;
 mod metronome;
+mod migrate;
 mod midi_inputs;
 mod mock_data;
 mod profiles;
@@ -100,13 +101,10 @@ impl OpenEditor {
     }
 }
 
-/// A built-in instrument's samples, offered or being downloaded, and where to
-/// load the instrument once they're in.
+/// A built-in instrument's samples, offered or being downloaded, and what
+/// waits for them.
 struct SampleDownload {
-    slot: usize,
-    plugin_id: String,
-    /// The preset to apply once it's loaded, or "" (see `AppLogic.insert-instrument`).
-    preset_id: String,
+    then: AfterDownload,
     samples: MissingSamples,
     progress: Arc<DownloadProgress>,
     worker: Option<std::thread::JoinHandle<anyhow::Result<()>>>,
@@ -133,14 +131,25 @@ fn offer_download(app: &AppWindow, samples: &MissingSamples) {
     state.set_download_state(1);
 }
 
-/// Follows a running download: its progress, and once it's done, loading the
-/// instrument (or showing why it failed).
-fn poll_download(app: &AppWindow, download: &RefCell<Option<SampleDownload>>) {
+/// What waits for a sample download.
+enum AfterDownload {
+    /// Loading an instrument into `slot`, then applying `preset_id` unless it's
+    /// "" (see `AppLogic.insert-instrument`).
+    Insert { slot: usize, plugin_id: String, preset_id: String },
+    /// Restoring the last session, which has an instrument without its samples
+    /// (an update can add samples to an instrument).
+    RestoreSession,
+}
+
+/// Follows a running download: its progress, and whether it failed. Once it's
+/// over, returns what waited for it and whether the samples are in (not if it
+/// was cancelled).
+fn poll_download(app: &AppWindow, download: &RefCell<Option<SampleDownload>>) -> Option<(AfterDownload, bool)> {
     let state = app.global::<AppState>();
     let finished = {
         let current = download.borrow();
-        let Some(current) = current.as_ref() else { return };
-        let Some(worker) = &current.worker else { return };
+        let current = current.as_ref()?;
+        let worker = current.worker.as_ref()?;
         let files = current.progress.files.load(std::sync::atomic::Ordering::Relaxed);
         let megabytes = current.progress.bytes.load(std::sync::atomic::Ordering::Relaxed) / 1_000_000;
         let total = current.samples.files.max(1);
@@ -156,10 +165,10 @@ fn poll_download(app: &AppWindow, download: &RefCell<Option<SampleDownload>>) {
         worker.is_finished()
     };
     if !finished {
-        return;
+        return None;
     }
     let mut current = download.borrow_mut();
-    let Some(done) = current.as_mut() else { return };
+    let done = current.as_mut()?;
     let result = match done.worker.take().map(std::thread::JoinHandle::join) {
         Some(Ok(result)) => result,
         _ => Err(anyhow::anyhow!("the download stopped unexpectedly")),
@@ -171,22 +180,19 @@ fn poll_download(app: &AppWindow, download: &RefCell<Option<SampleDownload>>) {
             drop(current);
             state.set_download_state(0);
             log::info!("installed {} into {}", done.samples.name, done.samples.dir.display());
-            // Loading it now finds its samples.
-            app.global::<AppLogic>().invoke_insert_instrument(
-                done.slot as i32,
-                done.plugin_id.into(),
-                done.preset_id.into(),
-            );
+            Some((done.then, true))
         }
         Err(_) if cancelled => {
-            *current = None;
+            let done = current.take().expect("checked above");
             state.set_download_state(0);
+            Some((done.then, false))
         }
         Err(err) => {
             log::error!("downloading {}: {err:#}", done.samples.name);
             state.set_download_title(format!("Couldn't download the {}'s samples", done.samples.instrument).into());
             state.set_download_text(format!("{err:#}").into());
             state.set_download_state(3);
+            None
         }
     }
 }
@@ -1964,6 +1970,44 @@ fn main() -> anyhow::Result<()> {
     // Whether the last session was restored, which happens once the first scan
     // is done (it needs the plugins).
     let restored = Rc::new(Cell::new(false));
+    let download: Rc<RefCell<Option<SampleDownload>>> = Rc::new(RefCell::new(None));
+    // Whether startup's sample download was turned down (see `start_up`).
+    let samples_declined = Rc::new(Cell::new(false));
+    // Finishes startup once the first scan is done: restores the last session.
+    // If an instrument in it is missing samples (an update can add some),
+    // offers those first; the download's end comes back here, a cancelled one
+    // setting `samples_declined`.
+    let start_up: Rc<dyn Fn()> = {
+        let app_weak = app.as_weak();
+        let config = config.clone();
+        let engine = engine.clone();
+        let rack = rack.clone();
+        let restored = restored.clone();
+        let started = started.clone();
+        let download = download.clone();
+        let declined = samples_declined.clone();
+        Rc::new(move || {
+            let Some(app) = app_weak.upgrade() else { return };
+            if started.get() {
+                return;
+            }
+            if !declined.get()
+                && let Some(samples) = session_missing_samples()
+            {
+                offer_download(&app, &samples);
+                *download.borrow_mut() = Some(SampleDownload {
+                    then: AfterDownload::RestoreSession,
+                    samples,
+                    progress: Arc::default(),
+                    worker: None,
+                });
+                return;
+            }
+            restored.set(restore_session(&engine, &config, &rack, &app.global::<AppLogic>()));
+            started.set(true);
+            app.global::<AppState>().set_starting(false);
+        })
+    };
     let scanner = Rc::new(Scanner::default());
     {
         let scanner_weak = Rc::downgrade(&scanner);
@@ -1973,8 +2017,7 @@ fn main() -> anyhow::Result<()> {
         let engine = engine.clone();
         let rack = rack.clone();
         let picker = picker.clone();
-        let restored = restored.clone();
-        let started = started.clone();
+        let start_up = start_up.clone();
         scanner.timer.start(slint::TimerMode::Repeated, SCAN_TICK, move || {
             let (Some(scanner), Some(app), Some(settings)) =
                 (scanner_weak.upgrade(), app_weak.upgrade(), settings_weak.upgrade())
@@ -2007,11 +2050,7 @@ fn main() -> anyhow::Result<()> {
             picker.refilter(&engine.borrow(), &config.borrow().pinned_plugins);
             rack.refresh_all(&engine.borrow());
             set_scanning(&app, &settings, false);
-            if !started.get() {
-                restored.set(restore_session(&engine, &config, &rack, &app.global::<AppLogic>()));
-                started.set(true);
-                app.global::<AppState>().set_starting(false);
-            }
+            start_up();
         });
     }
     scanner.start(&app, &settings, &config.borrow().extra_plugin_dirs);
@@ -2048,7 +2087,6 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    let download: Rc<RefCell<Option<SampleDownload>>> = Rc::new(RefCell::new(None));
     {
         let download = download.clone();
         let app_weak = app.as_weak();
@@ -2080,6 +2118,8 @@ fn main() -> anyhow::Result<()> {
     {
         let download = download.clone();
         let app_weak = app.as_weak();
+        let start_up = start_up.clone();
+        let samples_declined = samples_declined.clone();
         logic.on_cancel_download(move || {
             let mut current = download.borrow_mut();
             match current.as_ref() {
@@ -2088,9 +2128,14 @@ fn main() -> anyhow::Result<()> {
                     running.progress.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
                 _ => {
-                    *current = None;
+                    let dropped = current.take();
+                    drop(current);
                     if let Some(app) = app_weak.upgrade() {
                         app.global::<AppState>().set_download_state(0);
+                    }
+                    if dropped.is_some_and(|d| matches!(d.then, AfterDownload::RestoreSession)) {
+                        samples_declined.set(true);
+                        start_up();
                     }
                 }
             }
@@ -2119,9 +2164,11 @@ fn main() -> anyhow::Result<()> {
                     offer_download(&app, &samples);
                 }
                 *download.borrow_mut() = Some(SampleDownload {
-                    slot,
-                    plugin_id: plugin_id.to_string(),
-                    preset_id: preset_id.to_string(),
+                    then: AfterDownload::Insert {
+                        slot,
+                        plugin_id: plugin_id.to_string(),
+                        preset_id: preset_id.to_string(),
+                    },
                     samples,
                     progress: Arc::default(),
                     worker: None,
@@ -3191,8 +3238,20 @@ fn main() -> anyhow::Result<()> {
             {
                 rack.refresh_scenes(&app);
             }
-            if let Some(app) = app_weak.upgrade() {
-                poll_download(&app, &download);
+            if let Some(app) = app_weak.upgrade()
+                && let Some((then, installed)) = poll_download(&app, &download)
+            {
+                match then {
+                    // Loading it now finds its samples.
+                    AfterDownload::Insert { slot, plugin_id, preset_id } if installed => {
+                        app.global::<AppLogic>().invoke_insert_instrument(slot as i32, plugin_id.into(), preset_id.into());
+                    }
+                    AfterDownload::Insert { .. } => {}
+                    AfterDownload::RestoreSession => {
+                        samples_declined.set(!installed);
+                        start_up();
+                    }
+                }
             }
             // CLAP plugins' main-thread work, and their GUIs' edits.
             let mut edits = Vec::new();
@@ -3350,7 +3409,7 @@ fn load_slot_preset(
                 });
                 if let Err(err) = result {
                     log::error!("slot preset '{}': loading {} failed: {err:#}", preset.name, plugin.name);
-                    errors.push(format!("{} couldn't be loaded: {err}", plugin.name));
+                    errors.push(format!("{} couldn't be loaded: {err:#}", plugin.name));
                 }
             }
             None => engine.borrow_mut().unload_instrument(slot),
@@ -3377,7 +3436,7 @@ fn load_slot_preset(
             });
             if let Err(err) = result {
                 log::error!("slot preset '{}': loading {} failed: {err:#}", preset.name, plugin.name);
-                errors.push(format!("{} couldn't be loaded: {err}", plugin.name));
+                errors.push(format!("{} couldn't be loaded: {err:#}", plugin.name));
             }
         }
     }
@@ -3617,6 +3676,15 @@ fn save_session(engine: &RefCell<Engine>, rack: &Rack) -> bool {
         log::error!("saving the session failed: {err:#}");
     }
     result.is_ok()
+}
+
+/// The samples an instrument in the saved session still needs, if any.
+fn session_missing_samples() -> Option<MissingSamples> {
+    let (_, chains) = session::load()?;
+    chains
+        .iter()
+        .filter_map(|(_, chain)| chain.as_ref().ok()?.preset.instrument.as_ref())
+        .find_map(|plugin| live_keys_builtin::missing_samples(&plugin.id))
 }
 
 /// Restores the session saved last time, if any: each slot's chain and

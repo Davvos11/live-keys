@@ -4,6 +4,8 @@ use anyhow::{Context, Result};
 use live_keys_engine::{MidiFilter, list_midi_ports, midi_device_name};
 use serde::{Deserialize, Serialize};
 
+use crate::migrate::Format;
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AppConfig {
     pub audio_device: Option<String>,
@@ -200,13 +202,14 @@ fn config_path() -> Option<PathBuf> {
     dirs::config_dir().map(|dir| dir.join("live-keys").join("config.json"))
 }
 
-/// Loads the saved config, or a default (empty) one if none exists yet or it can't be
-/// read/parsed.
+/// `config.json`, versioned (see `migrate`).
+pub const FORMAT: Format = Format { name: "config", migrations: &[] };
+
+/// Loads the saved config (upgraded if it's from an older version), or a default
+/// (empty) one if none exists yet. One that can't be read is kept beside it as
+/// `config.json.unreadable`, since the next save replaces it.
 pub fn load() -> AppConfig {
-    let mut config: AppConfig = config_path()
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .and_then(|contents| serde_json::from_str(&contents).ok())
-        .unwrap_or_default();
+    let mut config = config_path().and_then(read).unwrap_or_default();
     if config.midi_inputs.is_empty() {
         // First run: every device plugged in now, so a keyboard works right away.
         let devices = list_midi_ports()
@@ -220,11 +223,26 @@ pub fn load() -> AppConfig {
     config
 }
 
+fn read(path: PathBuf) -> Option<AppConfig> {
+    let text = std::fs::read_to_string(&path).ok()?;
+    match FORMAT.read(&text) {
+        Ok(config) => Some(config),
+        Err(err) => {
+            let kept = path.with_extension("json.unreadable");
+            log::error!("ignoring {}: {err:#}; kept as {}", path.display(), kept.display());
+            if let Err(err) = std::fs::rename(&path, &kept) {
+                log::error!("keeping {}: {err}", path.display());
+            }
+            None
+        }
+    }
+}
+
 pub fn save(config: &AppConfig) -> Result<()> {
     let path = config_path().context("could not determine the OS config directory")?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(path, serde_json::to_string_pretty(config)?)?;
+    std::fs::write(path, FORMAT.write(config)?)?;
     Ok(())
 }

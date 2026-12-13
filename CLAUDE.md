@@ -19,10 +19,16 @@ API, a CLI flag, a real-time constraint, a simplification — update the relevan
 piece of work. Stale docs are a bug in the change. Keep CLAUDE.md terse: a summary and the rules;
 put detail in `docs/architecture/`.
 
-## No backwards compatibility (yet)
+## Saved data survives updates
 
-Until a proper release, no compatibility code for old config files, saved data, CLI flags or APIs
-(no migrations, serde aliases, deprecated aliases). The developer fixes their own files by hand.
+Installations and scenes must keep working after an update. A change to a saved format (the
+GUI's `config.json`, `session.json`, `slot.json`, `scene.json`) appends a migration to that
+format's list (`crates/gui/src/migrate.rs`: JSON → JSON, one version to the next) instead of
+keeping old fields, serde aliases or fallbacks in the structs. Renaming what saved data refers
+to (a plugin id, a preset name) needs a migration too; a built-in control's symbol is its key in
+state files and presets, so it stays put. A built-in's sample set may grow: the GUI offers the
+new files when a session needs them. Where a change isn't simple (plugin state formats, a change with no clear mapping), ask the developer first:
+breaking their files is acceptable if they agree. CLI flags and APIs need no compatibility.
 
 ## What this is
 

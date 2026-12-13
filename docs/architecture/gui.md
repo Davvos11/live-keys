@@ -191,7 +191,16 @@ is the default row, up to the panel's or sliders' default count (`generic_pool`)
 whose controls went missing is filled from the pool, up to its own length; a user's choice
 just loses the missing ones. Unit-tested (value mappings, row resolution and adding, the
 shipped files parsing). `config.rs` handles settings persistence (`dirs` +
-`serde_json`). `main.rs` wires it all to `live-keys-engine`/`live-keys-lv2-ui`/
+`serde_json`; a `config.json` that can't be read is renamed `config.json.unreadable` and
+the defaults used, rather than overwritten at the next save). **Saved files survive
+updates** (`src/migrate.rs`): `config.json`, `session.json`, `slot.json` and `scene.json`
+are each a `migrate::Format` — a `"version"` key (missing = 1) and a list of migrations,
+`fn(&mut serde_json::Value)`, each upgrading one version to the next. `Format::read` runs
+the ones a file needs before deserializing, so the structs only describe the current
+format; `Format::write` adds the current version (a `#[serde(flatten)]` wrapper, keeping
+the field order). A file from a newer version is an error. The scene order list and the
+profiles' `rows.json` aren't versioned yet (not objects); user profiles and surfaces are
+hand-edited formats shipped with the app, whose shipped files change with them. `main.rs` wires it all to `live-keys-engine`/`live-keys-lv2-ui`/
 `live-keys-vst3-ui`. **MIDI inputs** (`AppConfig.midi_inputs`, never empty; input 1 can't be
 removed; on a first run, every device present but Midi Through becomes input 1's devices): the sidebar lists them
 (`MidiInputItem` in `sidebar.slint`: its number, then a dropdown summarising its devices that opens
@@ -235,9 +244,12 @@ instrument (replacing) or appends to the matching effect section, then applies t
 missing (`live_keys_builtin::missing_samples`): that offers the **sample download** instead,
 a dialog over the whole window (`AppState.download-state`: 1 offered, 2 downloading with a
 `ProgressIndicator` and a files/MB line, 3 failed; `start-download`/`cancel-download`).
-`SampleDownload` in `main` keeps the slot, the plugin, the preset and the worker thread; the
-poll timer's `poll_download` updates the progress and, once it's done, invokes
-`insert-instrument` again, which now loads it. **The sidebar** (`ui/sidebar.slint`, after the design's
+`SampleDownload` in `main` keeps what waits for it (`AfterDownload`: an `Insert` of slot,
+plugin and preset, or `RestoreSession`) and the worker thread; the poll timer's
+`poll_download` updates the progress and, once it's done or cancelled, hands back what
+waited: an insert invokes `insert-instrument` again (if the samples are in), which now loads
+it. The size shown is what this install takes (`SampleSet.size`: the piano's is the
+upright's alone when the grand's are in). **The sidebar** (`ui/sidebar.slint`, after the design's
 sidebar): a row of icon buttons — Settings, MIDI panic (`midi-panic` → `Engine::panic`)
 and, at its end, fullscreen (`ToolbarSection`) —, the master transposition (`TransposeSection`: a `Stepper`,
 `set-master-transpose` → `AppConfig.master_transpose`, ±`MAX_TRANSPOSE`, added to every
@@ -454,8 +466,10 @@ restored and nothing changed since) and from the autosave timer: once
 `Rack::session_changed_since` (set by `session_changed`, from the change markers, slot and
 plugin preset changes and scene changes) is `AUTOSAVE_DELAY` old and every slot has been
 silent (`Engine::take_slot_peak` ≤ `SILENCE`) for `AUTOSAVE_QUIET` — saving lends LV2
-plugins with state, which silences them, so never while playing. `restore_session` runs
-once the first plugin scan is installed: each slot through `load_slot_preset`, then
+plugins with state, which silences them, so never while playing. Once the first plugin scan is installed, `start_up` in `main` checks the session's
+instruments for missing samples (`session_missing_samples`: an update can add samples to an
+instrument) and offers the download first, over the starting screen; done or cancelled
+(`samples_declined`), it comes back and restores. `restore_session`: each slot through `load_slot_preset`, then
 the scene shown, then the plugin windows reopened (`invoke_open_plugin_gui`,
 `invoke_toggle_params`). A marker file (`session.restoring`) is written for the duration:
 if it's there at startup, the last restore crashed or hung, so this one is skipped (with
