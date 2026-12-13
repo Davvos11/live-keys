@@ -585,6 +585,11 @@ in Ubuntu: `setbfree, mda-lv2, x42-plugins, lsp-plugins-lv2`. apt installs recom
 by default, so a normal install brings them along, and a user can still leave them out
 (`--no-install-recommends`) or remove them.
 
+Not built yet (2026-12-13: the `.deb` has no `Recommends`). The list changed with the curated
+pickers: MDA ePiano is no longer curated, so today only `setbfree` qualifies; the curated
+effects' packages (`x42-plugins`, `lsp-plugins-lv2`, `dragonfly-reverb-lv2`, `zam-plugins`)
+join when that picker is built.
+
 ### Installing recommended plugins and samples (a window in the app)
 
 A window (from Settings, and suggested once on a first run when something's missing) lists
@@ -639,6 +644,54 @@ it** (Vital: opens its site); progress shows on the card, then a quiet rescan tu
 (`crates/packages`, `docs/architecture/gui.md`). Not yet: the plugin-archive download without
 PackageKit, Fedora/Arch package names, the "Sounds and plugins" view.
 
+**Installing, the remaining parts (research, 2026-12-13):**
+
+- **Distribution packages** (binary names, what PackageKit `Resolve` takes; checked against
+  each distribution's archive):
+
+  | Plugin | Debian / Ubuntu 26.04 | Fedora 45 | Arch |
+  |---|---|---|---|
+  | setBfree | `setbfree` | `lv2-setBfree-plugins` | `setbfree-lv2` |
+  | Surge XT | — (only a 2024 ITP, #1077283; vendor `.deb`) | — (COPR only) | `surge-xt-clap` |
+  | Vital | — | — | AUR only |
+  | Calf | `calf-plugins` | `lv2-calf-plugins` | `calf` |
+  | x42 | `x42-plugins` | `lv2-x42-plugins` | `x42-plugins-lv2` |
+  | Dragonfly | `dragonfly-reverb-lv2` / `-clap` | — (COPR only) | `dragonfly-reverb-lv2` / `-clap` |
+  | LSP | `lsp-plugins-lv2` / `-clap` | `lsp-plugins-lv2` / `-clap` / `-vst3` | `lsp-plugins-lv2` / `-clap` / `-vst3` |
+  | ZAM | `zam-plugins` (sid splits per format) | `lv2-zam-plugins` | `zam-plugins-lv2` |
+  | AVL Drums | `avldrums.lv2` | — (COPR only) | `avldrums.lv2` |
+  | Sledge Distortion | — | — | — |
+
+  Fedora's PackageKit uses dnf5 from Fedora 44. Arch ships `packagekit` (alpm backend) but
+  hardly anyone has it installed (Discover lists it as an optional, "not recommended"
+  dependency), so on Arch the plugin download is the main path. openSUSE has most of these
+  only in the extra `multimedia:proaudio` repository: not worth supporting.
+- **The plugin download** (no PackageKit, Windows, macOS): pinned URL plus our own SHA-256 per
+  plugin and platform (most vendors publish no checksums; Sledge has `SHA256SUMS`, Surge MD5
+  only), unpacked into the per-user plugin folders (`~/.clap`, `~/.vst3`, `~/.lv2`;
+  Windows `%LOCALAPPDATA%\Programs\Common\{VST3,CLAP}`; macOS
+  `~/Library/Audio/Plug-Ins/{VST3,CLAP}`, per the VST3 and CLAP specs).
+  - Downloadable: Surge XT (Linux/Windows/macOS archives; its "plugins only" archives lack the
+    factory data, which comes from the full archive or `surge-xt-portable-content`; where it
+    looks for that data on Linux is unverified), Sledge Distortion (tar.gz/zip, VST3 only;
+    now 2.6.0), Dragonfly and ZAM (tar.xz/zip; macOS only as `.dmg`), setBfree and AVL Drums
+    (x42-plugins.com tarballs for Linux; Windows/macOS installers only), LSP (Linux `.7z`
+    only; Windows builds are sold).
+  - Not downloadable: Vital (account), Vitalium (no binaries), Calf and Guitarix (source).
+  - Formats to unpack: tar.gz, tar.xz, zip (and 7z only for LSP). Extraction must keep modes
+    and symlinks (macOS bundle signatures break otherwise).
+  - Our own downloads carry no quarantine attribute (macOS) or Mark-of-the-Web (Windows), so
+    Gatekeeper/SmartScreen don't step in; a hardened-runtime macOS build would need the
+    `disable-library-validation` entitlement to load other vendors' plugins. On Windows a
+    loaded plugin's DLL is locked: updating one needs a restart.
+  - The Open Audio Stack registry (CC0, successor of StudioRack, used by OwlPlug) lists Surge,
+    Dragonfly, ZAM and LSP with checksums: useful to cross-check our list, not to depend on.
+- **"Adding it…" is slow because of LV2**: a full rescan took 1.3 s on the developer's machine
+  (LV2 1.2 s, VST3 50 ms, CLAP 40 ms), far longer on Ubuntu Studio with its many LV2 bundles.
+  Rescan only the installed plugin's format (Surge: 40 ms), and for LV2 load only the new
+  bundles (livi has `World::with_load_bundle`). Surge's preset list takes another 0.7 s
+  (2,966 presets): load it when its dropdown opens.
+
 Next, to build later:
 
 - **AVL Drums as a curated instrument** (shipped by Ubuntu Studio; one plugin per kit, so the
@@ -651,7 +704,7 @@ Next, to build later:
   ZamAutoSat, Guitarix pedals, **Sledge Distortion** (Monolit Beatz, JUCE, VST3, GPL-3,
   [github.com/elarmuzik1993/Distortion](https://github.com/elarmuzik1993/Distortion); a small
   one-developer project; not in any distribution: its GitHub releases carry a Linux
-  `.tar.gz` for `~/.vst3/` with `SHA256SUMS`, so the plugin-download path. It sends anonymous
+  `.tar.gz` for `~/.vst3/` with `SHA256SUMS` (2.6.0 since 2026-12-12), so the plugin-download path. It sends anonymous
   bug reports and a daily usage ping by default, opt-out in its Settings; tell users); x42 Whirl; LSP Chorus and Artistic Delay, ZamDelay.
 - **MIDI utilities as built-in options** rather than plugins, like the slot's velocity and
   note filters today: the developer's own Fake Sustain (source in their `midi-toolies` repository) should ship this way, and the x42 MIDI
