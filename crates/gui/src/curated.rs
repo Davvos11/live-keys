@@ -164,6 +164,7 @@ fn card(curated: &Curated, installed: bool, pinned: bool, presets: Option<&[Pres
         id: curated.id.into(),
         name: curated.alias.into(),
         description: curated.description.into(),
+        info: live_keys_packages::about(curated.id).and_then(|about| about.note).unwrap_or_default().into(),
         format: curated.format.label().into(),
         artwork: curated.artwork,
         pinned,

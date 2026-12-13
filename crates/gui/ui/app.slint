@@ -213,8 +213,9 @@ export component AppWindow inherits Window {
                     color: Theme.text;
                 }
                 Text {
-                    // Once done, what failed (or was cancelled) is ticked again.
-                    text: finished && SoundsAndPlugins.selected-count > 0 ? "Not everything got installed: see why on its row. Try again now, or later in Settings, under Sounds and plugins."
+                    // Once done, what failed (or was cancelled) is ticked again;
+                    // what was removed after doesn't count.
+                    text: finished && SoundsAndPlugins.batch-failed ? "Not everything got installed: see why on its row. Try again now, or later in Settings, under Sounds and plugins."
                         : finished ? "Done. What's installed is in the instrument picker; you can add or remove more in Settings, under Sounds and plugins."
                         : started ? "Downloading what you picked. You can close this and play meanwhile: the instrument picker and Settings show how far it is."
                         : "Pick the sounds and plugins to start with. You can add or remove them later in Settings, under Sounds and plugins.";

@@ -1,7 +1,7 @@
 import { Button, LineEdit, ListView, Palette, ProgressIndicator, ScrollView, Spinner, VerticalBox } from "std-widgets.slint";
 import { AppState, AppLogic, Category, InstrumentCard, PickerRow } from "globals.slint";
 import { Artwork } from "theme.slint";
-import { KButton, PillTab, Select } from "widgets.slint";
+import { InfoButton, KButton, PillTab, Select } from "widgets.slint";
 
 // Which slot the picker adds to, and which category it shows; for
 // instruments, which tab: 0 the curated cards, 1 the full list ("Custom").
@@ -65,7 +65,7 @@ component PickerItem inherits Rectangle {
 
 
 // A curated instrument (`InstrumentCard`): its photo under its colour, name,
-// format and pin star, a line about it, and a preset to insert it with. One
+// format, an (i) for its note and pin star, a line about it, and a preset to insert it with. One
 // that isn't installed is greyed out and can't be inserted; its button installs
 // it (or opens its website), and while that runs its progress takes the
 // buttons' place.
@@ -130,6 +130,16 @@ component InstrumentCardItem inherits Rectangle {
                             min-width: self.preferred-width;
                         }
                     }
+                }
+            }
+            // Its note, in a popover.
+            if root.card.info != "" : VerticalLayout {
+                alignment: center;
+                InfoButton {
+                    text: root.card.info;
+                    tint: #d2d2d2;
+                    hover-tint: white;
+                    open-left: true;
                 }
             }
             Rectangle {

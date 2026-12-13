@@ -234,7 +234,10 @@ The cards (`InstrumentCard`, built by `curated.rs`) come from the fixed table
 `curated::CURATED`: per instrument the id of its one default format variant (built-ins, setBfree
 LV2, Surge XT and Vital CLAP), an alias, a description (what the search matches, with the
 format), an `Artwork` index and a default preset; pinned cards first, otherwise in table order.
-A card shows the photo under its tint, the alias, format and star, the description, a preset
+A card shows the photo under its tint, the alias, format, an (i) when the plugin has a note
+(`InstrumentCard.info`, from `live_keys_packages::about`; `InfoButton` in `widgets.slint`: a
+16 px Lucide `info` icon that opens a 300 px popover with the text, closed by a click
+elsewhere, here opening leftwards) and star, the description, a preset
 `Select` and an **Insert** button. Its presets are listed without loading the plugin
 (`Engine::plugin_presets`: built-ins' tables and preset files, LV2 presets via lilv, VST3
 `.vstpreset` files, CLAP preset discovery, plus our own state files); with none, the dropdown
@@ -290,7 +293,16 @@ done asks for a scan of its format (`Polled::needs_scan`, `scan_formats`), so it
 from the plugin list and its card greys out. `kick` in `main`
 refreshes the cards and rows at once and runs `INSTALL_POLL_INTERVAL`'s timer while the queue
 is busy or a removal runs (`Downloads::poll` collects finished items and removals and starts
-the next item).
+the next item). At start it also asks, on a thread, how each curated plugin would be
+installed here (`live_keys_packages::plan_all`: one PackageKit connection, `Resolve` only, no
+password; collected by `poll`, which `kick` runs at start: the plans count as busy), so
+`Downloads::source_line` can say it on the plugin's row, with its size: "From your
+distribution's packages", "From your system's packages" (installed, yet not found), "Surge's
+own package; asks for your password", "Surge's own download, into your plugin folder" (the
+archive's download size; once installed from it "…, in your plugin folder" and what it takes
+on disk), "From Vital's website" — the name from `About.name`, the sizes from
+`About.archive_sizes`. Until the plans are in, and for a plugin installed some other way, the
+row shows the curated description instead.
 
 **"Sounds and plugins"** (`sounds.rs`; the view is `ui/sounds.slint`'s
 `SoundsAndPluginsList`, one component for the Settings window's first tab and the main
@@ -303,12 +315,17 @@ callbacks alike, each acting on its window's rows). `rows: [AssetRow]`
 Strings, Brass, Woodwinds, Mallets, Saxophones, Bass — the Electric Piano has none) and per
 curated plugin (section 1: setBfree, Surge XT, Vital): `id` (the plugin id), `name` (the card's
 alias), `detail` (a sample set's name and short licence, "VSCO 2 Community Edition (CC0)";
-a plugin's description), `credit` (a sample set's full credit; "" for plugins), `size` (download, or on disk once installed),
+a plugin's source line, above, or its description), `credit` (a sample set's full credit; ""
+for plugins), `info` (a plugin's note, behind an (i) beside the name, as on the cards; ""
+for none), `size` (download, or on disk once installed; "" for a plugin of unknown size),
 `state` (`AssetState`: not-installed, installed, waiting, running, failed, removing), `progress`,
 `status`, `selected`, `get-it` (website only), `can-remove` and `remove-note` ("In use").
-Totals: `selected-size` ("4.1 GB + 1 plugin"), `selected-count`, `all-selected`, `busy`,
+Totals: `selected-size` ("4.1 GB + 1 plugin": plugins of known size, from their archives,
+count in the size instead), `selected-count`, `all-selected`, `busy`,
 `message` (a removal failed or refused), `queue` (while busy, how far through what was
-queued since the queue was last empty: "2 of 3 · 1.5 GB in all", `Sounds::batch`) and
+queued since the queue was last empty: "2 of 3 · 1.5 GB in all", `Sounds::batch`),
+`batch-failed` (that batch ended with one of its rows not installed, judged when it ended:
+`Sounds::batch_failed`) and
 `samples-folder` (where samples go, `~`-relative, said under the popup's rows). Callbacks: `toggle(id)`, `select-all(bool)`,
 `download-selected()` (queues the ticked rows in order), `cancel()` (`cancel_all`),
 `remove(id)`, `get-it(id)`. Every row not installed is ticked until the user unticks it
@@ -335,8 +352,10 @@ over everything but the samples dialog, on the dimmed window) has a welcome line
 the samples folder, "Don't show this again", Later and "Download selected (size)"; after that
 it stays open showing the progress (ticks locked, Close — the downloads go on, shown on the
 cards and in Settings — and Cancel), and once the queue is idle it ends in a finished state:
-"Done" closes it, and if something failed or was cancelled (its rows ticked again, the
-failure on its row) the text says so and "Download selected" tries again. Its `started`/
+"Done" closes it, and if something of the batch failed or was cancelled (`batch-failed`;
+its rows ticked again, the failure on its row) the text says so; "Download selected" shows
+whenever rows are ticked (tries again, or gets back what was removed meanwhile: a removal
+after the batch doesn't make it say something failed). Its `started`/
 `dont-show-again` state is the popup's own.
 
 **`crates/packages`** (`live-keys-packages`, UI-independent; the cards and the "Sounds and
@@ -345,7 +364,11 @@ package names per `Family` (Debian/Ubuntu, Fedora, Arch, as checked in `docs/des
 pinned vendor packages (URL, SHA-256, family, architecture: Surge XT's `.deb`), pinned
 archives (`PluginArchive`: OS, architecture, URL, SHA-256, `ArchiveKind` tar.gz/tar.xz/zip,
 and which items to take into which `Folder`: Surge XT's full Linux archive, Sledge
-Distortion's) and a website. `install(plugin id)` first looks for PackageKit: none when the
+Distortion's) and a website. Beside it `about.rs` has `about(id)` → `About`: the name the UI's source
+lines use ("Surge"), an optional note (Sledge Distortion's telemetry; the (i) on rows and
+cards) and the archives' sizes by URL (download and installed MB). `plan_all(ids)` says what
+installing each would do (as `plan_install`, PackageKit connected once), for the rows.
+`install(plugin id)` first looks for PackageKit: none when the
 system bus has no `org.freedesktop.PackageKit` (neither owned nor activatable), it doesn't
 answer, or `LIVE_KEYS_NO_PACKAGEKIT` is set (to test the archive path). With PackageKit it
 asks `DistroId` (`ubuntu;26.04;x86_64`, plus `/etc/os-release`'s `ID_LIKE` for derivatives)

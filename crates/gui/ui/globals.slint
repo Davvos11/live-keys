@@ -433,6 +433,9 @@ export global SoundsAndPlugins {
     // last empty: "2 of 3 · 1.5 GB in all" ("280 MB" for one set, "" for one
     // plugin).
     in property <string> queue: Platform.uses-mock-data ? MockData.asset-queue : "";
+    // The last batch ended with something in it not installed (failed or
+    // cancelled), as judged when it ended.
+    in property <bool> batch-failed;
     // Where our instruments' samples go ("~/.local/share/live-keys/samples"),
     // said under the popup's rows.
     in property <string> samples-folder: Platform.uses-mock-data ? MockData.asset-samples-folder : "";

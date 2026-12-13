@@ -1642,6 +1642,7 @@ fn main() -> anyhow::Result<()> {
                 global.set_busy(summary.busy);
                 global.set_message(summary.message.as_str().into());
                 global.set_queue(summary.queue.as_str().into());
+                global.set_batch_failed(summary.batch_failed);
             }
         })
     };
@@ -2267,6 +2268,8 @@ fn main() -> anyhow::Result<()> {
             });
         })
     };
+    // Polls the install plans (`Downloads::new`) until they're in.
+    kick();
     {
         let picker = picker.clone();
         let kick = kick.clone();

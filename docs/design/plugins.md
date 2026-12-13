@@ -646,9 +646,14 @@ Decided 2026-12-12 (supersedes the window above where they differ):
     (`Palette.accent-background`); no intro line under the Settings tabs. After "Download
     selected" the popup stays open showing the progress (ticks locked, Close leaves the
     downloads running, Cancel), then ends in a finished state closed with Done (failures on
-    their rows, with Download selected to try again). Rows show the credit for samples and
-    the description for plugins (the board's source lines like "Surge's own package" and
-    plugin sizes aren't in the data yet).
+    their rows, with Download selected to try again). Rows show the credit for samples and,
+    for plugins, where they come from on this system, with the size where known (built
+    2026-12-13): "From your distribution's packages", "Surge's own package; asks for your
+    password", "Surge's own download, into your plugin folder · 350 MB" — the path the install
+    will take (PackageKit's `Resolve` asked at start). A plugin's note (Sledge Distortion's
+    telemetry) is an (i) beside its name on rows and cards, opening a popover. After a batch,
+    the popup judges only what that batch tried: removing something afterwards doesn't turn
+    "Done" into "Not everything got installed".
   - **Startup's sample check (built 2026-12-13):** on every start, before the session is
     restored, the session, every scene and every scene's draft are checked for built-in
     instruments without their samples; one dialog lists each missing set with what uses it
@@ -771,7 +776,8 @@ Next, to build later:
   [github.com/elarmuzik1993/Distortion](https://github.com/elarmuzik1993/Distortion); a small
   one-developer project; not in any distribution: its GitHub releases carry a Linux
   `.tar.gz` for `~/.vst3/` with `SHA256SUMS` (2.6.0 since 2026-12-12), so the plugin-download path. It sends anonymous
-  bug reports and a daily usage ping by default, opt-out in its Settings; tell users); x42 Whirl; LSP Chorus and Artistic Delay, ZamDelay.
+  bug reports and a daily usage ping by default, opt-out in its Settings; tell users: its
+  `About.note` in `crates/packages/src/about.rs`, the (i) on its row or card); x42 Whirl; LSP Chorus and Artistic Delay, ZamDelay.
 - **MIDI utilities as built-in options** rather than plugins, like the slot's velocity and
   note filters today: the developer's own Fake Sustain (source in their `midi-toolies` repository) should ship this way, and the x42 MIDI
   tools (chord, keysplit, sustain, velocity) show what else belongs there. QMidiArp is a

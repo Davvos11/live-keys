@@ -7,7 +7,7 @@
 //! `AppConfig.sounds_popup_seen`), each window's global with its own rows
 //! model and totals.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -32,11 +32,15 @@ pub struct Sounds {
     /// The instruments loaded in the rack, by plugin id: their samples (or
     /// the plugin) can't be removed.
     in_use: RefCell<Vec<String>>,
-    /// Download sizes of the sample rows, by id (for the total).
+    /// Download sizes of the sample rows and the plugins downloaded from
+    /// their archives, by id (for the totals).
     sizes: RefCell<HashMap<String, u32>>,
     /// The rows queued since the queue was last empty, in order: the batch
     /// the footer counts through ("2 of 3").
     batch: RefCell<Vec<String>>,
+    /// The last batch ended with something in it not installed (failed or
+    /// cancelled); judged as it ended, so removing something later doesn't count.
+    batch_failed: Cell<bool>,
 }
 
 /// The totals shown under the rows.
@@ -49,6 +53,8 @@ pub struct Summary {
     pub message: String,
     /// While the queue runs: how far through its batch ("2 of 3 · 1.5 GB in all").
     pub queue: String,
+    /// The last batch didn't get everything installed.
+    pub batch_failed: bool,
 }
 
 impl Sounds {
@@ -148,11 +154,25 @@ impl Sounds {
             // Only one installed from its archive can be removed from here.
             let removable = state == AssetState::Installed && downloads.archive_installed(curated.id);
             let in_use = self.in_use(curated.id);
+            // Where it comes from (or came from), else what it is.
+            let (detail, megabytes) = downloads
+                .source_line(curated.id, state == AssetState::Installed)
+                .unwrap_or_else(|| (curated.description.to_string(), None));
+            // The download's size, for the totals (kept once it's installed,
+            // for the batch's).
+            if state != AssetState::Installed {
+                match megabytes {
+                    Some(megabytes) => sizes.insert(curated.id.to_string(), megabytes),
+                    None => sizes.remove(curated.id),
+                };
+            }
             let mut row = AssetRow {
                 id: curated.id.into(),
                 section: 1,
                 name: curated.alias.into(),
-                detail: curated.description.into(),
+                detail: detail.into(),
+                info: live_keys_packages::about(curated.id).and_then(|about| about.note).unwrap_or_default().into(),
+                size: megabytes.map(size_text).unwrap_or_default().into(),
                 state,
                 get_it,
                 can_remove: removable && !in_use,
@@ -168,7 +188,12 @@ impl Sounds {
         crate::sync_model(&self.rows, rows);
         crate::sync_model(&self.popup_rows, popup_rows);
         let queue = self.queue(&sizes);
-        let summary = |view: &VecModel<AssetRow>| Summary { queue: queue.clone(), ..summary(view, &sizes, downloads) };
+        let batch_failed = self.batch_failed.get();
+        let summary = |view: &VecModel<AssetRow>| Summary {
+            queue: queue.clone(),
+            batch_failed,
+            ..summary(view, &sizes, downloads)
+        };
         (summary(&self.rows), summary(&self.popup_rows))
     }
 
@@ -183,7 +208,11 @@ impl Sounds {
             .collect();
         let mut batch = self.batch.borrow_mut();
         if active.is_empty() {
-            batch.clear();
+            if !batch.is_empty() {
+                let installed = |id: &String| self.rows.iter().any(|row| row.id == id.as_str() && row.state == AssetState::Installed);
+                self.batch_failed.set(!batch.iter().all(installed));
+                batch.clear();
+            }
             return String::new();
         }
         for id in &active {
@@ -208,7 +237,8 @@ fn summary(view: &VecModel<AssetRow>, sizes: &HashMap<String, u32>, downloads: &
     {
         let selected: Vec<AssetRow> = view.iter().filter(|row| row.selected).collect();
         let megabytes: u32 = selected.iter().filter_map(|row| sizes.get(row.id.as_str())).sum();
-        let plugins = selected.iter().filter(|row| row.section == 1).count();
+        // Plugins of unknown size (from packages) are counted instead.
+        let plugins = selected.iter().filter(|row| row.section == 1 && !sizes.contains_key(row.id.as_str())).count();
         let mut parts = Vec::new();
         if megabytes > 0 {
             parts.push(size_text(megabytes));
@@ -226,6 +256,7 @@ fn summary(view: &VecModel<AssetRow>, sizes: &HashMap<String, u32>, downloads: &
             busy: downloads.active(),
             message: downloads.message(),
             queue: String::new(),
+            batch_failed: false,
         }
     }
 }

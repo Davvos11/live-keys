@@ -16,19 +16,23 @@
 //! but not instant). A removed plugin, too, waits for a scan.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
 use live_keys_builtin::{DownloadProgress, Samples};
 use live_keys_engine::{PluginFormat, PluginInfo};
-use live_keys_packages::{Outcome, Progress};
+use live_keys_packages::{Os, Outcome, Plan, Progress};
 use slint::{Model, VecModel};
 
 use crate::InstrumentCard;
 
 /// How long a failure's message stays on a card (the view keeps it).
 pub const ERROR_SHOWN: Duration = Duration::from_secs(8);
+
+/// What `live_keys_packages::plan_all` said, by plugin id.
+type Plans = Vec<(String, Option<Plan<'static>>)>;
 
 /// The download queue, and the sample sets' installed state.
 pub struct Downloads {
@@ -42,6 +46,10 @@ pub struct Downloads {
     removed: RefCell<Vec<String>>,
     /// Why the last removal failed or was refused ("" if it didn't).
     message: RefCell<String>,
+    /// How each recommended plugin would be installed here, by id, once
+    /// known (`live_keys_packages::plan_all`, on a thread from the start).
+    plans: RefCell<HashMap<String, Plan<'static>>>,
+    planning: RefCell<Option<std::thread::JoinHandle<Plans>>>,
 }
 
 struct Item {
@@ -89,8 +97,22 @@ pub struct Polled {
 }
 
 impl Downloads {
-    /// Checks every sample set on disk.
+    /// Checks every sample set on disk, and starts finding out how each
+    /// curated plugin would be installed.
     pub fn new() -> Self {
+        let ids: Vec<&'static str> = crate::curated::CURATED
+            .iter()
+            .map(|curated| curated.id)
+            .filter(|id| live_keys_packages::sources(id).is_some())
+            .collect();
+        let planning = std::thread::Builder::new()
+            .name("install-plans".into())
+            .spawn(move || {
+                let plans = live_keys_packages::plan_all(&ids);
+                ids.iter().map(|id| id.to_string()).zip(plans).collect()
+            })
+            .inspect_err(|err| log::error!("starting the install plans: {err}"))
+            .ok();
         Self {
             items: RefCell::default(),
             sets: RefCell::new(live_keys_builtin::sample_sets()),
@@ -98,7 +120,45 @@ impl Downloads {
             removals: RefCell::default(),
             removed: RefCell::default(),
             message: RefCell::default(),
+            plans: RefCell::default(),
+            planning: RefCell::new(planning),
         }
+    }
+
+    /// Where the recommended plugin `plugin_id` comes from here, as its row
+    /// says it, and its size in MB: what the download takes, or once
+    /// installed (from its archive) what it takes on disk. `None` while that
+    /// isn't known, and for one installed some other way.
+    pub fn source_line(&self, plugin_id: &str, installed: bool) -> Option<(String, Option<u32>)> {
+        let about = live_keys_packages::about(plugin_id)?;
+        let name = about.name;
+        if installed {
+            let archive = live_keys_packages::sources(plugin_id)?.archive(Os::current(), std::env::consts::ARCH)?;
+            return self.archive_installed(plugin_id).then(|| {
+                (format!("{name}'s own download, in your plugin folder"), about.archive_size(archive).map(|(_, mb)| mb))
+            });
+        }
+        Some(match self.plans.borrow().get(plugin_id)? {
+            Plan::Packages(_) => ("From your distribution's packages".into(), None),
+            // Its packages are in, yet the scan doesn't find it.
+            Plan::AlreadyInstalled => ("From your system's packages".into(), None),
+            Plan::Vendor(_) => (format!("{name}'s own package; asks for your password"), None),
+            Plan::Archive(archive) => {
+                (format!("{name}'s own download, into your plugin folder"), about.archive_size(archive).map(|(mb, _)| mb))
+            }
+            Plan::Website(_) => (format!("From {name}'s website"), None),
+        })
+    }
+
+    /// Collects the install plans once found.
+    fn poll_plans(&self) {
+        let mut planning = self.planning.borrow_mut();
+        if !planning.as_ref().is_some_and(|worker| worker.is_finished()) {
+            return;
+        }
+        let plans = planning.take().expect("checked").join().unwrap_or_default();
+        log::info!("install plans: {plans:?}");
+        self.plans.borrow_mut().extend(plans.into_iter().filter_map(|(id, plan)| Some((id, plan?))));
     }
 
     /// The built-in instruments' sample sets, as last checked.
@@ -278,7 +338,8 @@ impl Downloads {
     /// Whether anything needs [`Downloads::poll`]: an item waiting or running,
     /// or a failure still shown on a card.
     pub fn busy(&self) -> bool {
-        !self.removals.borrow().is_empty()
+        self.planning.borrow().is_some()
+            || !self.removals.borrow().is_empty()
             || self
                 .items
                 .borrow()
@@ -294,6 +355,7 @@ impl Downloads {
     /// Collects finished items and removals, and starts the next item.
     pub fn poll(&self) -> Polled {
         let mut polled = Polled::default();
+        self.poll_plans();
         let finished: Vec<_> = {
             let mut removals = self.removals.borrow_mut();
             let (finished, running) = std::mem::take(&mut *removals).into_iter().partition(|(_, worker)| worker.is_finished());

@@ -116,11 +116,11 @@ macro_rules! slint_struct {
 
 slint_struct!(PickerRow { id, name, format, pinned, after_pinned });
 slint_struct!(InstrumentCard {
-    id, name, description, format, artwork, pinned, installed, install_label, installing, install_status, install_progress, presets,
+    id, name, description, info, format, artwork, pinned, installed, install_label, installing, install_status, install_progress, presets,
     preset_ids, preset_index,
 });
 slint_struct!(DiscoveredPlugin { name, kind });
-slint_struct!(AssetRow { id, section, name, detail, credit, size, state, progress, status, selected, get_it, can_remove, remove_note });
+slint_struct!(AssetRow { id, section, name, detail, credit, info, size, state, progress, status, selected, get_it, can_remove, remove_note });
 
 impl ToSlint for AssetState {
     fn write_slint(&self, out: &mut String, _indent: usize) {

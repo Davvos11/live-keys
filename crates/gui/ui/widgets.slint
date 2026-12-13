@@ -31,6 +31,59 @@ export component Icon inherits Image {
     colorize: root.tint;
 }
 
+// A small (i) that opens a note in a popover under it (a plugin's: "It sends
+// anonymous bug reports…"); a click anywhere else closes it. `open-left`
+// lines the popover's right edge up with the button's (near a right edge).
+export component InfoButton inherits Rectangle {
+    in property <string> text;
+    in property <brush> tint: Theme.text-faint;
+    in property <brush> hover-tint: Theme.text;
+    in property <bool> open-left;
+
+    width: 20px;
+    height: 20px;
+    accessible-role: button;
+    accessible-label: "More about it";
+    accessible-description: root.text;
+    accessible-action-default => { popup.show(); }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { popup.show(); }
+    }
+    Icon {
+        x: 2px;
+        y: 2px;
+        width: 16px;
+        height: 16px;
+        source: Icons.info;
+        tint: area.has-hover ? root.hover-tint : root.tint;
+    }
+    popup := PopupWindow {
+        x: root.open-left ? root.width - self.width : 0;
+        y: root.height + 4px;
+        width: 300px;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        Rectangle {
+            background: Theme.popover;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Theme.control-border;
+            drop-shadow-blur: 12px;
+            drop-shadow-color: #00000060;
+            VerticalLayout {
+                padding: 12px;
+                Text {
+                    text: root.text;
+                    font-size: Theme.small-font-size;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}
+
 // The design's Button: an icon, a label or both, 32px high. `active` shows it
 // in the primary colour (a toggle that's on, the selected one of several).
 export component KButton inherits Rectangle {

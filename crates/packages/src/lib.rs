@@ -12,6 +12,7 @@
 //! the per-user plugin folders ([`archive`]); else its website, for the caller
 //! to open. "Installed" is decided by the plugin scan, not by packages: after
 //! [`Outcome::Installed`] the caller rescans.
+mod about;
 pub mod archive;
 mod download;
 mod packagekit;
@@ -22,6 +23,7 @@ use std::sync::Mutex;
 use anyhow::{Context, Result};
 
 pub use archive::{ArchiveKind, Extract, Folder, Os, PluginArchive};
+pub use about::{About, about};
 pub use recommended::sources;
 
 /// A family of distributions sharing package names and formats.
@@ -238,6 +240,24 @@ pub fn plan_install(sources: &'static Sources, progress: &Progress) -> Result<Pl
     }
     progress.set("Checking…", None);
     plan_with(packagekit().as_ref(), sources)
+}
+
+/// What installing each recommended plugin of `plugin_ids` would do here, as
+/// [`plan_install`] (asking PackageKit, connected once); `None` where there's
+/// nothing to install it from, or the answer failed (logged). For the UI to
+/// say how each will be installed. Blocking (under a second).
+pub fn plan_all(plugin_ids: &[&str]) -> Vec<Option<Plan<'static>>> {
+    let packagekit = packagekit();
+    plugin_ids
+        .iter()
+        .map(|id| {
+            let sources = sources(id)?;
+            if sources.website_only() {
+                return Some(Plan::Website(sources.website.expect("website_only")));
+            }
+            plan_with(packagekit.as_ref(), sources).inspect_err(|err| log::warn!("planning {id}: {err:#}")).ok()
+        })
+        .collect()
 }
 
 fn plan_with(packagekit: Option<&packagekit::PackageKit>, sources: &'static Sources) -> Result<Plan<'static>> {

@@ -4,7 +4,7 @@
 // window has its own `SoundsAndPlugins`, so it shows that window's rows).
 import { ProgressIndicator, ScrollView } from "std-widgets.slint";
 import { AssetRow, AssetState, SoundsAndPlugins } from "globals.slint";
-import { KButton, Tick } from "widgets.slint";
+import { InfoButton, KButton, Tick } from "widgets.slint";
 import { Theme } from "theme.slint";
 
 // A section's heading: "OUR INSTRUMENTS", "PLUGINS".
@@ -22,8 +22,8 @@ component SectionHeading inherits VerticalLayout {
     }
 }
 
-// One row: a checkbox (rows not installed, nor queued), the name and the
-// credit (a plugin's description; why it failed), under them a progress bar
+// One row: a checkbox (rows not installed, nor queued), the name (with an (i)
+// for a plugin's note) and the credit (where a plugin comes from; why it failed), under them a progress bar
 // while it's queued, downloading or being removed; on the right its size or
 // state, and Remove (installed samples) or Get it (website only).
 component AssetItem inherits Rectangle {
@@ -69,11 +69,22 @@ component AssetItem inherits Rectangle {
             spacing: 1px;
             alignment: center;
             horizontal-stretch: 1;
-            Text {
-                text: root.asset.name;
-                font-weight: 600;
-                color: Theme.text;
-                overflow: elide;
+            HorizontalLayout {
+                alignment: start;
+                spacing: 4px;
+                Text {
+                    text: root.asset.name;
+                    font-weight: 600;
+                    color: Theme.text;
+                    overflow: elide;
+                }
+                // Its note, in a popover.
+                if root.asset.info != "" : VerticalLayout {
+                    alignment: center;
+                    InfoButton {
+                        text: root.asset.info;
+                    }
+                }
             }
             Text {
                 text: root.asset.state == AssetState.failed && root.asset.status != "" ? root.asset.status : root.asset.detail;
