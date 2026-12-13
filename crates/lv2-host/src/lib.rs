@@ -264,9 +264,18 @@ impl Lv2Scan {
 /// as `lilv_world_load_all` loads them (lilv's defaults when it isn't set).
 fn bundle_dirs() -> BTreeSet<PathBuf> {
     let path = std::env::var_os("LV2_PATH").unwrap_or_else(|| {
+        // lilv's default as distributions build it: Debian/Ubuntu add the multiarch folder
+        // (where Calf installs), Fedora `/usr/lib64`. Folders that don't exist are skipped.
         let home = dirs::home_dir().unwrap_or_default();
-        std::env::join_paths([home.join(".lv2"), "/usr/local/lib/lv2".into(), "/usr/lib/lv2".into()])
-            .unwrap_or_default()
+        let multiarch = format!("/usr/lib/{}-linux-gnu/lv2", std::env::consts::ARCH);
+        std::env::join_paths([
+            home.join(".lv2"),
+            "/usr/local/lib/lv2".into(),
+            multiarch.into(),
+            "/usr/lib64/lv2".into(),
+            "/usr/lib/lv2".into(),
+        ])
+        .unwrap_or_default()
     });
     std::env::split_paths(&path)
         .filter_map(|dir| std::fs::read_dir(dir).ok())
