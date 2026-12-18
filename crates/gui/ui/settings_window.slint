@@ -8,7 +8,7 @@ import { AboutSlint, ListView, Spinner } from "std-widgets.slint";
 import { DiscoveredPlugin, SoundsAndPlugins } from "globals.slint";
 import { KButton, PillTab } from "widgets.slint";
 import { SoundsAndPluginsList } from "sounds.slint";
-import { Theme } from "theme.slint";
+import { Theme, ThemeScheme } from "theme.slint";
 import { MockData } from "mock_data.slint";
 
 component Heading inherits Text {
@@ -166,6 +166,8 @@ component PluginFolders inherits VerticalLayout {
 }
 
 export component SettingsWindow inherits Window {
+    ThemeScheme {}
+
     // Fall back to `MockData` in the editor's preview, like `AppState`.
     in property <[string]> default-plugin-folders: Platform.uses-mock-data ? MockData.default-plugin-folders : [];
     in property <[string]> extra-plugin-folders: Platform.uses-mock-data ? MockData.extra-plugin-folders : [];

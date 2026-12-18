@@ -7,6 +7,15 @@ import "assets/fonts/SourceSans3-Regular.ttf";
 import "assets/fonts/SourceSans3-Semibold.ttf";
 
 export global Theme {
+    // Appearance settings, set by the host for every window: the colour scheme
+    // (0 = the system's, 1 = dark, 2 = light; each window applies it to the
+    // std widgets' `Palette` with `ThemeScheme`), and an accent colour of the
+    // user's instead of the style's (with a text colour that reads on it).
+    in property <int> scheme: 0;
+    in property <bool> custom-accent: false;
+    in property <color> accent-color;
+    in property <color> on-accent-color;
+
     out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
 
     // The window and the panes ("Background").
@@ -26,8 +35,8 @@ export global Theme {
     out property <brush> text-muted: root.dark ? #d2d2d2 : #4f4f4f;
     out property <brush> text-faint: root.dark ? #8c8c8c : #8a8a8a;
     // The primary colour ("Primary background") and text on it.
-    out property <brush> accent: Palette.accent-background;
-    out property <brush> on-accent: Palette.accent-foreground;
+    out property <brush> accent: root.custom-accent ? root.accent-color : Palette.accent-background;
+    out property <brush> on-accent: root.custom-accent ? root.on-accent-color : Palette.accent-foreground;
 
     out property <length> radius: 3px;
     out property <length> control-height: 32px;
@@ -104,4 +113,26 @@ export global Artwork {
         @image-url("assets/photos/saxophones.jpg"),
         @image-url("assets/photos/bass.jpg"),
     ];
+}
+
+// Puts `Theme.scheme` into effect in the window it's in (each window has its
+// own `Palette`): place one in every window. Remembers the system's scheme
+// from before it first forced one, to go back to it.
+export component ThemeScheme {
+    width: 0;
+    height: 0;
+    property <int> scheme: Theme.scheme;
+    property <ColorScheme> system: Palette.color-scheme;
+    function apply() {
+        Palette.color-scheme = root.scheme == 1 ? ColorScheme.dark : root.scheme == 2 ? ColorScheme.light : root.system;
+    }
+    init => {
+        root.system = Palette.color-scheme;
+        if root.scheme != 0 {
+            root.apply();
+        }
+    }
+    changed scheme => {
+        root.apply();
+    }
 }

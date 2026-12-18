@@ -7,6 +7,7 @@ mod epiano;
 mod inline_displays;
 mod learn;
 mod mappings;
+mod meters;
 mod metronome;
 mod migrate;
 mod midi_inputs;
@@ -1055,6 +1056,7 @@ impl Rack {
                 meta.params.iter().map(|param| param_row(engine, key, param, engine.param_value(key, param.id).unwrap_or(param.default_value), "")).collect();
             let rows = Rc::new(VecModel::from(rows));
             let window = EpianoWindow::new()?;
+            share_theme(app, window.global::<Theme>());
             window.set_plugin_name(meta.name.as_str().into());
             window.set_params(ModelRc::from(rows.clone()));
             let presets = engine.presets(key);
@@ -1076,6 +1078,7 @@ impl Rack {
 
         let rows = Rc::new(VecModel::from(param_rows(engine, key)));
         let window = ParamsWindow::new()?;
+        share_theme(app, window.global::<Theme>());
         window.set_plugin_name(meta.name.as_str().into());
         window.set_params(ModelRc::from(rows.clone()));
         // Every action goes through the main window's `AppLogic`, like the rest
@@ -1581,6 +1584,8 @@ fn main() -> anyhow::Result<()> {
     }
     let _ = rack.app.set(app.as_weak());
     let settings = SettingsWindow::new()?;
+    apply_appearance(&app.global::<Theme>(), &config.borrow().appearance);
+    share_theme(&app, settings.global::<Theme>());
     let state = app.global::<AppState>();
 
     let audio_devices: Vec<String> = std::iter::once(SYSTEM_DEFAULT_LABEL.to_string())
@@ -1609,6 +1614,11 @@ fn main() -> anyhow::Result<()> {
         let config = config.borrow();
         state.set_master_volume_db(config.master_volume_db);
         state.set_master_muted(config.master_muted);
+        state.set_limiter_enabled(config.limiter.enabled);
+        state.set_limiter_boost_db(config.limiter.boost_db);
+        state.set_max_boost_db(config::MAX_BOOST_DB);
+        state.set_limiter_ceiling_db(live_keys_engine::LIMITER_CEILING_DB);
+        state.set_meter_floor_db(meters::FLOOR_DB);
         state.set_master_transpose(config.master_transpose.into());
         state.set_metronome_signatures(string_model(metronome::signature_labels()));
         state.set_metronome_subdivisions(string_model(metronome::subdivision_labels()));
@@ -1739,6 +1749,36 @@ fn main() -> anyhow::Result<()> {
                 app.global::<AppState>().set_master_transpose(transpose.into());
             }
             log_on_err(config::save(&config));
+        });
+    }
+    {
+        let config = config.clone();
+        let engine = engine.clone();
+        let app_weak = app.as_weak();
+        logic.on_set_limiter(move |enabled| {
+            let mut config = config.borrow_mut();
+            config.limiter.enabled = enabled;
+            engine.borrow_mut().set_limiter(enabled);
+            if let Some(app) = app_weak.upgrade() {
+                app.global::<AppState>().set_limiter_enabled(enabled);
+            }
+            log_on_err(config::save(&config));
+        });
+    }
+    {
+        let config = config.clone();
+        let engine = engine.clone();
+        let app_weak = app.as_weak();
+        let config_dirty = config_dirty.clone();
+        logic.on_set_limiter_boost(move |boost_db| {
+            let mut config = config.borrow_mut();
+            config.limiter.boost_db = boost_db.clamp(0.0, config::MAX_BOOST_DB);
+            engine.borrow_mut().set_master_boost(config.limiter.boost());
+            if let Some(app) = app_weak.upgrade() {
+                app.global::<AppState>().set_limiter_boost_db(config.limiter.boost_db);
+            }
+            // Fires on every step of a drag; the poll timer saves.
+            config_dirty.set(true);
         });
     }
     {
@@ -3681,6 +3721,66 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
+    // The level meters: polled from the engine, shown while anything sounds
+    // or a meter still has something to show.
+    let meter_timer = slint::Timer::default();
+    {
+        let engine = engine.clone();
+        let app_weak = app.as_weak();
+        let slot_meters = Rc::new(RefCell::new([meters::Meter::default(); SLOT_COUNT]));
+        let master_meter = Rc::new(RefCell::new(meters::MasterMeter::default()));
+        let views = Rc::new(VecModel::from(vec![meters::Meter::default().view(); SLOT_COUNT]));
+        state.set_slot_meters(ModelRc::from(views.clone()));
+        {
+            let slot_meters = slot_meters.clone();
+            let master_meter = master_meter.clone();
+            let views = views.clone();
+            let app_weak = app.as_weak();
+            logic.on_reset_clip(move |slot| {
+                let Some(app) = app_weak.upgrade() else { return };
+                match usize::try_from(slot) {
+                    Ok(MASTER_SLOT) => {
+                        let mut master = master_meter.borrow_mut();
+                        master.output.reset_clip();
+                        app.global::<AppState>().set_master_meter(master.output.view());
+                    }
+                    Ok(slot) if slot < SLOT_COUNT => {
+                        let mut meters = slot_meters.borrow_mut();
+                        meters[slot].reset_clip();
+                        views.set_row_data(slot, meters[slot].view());
+                    }
+                    _ => {}
+                }
+            });
+        }
+        let mut last_poll = Instant::now();
+        meter_timer.start(slint::TimerMode::Repeated, meters::POLL_INTERVAL, move || {
+            let Some(app) = app_weak.upgrade() else { return };
+            let elapsed = last_poll.elapsed();
+            last_poll = Instant::now();
+            let mut engine = engine.borrow_mut();
+            let mut slot_meters = slot_meters.borrow_mut();
+            for (slot, meter) in slot_meters.iter_mut().enumerate() {
+                let levels = engine.take_slot_levels(slot);
+                // A silent meter needn't redraw.
+                if meter.is_idle() && levels.max_peak() <= 0.0 && levels.rms == [0.0; 2] {
+                    continue;
+                }
+                meter.update(&levels, elapsed);
+                views.set_row_data(slot, meter.view());
+            }
+            let levels = engine.take_master_levels();
+            let mut master = master_meter.borrow_mut();
+            if !(master.is_idle() && levels.output.max_peak() <= 0.0 && levels.output.rms == [0.0; 2]) {
+                master.update(&levels, elapsed);
+                let state = app.global::<AppState>();
+                state.set_master_meter(master.output.view());
+                state.set_master_loudness(master.loudness);
+                state.set_limiter_reduction_db(master.reduction_db);
+            }
+        });
+    }
+
     // Saves the session after a change, once every slot has been quiet for
     // `AUTOSAVE_QUIET` (saving can briefly silence a plugin).
     let autosave_timer = slint::Timer::default();
@@ -3710,6 +3810,7 @@ fn main() -> anyhow::Result<()> {
     });
     app.window().set_fullscreen(config.borrow().fullscreen);
     app.run()?;
+    drop(meter_timer);
     drop(autosave_timer);
     if let Some(path) = mock_data::requested_path() {
         write_mock_data(&app, &settings, &engine.borrow(), &rack, &path);
@@ -4291,10 +4392,42 @@ fn set_slot_mix(engine: &mut Engine, slot: usize, slot_config: &config::SlotConf
     engine.set_slot_muted(slot, slot_config.muted);
 }
 
-/// Gives the engine the master volume and mute.
+/// Gives the engine the master volume and mute, the limiter and its boost.
 fn set_master_mix(engine: &mut Engine, config: &config::AppConfig) {
     engine.set_master_gain(config.master_gain());
     engine.set_master_muted(config.master_muted);
+    engine.set_limiter(config.limiter.enabled);
+    engine.set_master_boost(config.limiter.boost());
+}
+
+/// Puts the appearance settings into a window's `Theme` (the main window's;
+/// the others copy it with [`share_theme`]).
+fn apply_appearance(theme: &Theme, appearance: &config::AppearanceConfig) {
+    theme.set_scheme(match appearance.color_scheme {
+        config::ColorSchemeChoice::System => 0,
+        config::ColorSchemeChoice::Dark => 1,
+        config::ColorSchemeChoice::Light => 2,
+    });
+    let accent = appearance.accent_color();
+    theme.set_custom_accent(accent.is_some());
+    if let Some((red, green, blue)) = accent {
+        theme.set_accent_color(slint::Color::from_rgb_u8(red, green, blue));
+        // Dark text on a light accent, white on a dark one (relative luminance,
+        // sRGB weights, on the gamma-encoded values: close enough to choose).
+        let luminance = (0.2126 * f32::from(red) + 0.7152 * f32::from(green) + 0.0722 * f32::from(blue)) / 255.0;
+        let text = if luminance > 0.55 { slint::Color::from_rgb_u8(0x1c, 0x1c, 0x1c) } else { slint::Color::from_rgb_u8(0xff, 0xff, 0xff) };
+        theme.set_on_accent_color(text);
+    }
+}
+
+/// Gives another window the main window's appearance settings: every window
+/// has its own `Theme`.
+fn share_theme(app: &AppWindow, theme: Theme) {
+    let from = app.global::<Theme>();
+    theme.set_scheme(from.get_scheme());
+    theme.set_custom_accent(from.get_custom_accent());
+    theme.set_accent_color(from.get_accent_color());
+    theme.set_on_accent_color(from.get_on_accent_color());
 }
 
 /// Each MIDI input's devices, as the engine takes them.

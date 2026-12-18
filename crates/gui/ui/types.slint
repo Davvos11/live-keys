@@ -313,6 +313,20 @@ export struct PanelPoolRow {
     cell: int,
 }
 
+// A level meter's readings, dB from `AppState.meter-floor-db` (silent) up,
+// left and right (a mono output's one channel on both): the peak (falling back
+// after the sound), the peak hold line, the RMS level, and whether it went
+// over full scale since its clip light was reset (`AppLogic.reset-clip`).
+export struct MeterView {
+    peak-l: float,
+    peak-r: float,
+    hold-l: float,
+    hold-r: float,
+    rms-l: float,
+    rms-r: float,
+    clipped: bool,
+}
+
 // One rack slot on the Live tab: MIDI effects, an instrument, then audio
 // effects.
 export struct SlotState {

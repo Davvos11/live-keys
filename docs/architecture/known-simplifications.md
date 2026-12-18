@@ -38,7 +38,7 @@ The full reasoning behind each; CLAUDE.md has the short list.
   summed into one output, then through the master chain and gain.
   Not a general audio graph: no routing between slots, no sends/parallel branches, no
   sidechains, no per-effect bypass or dry/wet (beyond what an effect offers itself), no latency
-  compensation, no limiter (several loud slots can clip; the master chain can hold one), no MIDI
+  compensation (the master limiter's 1 ms look-ahead delays everything alike), no MIDI
   velocity curves. It follows the intended **in-process** direction: every loaded plugin's audio is mixed in our own code,
   with only the final mix reaching `cpal` — not one independent OS audio stream per plugin
   (which would only work via OS-level mixing like PipeWire/JACK, isn't cross-platform,

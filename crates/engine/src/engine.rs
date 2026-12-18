@@ -21,10 +21,12 @@ use crate::audio::find_output_device;
 use crate::mapper::{self, MapperInput, MapperReport, MapperSetup, Output, SharedMapperTx};
 use crate::midi::{MidiInputs, RoutedMidi};
 use crate::paths::build_lv2_path;
+use crate::limiter::Limiter;
+use crate::meter::{Levels, MasterLevels, Meters};
 use crate::metronome::{Click, MetronomeSettings};
 use crate::setbfree::Setbfree;
 use crate::rack::{
-    BoxedPlugin, ChainPosition, MAX_EFFECTS, MAX_MIDI_EFFECTS, MapperCommand, Rack, RackCommand, Section, SlotPeaks,
+    BoxedPlugin, ChainPosition, MAX_EFFECTS, MAX_MIDI_EFFECTS, MapperCommand, MasterSettings, Rack, RackCommand, Section,
 };
 
 /// Number of plugin slots in the rack. Every slot sees the same MIDI input (each
@@ -213,7 +215,7 @@ struct RunningStream {
     handoff_rx: Consumer<Box<AudioState>>,
     sample_rate: f64,
     command_tx: Producer<RackCommand>,
-    peaks: SlotPeaks,
+    meters: Arc<Meters>,
     /// The metronome's beat plus one, 0 while stopped (see [`Click`]).
     beat: Arc<AtomicU32>,
     retired_rx: Consumer<BoxedPlugin>,
@@ -377,6 +379,12 @@ pub struct Engine {
     /// The master volume, linear.
     master_gain: f32,
     master_muted: bool,
+    /// The master limiter, and the gain in front of it (linear).
+    limiter: bool,
+    boost: f32,
+    /// Each slot's loudest sample taken off its meter for
+    /// [`Engine::take_slot_levels`] since [`Engine::take_slot_peak`] last ran.
+    unclaimed_peaks: [f32; SLOT_COUNT],
     metronome: MetronomeSettings,
     next_key: PluginKey,
     /// setBfree plugins whose reported values changed, for
@@ -416,6 +424,9 @@ impl Engine {
             settings: Default::default(),
             master_gain: 1.0,
             master_muted: false,
+            limiter: true,
+            boost: 1.0,
+            unclaimed_peaks: [0.0; SLOT_COUNT],
             metronome: MetronomeSettings::default(),
             next_key: 0,
             setbfree_changed: Vec::new(),
@@ -566,6 +577,24 @@ impl Engine {
     pub fn set_master_muted(&mut self, muted: bool) {
         self.master_muted = muted;
         self.push_command(RackCommand::MasterMute(muted));
+    }
+
+    /// Switches the master limiter on or off (on by default): the output's
+    /// last stage, after the metronome's click, holding its peaks at
+    /// [`LIMITER_CEILING_DB`](crate::LIMITER_CEILING_DB). Off, it still delays
+    /// the output by its look-ahead, so switching doesn't jump. Kept across
+    /// restarts.
+    pub fn set_limiter(&mut self, enabled: bool) {
+        self.limiter = enabled;
+        self.push_command(RackCommand::Limiter { enabled, boost: self.boost });
+    }
+
+    /// Sets the gain in front of the limiter (linear, 1.0 = none), applied
+    /// with the master volume, before the click: how hard the mix drives the
+    /// limiter, so how loud the output gets. Kept across restarts.
+    pub fn set_master_boost(&mut self, boost: f32) {
+        self.boost = boost;
+        self.push_command(RackCommand::Limiter { enabled: self.limiter, boost });
     }
 
     /// Sets what the metronome plays; starting it starts a new bar. Kept
@@ -746,13 +775,37 @@ impl Engine {
         self.midi_inputs.sync()
     }
 
-    /// The loudest sample (absolute, after the slot's gain) slot `slot` played
-    /// since the last call, for a level meter; 0 when stopped.
+    /// The loudest sample (absolute, after the slot's gain, left or right)
+    /// slot `slot` played since the last call, whether or not
+    /// [`Engine::take_slot_levels`] took it meanwhile; 0 when stopped. For
+    /// telling sound from silence.
     pub fn take_slot_peak(&mut self, slot: usize) -> f32 {
-        match (&self.running, slot < SLOT_COUNT) {
-            (Some(running), true) => f32::from_bits(running.peaks[slot].swap(0, Ordering::Relaxed)),
-            _ => 0.0,
+        if slot >= SLOT_COUNT {
+            return 0.0;
         }
+        let unclaimed = std::mem::take(&mut self.unclaimed_peaks[slot]);
+        match &self.running {
+            Some(running) => running.meters.take_slot(slot).max_peak().max(unclaimed),
+            None => unclaimed,
+        }
+    }
+
+    /// Slot `slot`'s meter: its output after its volume, peaks since the last
+    /// call; silent when stopped.
+    pub fn take_slot_levels(&mut self, slot: usize) -> Levels {
+        let (Some(running), true) = (&self.running, slot < SLOT_COUNT) else {
+            return Levels::default();
+        };
+        let levels = running.meters.take_slot(slot);
+        self.unclaimed_peaks[slot] = self.unclaimed_peaks[slot].max(levels.max_peak());
+        levels
+    }
+
+    /// The master output's meter (what goes to the device), its loudness and
+    /// the limiter's gain reduction, peaks since the last call; silent when
+    /// stopped.
+    pub fn take_master_levels(&self) -> MasterLevels {
+        self.running.as_ref().map(|running| running.meters.take_master()).unwrap_or_default()
     }
 
     /// Sends a command whose loss is tolerable (a param or setting change) to the
@@ -1645,7 +1698,7 @@ impl Engine {
         log::info!("Output device: {output_device} ({channels} ch @ {sample_rate} Hz)");
 
         let (midi_tx, midi_rx) = ring_buffer::<RoutedMidi>(MIDI_RING_CAPACITY);
-        let peaks = SlotPeaks::default();
+        let meters = Arc::new(Meters::default());
         let beat = Arc::new(AtomicU32::new(0));
         let (command_tx, command_rx) = ring_buffer::<RackCommand>(COMMAND_RING_CAPACITY);
         let (mapper_tx, mapper_rx) = ring_buffer::<MapperCommand>(MAPPER_RING_CAPACITY);
@@ -1654,15 +1707,16 @@ impl Engine {
 
         let rack = Rack::new(
             &self.settings,
-            self.master_gain,
-            self.master_muted,
+            MasterSettings { gain: self.master_gain, muted: self.master_muted, limiter: self.limiter, boost: self.boost },
+            sample_rate,
             Click::new(self.metronome, sample_rate, beat.clone()),
+            Limiter::new(sample_rate, channels, self.limiter),
             retired_tx,
             lent_tx,
             channels,
             self.max_block_size,
             MIDI_RING_CAPACITY,
-            peaks.clone(),
+            meters.clone(),
         );
         let state = Box::new(AudioState {
             rack,
@@ -1687,7 +1741,7 @@ impl Engine {
             handoff_rx,
             sample_rate,
             command_tx,
-            peaks,
+            meters,
             beat,
             retired_rx,
             lent_rx,

@@ -468,7 +468,25 @@ ends above the surfaces panel. The metronome's settings are `AppConfig.metronome
 `TapTempo`: the average of up to five taps, starting over after a 2 s pause; unit-tested);
 whether it plays isn't saved (it starts stopped), and playing starts the output stream if no
 plugin has. Every metronome edit goes through `apply_metronome` in `main`. Master volume and
-mute are `AppConfig.master_volume_db`/`master_muted` (`AppConfig::master_gain`). The master
+mute are `AppConfig.master_volume_db`/`master_muted` (`AppConfig::master_gain`); the master
+limiter is `AppConfig.limiter` (`LimiterConfig`: on/off, boost 0..`MAX_BOOST_DB` dB), all
+given to the engine by `set_master_mix`, set from the UI by `AppLogic.set-limiter`/
+`set-limiter-boost` (`AppState.limiter-enabled`/`limiter-boost-db`, `max-boost-db`,
+`limiter-ceiling-db`). **Level meters** (`src/meters.rs`): `meter_timer` polls the engine
+every `POLL_INTERVAL` (33 ms) and turns readings into what a meter shows — dB down to
+`FLOOR_DB` (−60), peaks falling back at 20 dB/s, a peak hold line held 1.5 s, RMS, and a clip
+light (a slot alone over full scale; the master's output at full scale, only possible with the
+limiter off) kept until `AppLogic.reset-clip(slot)` (`master-slot` for the master). They're
+`AppState.slot-meters` (one `MeterView` per slot), `master-meter`, `master-loudness` (LUFS)
+and `limiter-reduction-db`; a silent meter isn't updated, so a quiet rack doesn't redraw.
+Unit-tested (fall-back and hold, clip latch). No meter is drawn yet: the style is still to be
+chosen (`MockData` has meter values for the editor's preview). **Appearance**
+(`AppConfig.appearance`: `color_scheme` system/dark/light, `accent` as `#rrggbb` or none) is
+put into the main window's `Theme` global (`scheme`, `custom-accent`, `accent-color`,
+`on-accent-color`) by `apply_appearance` and copied to every other window's by
+`share_theme` (each window has its own globals); `ThemeScheme`, placed in every window,
+forces the std widgets' `Palette.color-scheme` from `Theme.scheme`, remembering the
+system's to go back to. There's no UI for it yet. The master
 chain lives in the session, not in scenes or slot presets. On the Rust side it's slot
 `MASTER_SLOT` too: `slot_of` finds its plugins, and `Rack::refresh_slot` hands it to
 `refresh_master` (its effect rows and `AppState.master-status`, through the window handle in

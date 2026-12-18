@@ -7,16 +7,12 @@ use live_keys_core::{
 };
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::engine::{MASTER_SLOT, PluginKey, SLOT_COUNT, SlotSettings};
+use crate::limiter::Limiter;
+use crate::meter::{MasterMeter, Meter, Meters};
 use crate::metronome::{Click, MetronomeSettings};
 use crate::midi::RoutedMidi;
-
-/// Each slot's output peak (absolute sample value, after its gain, as `f32`
-/// bits) since the control thread last took it — a meter. Non-negative floats
-/// order like their bits, so `fetch_max` on the bits keeps the larger one.
-pub(crate) type SlotPeaks = Arc<[AtomicU32; SLOT_COUNT]>;
 
 /// Most audio effects one slot's chain can hold after its instrument.
 pub const MAX_EFFECTS: usize = 8;
@@ -110,6 +106,8 @@ pub(crate) enum RackCommand {
     /// The master output's volume as a linear gain.
     MasterGain(f32),
     MasterMute(bool),
+    /// The master limiter on or off, and the gain in front of it (linear).
+    Limiter { enabled: bool, boost: f32 },
     Metronome(MetronomeSettings),
     /// Every slot's plugins get [`PANIC`], and their routers forget held notes.
     Panic,
@@ -299,11 +297,14 @@ pub(crate) struct Rack {
     /// The slots, then the master chain ([`MASTER_SLOT`]: audio effects only,
     /// fed the slots' mix).
     slots: [SlotRuntime; SLOT_COUNT + 1],
-    /// The master gain at the end of the last block, and where it's heading.
+    /// The master gain (volume times boost) at the end of the last block, and
+    /// the volume and boost it heads for.
     master_gain: f32,
     master_target: f32,
     master_muted: bool,
+    boost: f32,
     click: Click,
+    limiter: Limiter,
     midi_batch: Vec<RoutedMidi>,
     /// Plugins taken out of a chain, handed back to the control thread to drop —
     /// a plugin's teardown can deallocate or block.
@@ -312,23 +313,36 @@ pub(crate) struct Rack {
     lent_tx: Producer<BoxedPlugin>,
     channels: usize,
     max_block_size: usize,
-    peaks: SlotPeaks,
+    meters: Arc<Meters>,
+    slot_meters: [Meter; SLOT_COUNT],
+    master_meter: MasterMeter,
+}
+
+/// The master section's settings a rack starts with.
+pub(crate) struct MasterSettings {
+    pub gain: f32,
+    pub muted: bool,
+    pub limiter: bool,
+    pub boost: f32,
 }
 
 impl Rack {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         settings: &[SlotSettings; SLOT_COUNT],
-        master_gain: f32,
-        master_muted: bool,
+        master: MasterSettings,
+        sample_rate: f64,
         click: Click,
+        limiter: Limiter,
         retired_tx: Producer<BoxedPlugin>,
         lent_tx: Producer<BoxedPlugin>,
         channels: usize,
         max_block_size: usize,
         midi_capacity: usize,
-        peaks: SlotPeaks,
+        meters: Arc<Meters>,
     ) -> Self {
+        let mut limiter = limiter;
+        limiter.set_enabled(master.limiter);
         Self {
             slots: std::array::from_fn(|slot| {
                 let settings = settings.get(slot).copied().unwrap_or_default();
@@ -348,22 +362,28 @@ impl Rack {
                     muted: settings.muted,
                 }
             }),
-            master_gain: if master_muted { 0.0 } else { master_gain },
-            master_target: master_gain,
-            master_muted,
+            master_gain: if master.muted { 0.0 } else { master.gain * master.boost },
+            master_target: master.gain,
+            master_muted: master.muted,
+            boost: master.boost,
             click,
+            limiter,
             midi_batch: Vec::with_capacity(midi_capacity),
             retired_tx,
             lent_tx,
             channels,
             max_block_size,
-            peaks,
+            meters,
+            slot_meters: std::array::from_fn(|_| Meter::new(sample_rate)),
+            master_meter: MasterMeter::new(sample_rate),
         }
     }
 
     /// Sets the output's channel count, for a rack moved to another stream.
+    /// Allocates: only while the rack is off the audio thread.
     pub fn set_channels(&mut self, channels: usize) {
         self.channels = channels;
+        self.limiter.set_channels(channels);
     }
 
     fn retire(&mut self, plugin: Option<BoxedPlugin>) {
@@ -395,6 +415,10 @@ impl Rack {
             }
             RackCommand::MasterGain(gain) => self.master_target = gain,
             RackCommand::MasterMute(muted) => self.master_muted = muted,
+            RackCommand::Limiter { enabled, boost } => {
+                self.limiter.set_enabled(enabled);
+                self.boost = boost;
+            }
             RackCommand::Metronome(settings) => self.click.set(settings),
             RackCommand::Panic => {
                 for runtime in &mut self.slots[..SLOT_COUNT] {
@@ -599,30 +623,35 @@ impl Rack {
                 let output_channels = output_stage.audio_output_count();
                 let target_gain = runtime.target();
                 if output_channels > 0 {
-                    let gain_step = (target_gain - runtime.gain) / frames as f32;
-                    let mut peak = 0.0f32;
+                    let (from, step) = (runtime.gain, (target_gain - runtime.gain) / frames as f32);
                     for channel in 0..channels {
                         let rendered = output_stage.audio_output(channel % output_channels);
                         for (frame_index, (frame, sample)) in
                             data_chunk.chunks_mut(channels).zip(rendered).enumerate()
                         {
-                            let gain = runtime.gain + gain_step * frame_index as f32;
-                            frame[channel] += sample * gain;
-                            peak = peak.max((sample * gain).abs());
+                            frame[channel] += sample * (from + step * frame_index as f32);
                         }
                     }
-                    // `max` drops NaN; a NaN-producing plugin reads as silent.
-                    self.peaks[slot].fetch_max(peak.to_bits(), Ordering::Relaxed);
+                    // Left and right as they go into the mix (a mono output's
+                    // one channel on both).
+                    self.slot_meters[slot].measure_slot(&self.meters, slot, frames, |side| {
+                        let channel = (side % channels) % output_channels;
+                        let rendered = &output_stage.audio_output(channel)[..frames];
+                        rendered.iter().enumerate().map(move |(i, sample)| sample * (from + step * i as f32))
+                    });
                 }
                 runtime.gain = target_gain;
             }
             self.render_master(data_chunk, frames);
             self.click.render(data_chunk, channels);
+            self.limiter.process(data_chunk);
+            let min_gain = self.limiter.take_min_gain();
+            self.master_meter.measure(&self.meters, data_chunk, channels, min_gain);
         }
     }
 
     /// Runs the slots' mix in `data` through the master chain, if any, and
-    /// applies the master gain.
+    /// applies the master gain and the boost (the limiter's drive).
     fn render_master(&mut self, data: &mut [f32], frames: usize) {
         let channels = self.channels;
         let master = &mut self.slots[MASTER_SLOT];
@@ -639,7 +668,7 @@ impl Rack {
                 }
             }
         }
-        let target = if self.master_muted { 0.0 } else { self.master_target };
+        let target = if self.master_muted { 0.0 } else { self.master_target * self.boost };
         let gain_step = (target - self.master_gain) / frames as f32;
         for (frame_index, frame) in data.chunks_mut(channels).enumerate() {
             let gain = self.master_gain + gain_step * frame_index as f32;
@@ -653,6 +682,7 @@ impl Rack {
 mod tests {
     use super::*;
     use live_keys_core::{ALL_INPUTS, ring_buffer};
+    use std::sync::atomic::Ordering;
 
     const BLOCK: usize = 16;
 
@@ -709,7 +739,11 @@ mod tests {
         let (retired_tx, _retired_rx) = ring_buffer(64);
         let (lent_tx, _lent_rx) = ring_buffer(4);
         let click = Click::new(Default::default(), 48_000.0, Arc::default());
-        Rack::new(&Default::default(), 1.0, false, click, retired_tx, lent_tx, 2, BLOCK, 16, Default::default())
+        // Off and without look-ahead: the tests' levels go over the ceiling,
+        // and their output is read in the block it's rendered in.
+        let limiter = Limiter::with_window(48_000.0, 2, 1, false);
+        let master = MasterSettings { gain: 1.0, muted: false, limiter: false, boost: 1.0 };
+        Rack::new(&Default::default(), master, 48_000.0, click, limiter, retired_tx, lent_tx, 2, BLOCK, 16, Default::default())
     }
 
     /// A fresh plugin key.

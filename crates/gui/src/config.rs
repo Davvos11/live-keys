@@ -50,6 +50,63 @@ pub struct AppConfig {
     /// shows again at start only for a row not in here and not installed (one
     /// an update added), listing only those.
     pub sounds_popup_seen: Vec<String>,
+    /// The master limiter and the boost in front of it.
+    pub limiter: LimiterConfig,
+    pub appearance: AppearanceConfig,
+}
+
+/// The master output's limiter (see `Engine::set_limiter`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct LimiterConfig {
+    pub enabled: bool,
+    /// The gain in front of it, dB, 0 to [`MAX_BOOST_DB`].
+    pub boost_db: f32,
+}
+
+impl Default for LimiterConfig {
+    fn default() -> Self {
+        Self { enabled: true, boost_db: 0.0 }
+    }
+}
+
+impl LimiterConfig {
+    /// [`LimiterConfig::boost_db`] as a linear gain.
+    pub fn boost(&self) -> f32 {
+        10f32.powf(self.boost_db.clamp(0.0, MAX_BOOST_DB) / 20.0)
+    }
+}
+
+/// Most the limiter's boost goes up to, dB.
+pub const MAX_BOOST_DB: f32 = 12.0;
+
+/// How the app looks, where it doesn't follow the system.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AppearanceConfig {
+    pub color_scheme: ColorSchemeChoice,
+    /// The accent colour as `#rrggbb`, or `None` for the system's.
+    pub accent: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ColorSchemeChoice {
+    /// The system's dark or light.
+    #[default]
+    System,
+    Dark,
+    Light,
+}
+
+impl AppearanceConfig {
+    /// [`AppearanceConfig::accent`] as a colour, if it's set and reads as one.
+    pub fn accent_color(&self) -> Option<(u8, u8, u8)> {
+        let hex = self.accent.as_deref()?.strip_prefix('#')?;
+        if hex.len() != 6 {
+            return None;
+        }
+        let channel = |at: usize| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok();
+        Some((channel(0)?, channel(2)?, channel(4)?))
+    }
 }
 
 /// The control surfaces panel.
@@ -209,11 +266,20 @@ fn config_path() -> Option<PathBuf> {
 }
 
 /// `config.json`, versioned (see `migrate`).
-pub const FORMAT: Format = Format { name: "config", migrations: &[add_sounds_popup_seen] };
+pub const FORMAT: Format = Format { name: "config", migrations: &[add_sounds_popup_seen, add_limiter_and_appearance] };
 
 /// Version 2 remembers which rows the first-start popup is done with: none yet.
 fn add_sounds_popup_seen(json: &mut serde_json::Value) -> Result<()> {
     json.as_object_mut().context("not an object")?.insert("sounds_popup_seen".into(), serde_json::Value::Array(Vec::new()));
+    Ok(())
+}
+
+/// Version 3 has the master limiter (on, no boost: the volume stays as it
+/// was, only overs are caught) and appearance settings (following the system).
+fn add_limiter_and_appearance(json: &mut serde_json::Value) -> Result<()> {
+    let object = json.as_object_mut().context("not an object")?;
+    object.insert("limiter".into(), serde_json::json!({ "enabled": true, "boost_db": 0.0 }));
+    object.insert("appearance".into(), serde_json::json!({ "color_scheme": "system", "accent": null }));
     Ok(())
 }
 

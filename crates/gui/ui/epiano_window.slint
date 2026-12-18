@@ -12,6 +12,7 @@ import { ParamRow } from "globals.slint";
 import { Theme, Select } from "widgets.slint";
 import { LabelledKnob } from "knob.slint";
 import { Toggle } from "panel.slint";
+import { ThemeScheme } from "theme.slint";
 
 // What Rust draws from the controls' values; redrawn when one changes.
 export struct EpianoDrawing {
@@ -280,6 +281,8 @@ component ParamKnob inherits LabelledKnob {
 }
 
 export component EpianoWindow inherits Window {
+    ThemeScheme {}
+
     in property <string> plugin-name;
     in property <[ParamRow]> params;
     // Each control's default, by index (a knob's double-click).

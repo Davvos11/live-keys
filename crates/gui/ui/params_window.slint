@@ -1,7 +1,7 @@
 import { ComboBox, ListView, Palette, Slider, Switch, VerticalBox } from "std-widgets.slint";
 import { ParamRow } from "globals.slint";
 import { MockData } from "mock_data.slint";
-import { Theme } from "theme.slint";
+import { Theme, ThemeScheme } from "theme.slint";
 
 // One parameter, with the control its kind calls for: a switch, a dropdown, a
 // stepped slider (numbers, notes), or a slider — linear or logarithmic. Values
@@ -86,6 +86,8 @@ component ParamControl inherits VerticalLayout {
 // button. Its own callbacks rather than `AppLogic`'s, since every
 // window has its own instance of each global.
 export component ParamsWindow inherits Window {
+    ThemeScheme {}
+
     // In the editor's preview, a real session's plugin (see `AppState`).
     in property <string> plugin-name: Platform.uses-mock-data ? MockData.params-window-name : "";
     in property <[ParamRow]> params: Platform.uses-mock-data ? MockData.params-window-params : [];

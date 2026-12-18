@@ -11,11 +11,12 @@ each slot is a serial **chain** in two `Section`s around an instrument: up to
 `MAX_MIDI_EFFECTS` (8) MIDI effects in front of it, each fed the previous one's MIDI, and up
 to `MAX_EFFECTS` (8) audio effects after it, each fed the previous plugin's audio. After
 the slots comes the **master chain**: up to `MAX_EFFECTS` audio effects fed the slots' mix,
-then the master gain (0 when muted), then the metronome's click. It's addressed as slot
+then the master gain (0 when muted) times the **boost**, then the metronome's click, then the
+**master limiter** (`limiter.rs`), the output's last stage. It's addressed as slot
 `MASTER_SLOT` (= `SLOT_COUNT`) wherever a slot index goes — `add_effect` (audio effects
 only)/`remove_effect`/`move_effect`, `Engine::slot`, `RackCommand`s — so presets, plugin
 GUIs, lending and stream restarts work for its plugins unchanged; `load_instrument`,
-`set_slot_filter`/`set_slot_gain` and `take_slot_peak` reject it. Split in two:
+`set_slot_filter`/`set_slot_gain`, `take_slot_peak` and `take_slot_levels` reject it. Split in two:
 - `rack.rs` — the audio-thread side. `Rack` owns every slot's `SlotRuntime`: the MIDI
   chain as a fixed `[Option<BoxedPlugin>; MAX_MIDI_EFFECTS]`, the audio chain as a fixed
   `[Option<BoxedPlugin>; 1 + MAX_EFFECTS]` (index 0 = instrument, effects contiguous from 1),
@@ -23,7 +24,7 @@ GUIs, lending and stream restarts work for its plugins unchanged; `load_instrume
   `RackCommand` (`SetInstrument`, `InsertEffect`/`RemoveEffect`/`MoveEffect` with a
   `Section`, `Param { slot, position: ChainPosition, .. }`, `Filter`, `Gain`/`Mute`,
   `MasterGain`/`MasterMute` — volume and mute are apart, so a volume set from elsewhere can't
-  unmute —, `Metronome`, `Panic`) —
+  unmute —, `Limiter { enabled, boost }`, `Metronome`, `Panic`) —
   insert/remove/move are `rotate_left`/`rotate_right` on the section's slice of the fixed
   array, so no allocation; out-of-range indices are ignored rather than trusted (a panic
   would kill the audio thread). `Rack::render` drains MIDI, runs it through each slot's
@@ -36,9 +37,8 @@ GUIs, lending and stream restarts work for its plugins unchanged; `load_instrume
   stereo duplicates, stereo → mono takes the left; zeroed when there's no previous stage,
   e.g. effects in a slot without an instrument) — and *sums* the last stage's output, times
   the slot's gain, into cpal's interleaved buffer. Gain changes ramp linearly across one block
-  so fader moves don't click. Each slot's output peak goes into a shared atomic
-  (`SlotPeaks`, `fetch_max` on the float bits), read and reset by `Engine::take_slot_peak` —
-  a meter. **Whenever the MIDI chain changes** (insert/remove/move), the
+  so fader moves don't click. Each slot's output, as it goes into the mix (after its gain,
+  left and right), is metered (`meter.rs`, below). **Whenever the MIDI chain changes** (insert/remove/move), the
   instrument's next block is preceded by CC 123 (all notes off) on all 16 channels: notes a
   removed transposer shifted, or an arpeggiator started, would otherwise never get their
   note-off — the router's note-off tracking only covers what enters the MIDI chain. **MIDI
@@ -46,8 +46,35 @@ GUIs, lending and stream restarts work for its plugins unchanged; `load_instrume
   value 0, on all 16 channels — to every slot's instrument (and to its first MIDI effect, if
   any) and clears the routers' held notes. After the slots, `render_master` feeds the mix
   (interleaved, channels wrapped like `feed_inputs`) to the master chain's first effect,
-  copies the last one's output back, and ramps the master gain like a slot's. Unit-tested
-  with fake plugins whose output reveals processing order (master chain included).
+  copies the last one's output back, and ramps the master gain (volume × boost) like a slot's;
+  then the click is added, the limiter runs, and the result is metered. Unit-tested with fake
+  plugins whose output reveals processing order (master chain included; the tests' rack has
+  the limiter off and without look-ahead).
+- `limiter.rs` — the master limiter (`Limiter`), so nothing the rack plays clips at the
+  converter: a stereo-linked look-ahead brickwall at `CEILING_DB` (−1 dBFS, room for a
+  resampler's inter-sample peaks), look-ahead `LOOKAHEAD_SECONDS` (1 ms, its latency),
+  release `RELEASE_SECONDS` (80 ms). Each frame's needed gain (ceiling ÷ loudest channel, 1
+  below it) goes through a sliding minimum over the window (a monotonic queue in a fixed
+  ring), an exponential release, and a moving average over the window, while the audio is
+  delayed by window − 1 frames: every gain averaged is at most the needed gain of the frame it
+  lands on, so it can't overshoot (a final clamp only catches rounding) and ramps down
+  linearly ahead of a peak. Non-finite samples become 0 (a NaN would poison the gain). Off, it
+  passes everything but keeps its delay (the gain releases to 1), so switching neither jumps
+  nor changes the latency. The **boost** (`Engine::set_master_boost`) is the gain in front of
+  it — how hard the mix drives it, so how loud the output gets. The click goes through it too.
+  Unit-tested (never over the ceiling, quiet audio only delayed, ramp ahead of a peak, off).
+- `meter.rs` — level meters, shared through atomics (`Meters`, in an `Arc` the rack and the
+  engine hold): per slot and for the master output, left and right (a mono output's one
+  channel on both), the **peak** since the reader last took it (`fetch_max` on the float
+  bits; the reader swaps in 0, so no peak is missed) and the running **RMS** (an exponential
+  average of the square over `RMS_SECONDS`, 300 ms, folded in per block); for the master also
+  the **momentary loudness** (BS.1770 K-weighting — both biquads derived for any sample rate
+  from their analogue parameters, as libebur128 does — then an exponential average over
+  `LOUDNESS_SECONDS`, 400 ms, standing in for R128's rectangular window; LUFS) and the
+  limiter's deepest **gain reduction** since the last read. Read with
+  `Engine::take_slot_levels`/`take_master_levels` (`Levels`, `MasterLevels`). Per-block work
+  only besides the per-sample sums. Unit-tested (the K-weighting's coefficients at 48 kHz, and
+  BS.1770's check: a full-scale 997 Hz sine in one channel reads −3.01 LUFS).
 - `metronome.rs` — the metronome: `MetronomeSettings` (playing, BPM within
   `MIN_BPM`..=`MAX_BPM` (20–300), beats per bar, `Subdivision`, linear level) and `Click`,
   which the rack runs after the master gain (so neither the master volume nor its effects
@@ -252,7 +279,11 @@ plugin)` tells every CLAP plugin which of its parameters a controller drives
 (`ClapController::set_indications`; a plugin left out has none).
 `send_midi(event)` plays MIDI as if from every MIDI input (the MIDI queue's producer is shared
 with the input callback behind a `Mutex`, neither being the audio thread);
-`take_slot_peak(slot)` is the slot's loudest sample since the last call.
+`take_slot_peak(slot)` is the slot's loudest sample since the last call, including what
+`take_slot_levels` took meanwhile (`unclaimed_peaks`), so a meter and the GUI's silence check
+can both read it. `take_slot_levels(slot)` and `take_master_levels()` are the meters (see
+`meter.rs`); `set_limiter(on)` (on by default) and `set_master_boost(gain)` set the master
+limiter, kept across restarts like the master volume.
 `render_inline_display(key, max_w, max_h)` renders an LV2 plugin's inline display and
 `inline_display_dirty(key)` says whether it asked to be (main thread only; safe since a
 plugin is only dropped after its meta is gone, and lending is on the main thread too).

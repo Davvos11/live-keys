@@ -10,7 +10,8 @@ Guidance for Claude Code in this repository. Details live in `docs/`:
 - `docs/design/*.md` — designs and decisions: `plugins.md` (panel profiles, inline displays,
   first-party plugins, recommended plugins), `own-plugins.md`, `sounds.md` (the sounds to
   cover, by category, and where each comes from), `midi-learn.md`,
-  `nektar-impact.md` (LX88+ protocol, pages/drivers), `plugin-extensions.md`.
+  `nektar-impact.md` (LX88+ protocol, pages/drivers), `plugin-extensions.md`, `levels.md`
+  (loudness measured against YouTube, the master limiter, open metering decisions).
 
 ## Keeping docs current
 
@@ -84,7 +85,7 @@ intermediate edit) and fix what it flags. There is no lint/test CI.
 - `~/.config/live-keys/config.json` — settings, saved as they change: audio device, MIDI inputs,
   plugin folders, pinned plugins/presets, master volume/mute/transpose, metronome, surfaces panel,
   MIDI learn's global mappings and control settings, selected slot, fullscreen, per-slot routing and
-  volume, the "Sounds and plugins" rows the first-start popup is done with.
+  volume, the master limiter and boost, appearance (colour scheme, accent), the "Sounds and plugins" rows the first-start popup is done with.
 - `~/.local/share/live-keys/` — `session/` (the rack: every chain, master chain, plugin state,
   current scene, open windows; saved on exit and when quiet, restored on start), `scenes/`,
   `scene-drafts/`, `surfaces/*.json` (user control surfaces), `profiles/` (user panel profiles,
@@ -153,8 +154,9 @@ A Cargo workspace isolating format- and UI-specific unsafe/FFI code behind forma
   → `docs/architecture/clap.md`
 - **`crates/engine`** — the real-time wiring shared by CLI and GUI: 6 slots
   (`SLOT_COUNT`), each up to 8 MIDI effects → instrument → up to 8 audio effects, then the master
-  chain (addressed as slot `MASTER_SLOT`), master gain and the metronome (also the plugins'
-  transport). `rack.rs` is the audio thread; `engine.rs` the control side, which mirrors every
+  chain (addressed as slot `MASTER_SLOT`), master gain and boost, the metronome (also the plugins'
+  transport), then the master limiter (−1 dBFS, 1 ms look-ahead; `limiter.rs`). Slot and master
+  level meters through atomics (`meter.rs`). `rack.rs` is the audio thread; `engine.rs` the control side, which mirrors every
   chain and addresses plugins by stable `PluginKey`. One command queue keeps everything in order.
   Also: MIDI inputs, control surfaces and MIDI learn's mapping thread, lending (for work that
   mustn't overlap processing), device switching without reload, presets/state files, setBfree's
@@ -212,7 +214,7 @@ Only `log::error!`/`log::warn!` on rare error paths are tolerated.
 Full reasoning in `docs/architecture/known-simplifications.md`.
 
 - Fixed rack, not an audio graph: no inter-slot routing, sends, sidechains (fed silence),
-  per-effect bypass, latency compensation or limiter. Mixing is **in-process** by decision.
+  per-effect bypass or latency compensation. Mixing is **in-process** by decision.
 - MIDI events always get `frame_offset = 0`; only F32 output; only 3-byte messages between stages.
 - An output device at another sample rate reloads the rack (a plugin rescan doesn't).
 - VST3 and CLAP hosting are minimal (restart requests mostly ignored, main buses only); VST3
