@@ -37,6 +37,8 @@ pub struct Meter {
     /// Time since each side's hold was set.
     held_for: [Duration; 2],
     rms_db: [f32; 2],
+    /// The highest peak since the clip light was last reset, dB.
+    max_db: f32,
     clipped: bool,
 }
 
@@ -47,6 +49,7 @@ impl Default for Meter {
             hold_db: [FLOOR_DB; 2],
             held_for: [Duration::ZERO; 2],
             rms_db: [FLOOR_DB; 2],
+            max_db: FLOOR_DB,
             clipped: false,
         }
     }
@@ -68,13 +71,16 @@ impl Meter {
             }
             self.rms_db[side] = db(levels.rms[side]);
         }
+        self.max_db = self.max_db.max(db(levels.max_peak()));
         if levels.max_peak() >= CLIP {
             self.clipped = true;
         }
     }
 
+    /// Turns the clip light off and starts the highest peak over.
     pub fn reset_clip(&mut self) {
         self.clipped = false;
+        self.max_db = FLOOR_DB;
     }
 
     pub fn view(&self) -> MeterView {
@@ -85,6 +91,7 @@ impl Meter {
             hold_r: self.hold_db[1],
             rms_l: self.rms_db[0],
             rms_r: self.rms_db[1],
+            max: self.max_db,
             clipped: self.clipped,
         }
     }
@@ -92,6 +99,7 @@ impl Meter {
     /// Whether it shows nothing (so a silent rack needn't redraw).
     pub fn is_idle(&self) -> bool {
         !self.clipped
+            && self.max_db <= FLOOR_DB
             && self.peak_db.iter().chain(&self.hold_db).chain(&self.rms_db).all(|&level| level <= FLOOR_DB)
     }
 }

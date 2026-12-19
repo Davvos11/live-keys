@@ -445,6 +445,14 @@ enum ParamWindowKind {
 }
 
 impl ParamWindowKind {
+    /// Its `Theme`, for [`share_theme`].
+    fn theme(&self) -> Theme<'_> {
+        match self {
+            Self::List(window) => window.global::<Theme>(),
+            Self::Epiano { view, .. } => view.window.global::<Theme>(),
+        }
+    }
+
     fn window(&self) -> &slint::Window {
         match self {
             Self::List(window) => window.window(),
@@ -1619,6 +1627,10 @@ fn main() -> anyhow::Result<()> {
         state.set_max_boost_db(config::MAX_BOOST_DB);
         state.set_limiter_ceiling_db(live_keys_engine::LIMITER_CEILING_DB);
         state.set_meter_floor_db(meters::FLOOR_DB);
+        state.set_slot_meter_style(slot_meter_style(config.appearance.slot_meter));
+        state.set_master_meter_style(master_meter_style(config.appearance.master_meter));
+        show_appearance(&settings, &config.appearance);
+        settings.set_lookahead_ms(config.limiter.lookahead_ms);
         state.set_master_transpose(config.master_transpose.into());
         state.set_metronome_signatures(string_model(metronome::signature_labels()));
         state.set_metronome_subdivisions(string_model(metronome::subdivision_labels()));
@@ -2095,6 +2107,98 @@ fn main() -> anyhow::Result<()> {
             rack.mark_scene_changed(slot as usize);
             engine.borrow_mut().set_slot_filter(slot as usize, slot_config.filter(master_transpose));
             rack.set_routing(slot as usize, slot_config, input_count);
+            log_on_err(config::save(&config));
+        });
+    }
+
+    // Settings → Appearance: applied to every window right away.
+    {
+        let config = config.clone();
+        let rack = rack.clone();
+        let app_weak = app.as_weak();
+        let settings_weak = settings.as_weak();
+        let apply = move |change: &dyn Fn(&mut config::AppearanceConfig)| {
+            let (Some(app), Some(settings)) = (app_weak.upgrade(), settings_weak.upgrade()) else { return };
+            let mut config = config.borrow_mut();
+            change(&mut config.appearance);
+            apply_appearance(&app.global::<Theme>(), &config.appearance);
+            share_theme(&app, settings.global::<Theme>());
+            for window in rack.param_windows.borrow().values() {
+                share_theme(&app, window.window.theme());
+            }
+            let state = app.global::<AppState>();
+            state.set_slot_meter_style(slot_meter_style(config.appearance.slot_meter));
+            state.set_master_meter_style(master_meter_style(config.appearance.master_meter));
+            show_appearance(&settings, &config.appearance);
+            log_on_err(config::save(&config));
+        };
+        let apply = Rc::new(apply);
+        settings.on_set_color_scheme({
+            let apply = apply.clone();
+            move |scheme| {
+                apply(&|appearance| {
+                    appearance.color_scheme = match scheme {
+                        1 => config::ColorSchemeChoice::Dark,
+                        2 => config::ColorSchemeChoice::Light,
+                        _ => config::ColorSchemeChoice::System,
+                    };
+                });
+            }
+        });
+        settings.on_set_accent({
+            let apply = apply.clone();
+            move |accent| {
+                // Kept only if it reads as a colour (`#rrggbb`); otherwise the
+                // field goes back to the one set.
+                let accent = accent.trim().to_lowercase();
+                let accent = if accent.is_empty() || accent.starts_with('#') { accent } else { format!("#{accent}") };
+                apply(&|appearance| {
+                    let candidate = config::AppearanceConfig { accent: Some(accent.clone()), ..appearance.clone() };
+                    if accent == "#" || accent.is_empty() {
+                        appearance.accent = None;
+                    } else if candidate.accent_color().is_some() {
+                        appearance.accent = Some(accent.clone());
+                    }
+                });
+            }
+        });
+        settings.on_set_slot_meter_style({
+            let apply = apply.clone();
+            move |style| {
+                apply(&|appearance| {
+                    appearance.slot_meter = match style {
+                        SlotMeterStyle::Ring => config::SlotMeterStyle::Ring,
+                        SlotMeterStyle::Halo => config::SlotMeterStyle::Halo,
+                        SlotMeterStyle::Bar => config::SlotMeterStyle::Bar,
+                        SlotMeterStyle::Edge => config::SlotMeterStyle::Edge,
+                        SlotMeterStyle::Vertical => config::SlotMeterStyle::Vertical,
+                    };
+                });
+            }
+        });
+        settings.on_set_master_meter_style(move |style| {
+            apply(&|appearance| {
+                appearance.master_meter = match style {
+                    MasterMeterStyle::Ladder => config::MasterMeterStyle::Ladder,
+                    MasterMeterStyle::Ring => config::MasterMeterStyle::Ring,
+                    MasterMeterStyle::Halo => config::MasterMeterStyle::Halo,
+                    MasterMeterStyle::Bar => config::MasterMeterStyle::Bar,
+                };
+            });
+        });
+    }
+    // Settings → Audio: the limiter's look-ahead.
+    {
+        let config = config.clone();
+        let engine = engine.clone();
+        let settings_weak = settings.as_weak();
+        settings.on_set_lookahead(move |ms| {
+            let mut config = config.borrow_mut();
+            config.limiter.lookahead_ms = ms.clamp(config::MIN_LOOKAHEAD_MS, config::MAX_LOOKAHEAD_MS);
+            engine.borrow_mut().set_limiter_lookahead(config.limiter.lookahead());
+            if let Some(settings) = settings_weak.upgrade() {
+                settings.set_lookahead_ms(config.limiter.lookahead_ms);
+            }
             log_on_err(config::save(&config));
         });
     }
@@ -3721,6 +3825,29 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
+    // Settings → Audio's delay from key to sound, while the window is open.
+    let latency_timer = slint::Timer::default();
+    {
+        let engine = engine.clone();
+        let settings_weak = settings.as_weak();
+        latency_timer.start(slint::TimerMode::Repeated, Duration::from_millis(500), move || {
+            let Some(settings) = settings_weak.upgrade() else { return };
+            if !settings.window().is_visible() {
+                return;
+            }
+            let latency = engine.borrow().latency();
+            settings.set_latency_known(latency.is_some());
+            if let Some(latency) = latency {
+                let ms = |duration: Duration| duration.as_secs_f32() * 1000.0;
+                settings.set_latency_buffer_ms(ms(latency.buffer));
+                settings.set_latency_buffer_frames(latency.buffer_frames as i32);
+                settings.set_latency_sample_rate_khz((latency.sample_rate / 100.0).round() as f32 / 10.0);
+                settings.set_latency_output_ms(ms(latency.output));
+                settings.set_latency_limiter_ms(ms(latency.lookahead));
+            }
+        });
+    }
+
     // The level meters: polled from the engine, shown while anything sounds
     // or a meter still has something to show.
     let meter_timer = slint::Timer::default();
@@ -3811,6 +3938,7 @@ fn main() -> anyhow::Result<()> {
     app.window().set_fullscreen(config.borrow().fullscreen);
     app.run()?;
     drop(meter_timer);
+    drop(latency_timer);
     drop(autosave_timer);
     if let Some(path) = mock_data::requested_path() {
         write_mock_data(&app, &settings, &engine.borrow(), &rack, &path);
@@ -4398,6 +4526,38 @@ fn set_master_mix(engine: &mut Engine, config: &config::AppConfig) {
     engine.set_master_muted(config.master_muted);
     engine.set_limiter(config.limiter.enabled);
     engine.set_master_boost(config.limiter.boost());
+    engine.set_limiter_lookahead(config.limiter.lookahead());
+}
+
+fn slot_meter_style(style: config::SlotMeterStyle) -> SlotMeterStyle {
+    match style {
+        config::SlotMeterStyle::Ring => SlotMeterStyle::Ring,
+        config::SlotMeterStyle::Halo => SlotMeterStyle::Halo,
+        config::SlotMeterStyle::Bar => SlotMeterStyle::Bar,
+        config::SlotMeterStyle::Edge => SlotMeterStyle::Edge,
+        config::SlotMeterStyle::Vertical => SlotMeterStyle::Vertical,
+    }
+}
+
+fn master_meter_style(style: config::MasterMeterStyle) -> MasterMeterStyle {
+    match style {
+        config::MasterMeterStyle::Ladder => MasterMeterStyle::Ladder,
+        config::MasterMeterStyle::Ring => MasterMeterStyle::Ring,
+        config::MasterMeterStyle::Halo => MasterMeterStyle::Halo,
+        config::MasterMeterStyle::Bar => MasterMeterStyle::Bar,
+    }
+}
+
+/// Shows the appearance settings in Settings → Appearance.
+fn show_appearance(settings: &SettingsWindow, appearance: &config::AppearanceConfig) {
+    settings.set_color_scheme(match appearance.color_scheme {
+        config::ColorSchemeChoice::System => 0,
+        config::ColorSchemeChoice::Dark => 1,
+        config::ColorSchemeChoice::Light => 2,
+    });
+    settings.set_accent(appearance.accent.clone().filter(|_| appearance.accent_color().is_some()).unwrap_or_default().into());
+    settings.set_slot_meter_style(slot_meter_style(appearance.slot_meter));
+    settings.set_master_meter_style(master_meter_style(appearance.master_meter));
 }
 
 /// Puts the appearance settings into a window's `Theme` (the main window's;

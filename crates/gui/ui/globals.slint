@@ -1,7 +1,7 @@
-import { MeterView, PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings, DownloadRow, AssetState, AssetRow, DiscoveredPlugin } from "types.slint";
+import { MasterMeterStyle, MeterView, SlotMeterStyle, PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings, DownloadRow, AssetState, AssetRow, DiscoveredPlugin } from "types.slint";
 import { MockData } from "mock_data.slint";
 
-export { MeterView, PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings, DownloadRow, AssetState, AssetRow, DiscoveredPlugin } from "types.slint";
+export { MasterMeterStyle, MeterView, SlotMeterStyle, PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings, DownloadRow, AssetState, AssetRow, DiscoveredPlugin } from "types.slint";
 
 // State the host (Rust) pushes into the UI.
 export global AppState {
@@ -146,8 +146,11 @@ export global AppState {
     // light means it alone went over full scale; the master's that the output
     // did (only possible with the limiter off).
     in property <[MeterView]> slot-meters: Platform.uses-mock-data ? MockData.slot-meters : [];
-    in property <MeterView> master-meter: Platform.uses-mock-data ? MockData.master-meter : { peak-l: -60, peak-r: -60, hold-l: -60, hold-r: -60, rms-l: -60, rms-r: -60 };
+    in property <MeterView> master-meter: Platform.uses-mock-data ? MockData.master-meter : { peak-l: -60, peak-r: -60, hold-l: -60, hold-r: -60, rms-l: -60, rms-r: -60, max: -60 };
     in property <float> meter-floor-db: -60;
+    // How the meters look (Settings → Appearance).
+    in property <SlotMeterStyle> slot-meter-style: SlotMeterStyle.ring;
+    in property <MasterMeterStyle> master-meter-style: MasterMeterStyle.ring;
     // The master output's momentary loudness, LUFS (`meter-floor-db` in
     // silence); streaming services play music at about -14.
     in property <float> master-loudness: Platform.uses-mock-data ? MockData.master-loudness : -60;

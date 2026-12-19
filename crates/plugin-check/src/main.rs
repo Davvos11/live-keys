@@ -305,7 +305,7 @@ fn check_inline(engine: &Engine, key: PluginKey, case: &Case) -> Result<String> 
     if picture.width > INLINE_SIZE || picture.height > INLINE_SIZE {
         bail!("{}×{} exceeds the {INLINE_SIZE}×{INLINE_SIZE} asked for", picture.width, picture.height);
     }
-    let colours: std::collections::HashSet<&[u8]> = picture.rgba.chunks_exact(4).collect();
+    let colours: std::collections::HashSet<&[u8; 4]> = picture.rgba.as_chunks::<4>().0.iter().collect();
     if colours.len() <= 2 {
         bail!("{}×{} but blank ({} colours)", picture.width, picture.height, colours.len());
     }
@@ -625,7 +625,7 @@ fn check_gui(engine: &mut Engine, key: PluginKey, case: &Case) {
         }
         match (silent, playing) {
             (Some(silent), Some(playing)) if silent.len() == playing.len() => {
-                let changed = silent.chunks_exact(4).zip(playing.chunks_exact(4)).filter(|(a, b)| a != b).count();
+                let changed = silent.as_chunks::<4>().0.iter().zip(playing.as_chunks::<4>().0).filter(|(a, b)| a != b).count();
                 detail.push(format!("{changed} pixels changed from silence"));
                 ok &= changed >= METERS_MIN_PIXELS;
             }

@@ -11,7 +11,8 @@ Guidance for Claude Code in this repository. Details live in `docs/`:
   first-party plugins, recommended plugins), `own-plugins.md`, `sounds.md` (the sounds to
   cover, by category, and where each comes from), `midi-learn.md`,
   `nektar-impact.md` (LX88+ protocol, pages/drivers), `plugin-extensions.md`, `levels.md`
-  (loudness measured against YouTube, the master limiter, open metering decisions).
+  (loudness measured against YouTube and a real session, the master limiter,
+  the meter styles).
 
 ## Keeping docs current
 
@@ -85,7 +86,7 @@ intermediate edit) and fix what it flags. There is no lint/test CI.
 - `~/.config/live-keys/config.json` — settings, saved as they change: audio device, MIDI inputs,
   plugin folders, pinned plugins/presets, master volume/mute/transpose, metronome, surfaces panel,
   MIDI learn's global mappings and control settings, selected slot, fullscreen, per-slot routing and
-  volume, the master limiter and boost, appearance (colour scheme, accent), the "Sounds and plugins" rows the first-start popup is done with.
+  volume, the master limiter (on, boost, look-ahead), appearance (colour scheme, accent, meter styles), the "Sounds and plugins" rows the first-start popup is done with.
 - `~/.local/share/live-keys/` — `session/` (the rack: every chain, master chain, plugin state,
   current scene, open windows; saved on exit and when quiet, restored on start), `scenes/`,
   `scene-drafts/`, `surfaces/*.json` (user control surfaces), `profiles/` (user panel profiles,
@@ -155,7 +156,7 @@ A Cargo workspace isolating format- and UI-specific unsafe/FFI code behind forma
 - **`crates/engine`** — the real-time wiring shared by CLI and GUI: 6 slots
   (`SLOT_COUNT`), each up to 8 MIDI effects → instrument → up to 8 audio effects, then the master
   chain (addressed as slot `MASTER_SLOT`), master gain and boost, the metronome (also the plugins'
-  transport), then the master limiter (−1 dBFS, 1 ms look-ahead; `limiter.rs`). Slot and master
+  transport), then the master limiter (−1 dBFS, 1–5 ms look-ahead; `limiter.rs`). Slot and master
   level meters through atomics (`meter.rs`). `rack.rs` is the audio thread; `engine.rs` the control side, which mirrors every
   chain and addresses plugins by stable `PluginKey`. One command queue keeps everything in order.
   Also: MIDI inputs, control surfaces and MIDI learn's mapping thread, lending (for work that
@@ -166,7 +167,7 @@ A Cargo workspace isolating format- and UI-specific unsafe/FFI code behind forma
   profiles, FX squares with sliders and inline displays, MIDI routing), right sidebar (settings,
   panic, transpose, metronome, master), control surfaces panel and MIDI learn, presets, scenes
   with drafts, session save/restore, the electric piano's own window (`EpianoWindow`), the
-  Settings window (tabs: Sounds and plugins, Plugin folders, About) and the first-start
+  Settings window (tabs: Sounds and plugins, Plugin folders, Appearance, Audio, About) and the first-start
   "Sounds and plugins" popup, one list component for both. `AppState`/`AppLogic` globals are the Rust↔UI contract.
   → `docs/architecture/gui.md`
 - **`crates/surfaces`** — control surfaces (MIDI controllers as banks of controls) as JSON:

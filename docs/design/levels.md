@@ -44,6 +44,35 @@ With about 6 dB of boost a limiter alone brings mf to YouTube's level, at the co
 about 10 dB of limiting on ff attacks. A gentle compressor in front narrows mf↔ff the way
 mastering does (11 → 4.5 dB), with less hard limiting.
 
+## Measured on the developer's session
+
+The music machine's session (piano "Clear Pop" → LSP EQ → LSP Compressor, 2.8:1, soft knee,
+20 ms attack, +2.7 dB makeup → slot −0.8 dB → master EQ), played in five steps from pp to
+ff, loudness per step (LUFS):
+
+| Setup | pp | p | mf | f | ff |
+|---|---|---|---|---|---|
+| As it was: master −6 dB, no limiter | −28.2 | −24.5 | −21.2 | −18.0 | −16.3 |
+| Master 0 dB + limiter | −22.4 | −18.4 | −15.2 | −12.1 | −10.9 |
+| … + boost +4 dB | −18.4 | −14.4 | −11.4 | −9.5 | −8.5 |
+| … + boost +6 dB | −16.2 | −12.6 | −10.0 | −8.4 | −7.8 |
+| … + boost +8 dB | −14.2 | −10.9 | −8.9 | −7.9 | −7.5 |
+| … + boost +12 dB | −10.8 | −8.7 | −7.8 | −7.6 | −7.4 |
+
+With the compressor, master 0 dB and the limiter already put mf at YouTube's level while
+keeping 11.5 dB between pp and ff; each step of boost takes dynamics away (3.4 dB left at +12).
+The compressor's 20 ms attack lets the attacks through, which is what the limiter catches.
+
+## Decided
+
+- Defaults: master 0 dB, limiter on, boost 0 (the "master 0 dB + limiter" row). Boost stays a
+  plain drive into the limiter, and the master volume stays in front of it.
+- Meter styles, chosen in Settings → Appearance: for slots the LED ring (default), halo, bars,
+  edge line and side bars; for the master LED rows, the LED ring (default), halo and bars. The
+  master section shows the sound's order: effects, volume, limiter and boost, output meter.
+- The limiter's look-ahead is a setting, 1–5 ms (default 1), in Settings → Audio, beside the
+  delay from key to sound (measured: the callback size and the device's output delay).
+
 ## Built
 
 - The master limiter is the output's last stage, after the click: −1 dBFS, 1 ms look-ahead,
@@ -51,15 +80,11 @@ mastering does (11 → 4.5 dB), with less hard limiting.
   of it. With the limiter on, the output can't clip.
 - Meters for each slot and the master: peak, RMS, master loudness (LUFS) and gain reduction,
   through atomics (`meter.rs`). The GUI's display state is in `meters.rs`.
-- Config: `limiter` (on, boost) and `appearance` (colour scheme, accent), config version 3.
+- Config: `limiter` (on, boost) and `appearance` (colour scheme, accent), config version 3;
+  the look-ahead and the meter styles, version 4.
 
 ## Open decisions
 
-- **Boost**: a plain drive into the limiter (as built), or a one-knob maximizer that also
-  compresses gently as it goes up? What default: 0 (as built), or about +6 dB?
-- **Master volume**: stays in front of the limiter (as built, up to +6 dB, so it drives the
-  limiter like the boost), or becomes a listening volume after it, capped at 0 dB?
-- **Meter style**: pick from the variants (a separate mock-up page), probably several,
-  chosen in a Settings → Appearance tab that also holds the colour scheme and accent.
-- How the slot compressor the developer uses on the piano combines with this.
 - Whether our own instruments' default levels should be evened out (the strings run hot).
+- The output delay on PipeWire is mostly its buffering (21 ms of 28 ms on the development
+  laptop, at 512-frame callbacks): asking cpal for a smaller buffer would cut it.

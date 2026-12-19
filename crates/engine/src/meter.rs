@@ -77,9 +77,27 @@ pub(crate) struct Meters {
     loudness: AtomicU32,
     /// The limiter's deepest reduction since the last read, dB, as `f32` bits.
     reduction: AtomicU32,
+    /// The last audio callback's frames, and how long until what it wrote
+    /// plays (as the device reports it), microseconds.
+    callback_frames: AtomicU32,
+    output_delay_us: AtomicU32,
 }
 
 impl Meters {
+    /// Notes an audio callback's size and output delay.
+    pub fn set_timing(&self, frames: usize, output_delay: std::time::Duration) {
+        self.callback_frames.store(u32::try_from(frames).unwrap_or(u32::MAX), Ordering::Relaxed);
+        self.output_delay_us.store(u32::try_from(output_delay.as_micros()).unwrap_or(u32::MAX), Ordering::Relaxed);
+    }
+
+    /// The last callback's frames and output delay (0 and zero before the first).
+    pub fn timing(&self) -> (u32, std::time::Duration) {
+        (
+            self.callback_frames.load(Ordering::Relaxed),
+            std::time::Duration::from_micros(self.output_delay_us.load(Ordering::Relaxed).into()),
+        )
+    }
+
     pub fn take_slot(&self, slot: usize) -> Levels {
         self.slots[slot].take()
     }

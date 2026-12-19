@@ -61,11 +61,13 @@ pub struct LimiterConfig {
     pub enabled: bool,
     /// The gain in front of it, dB, 0 to [`MAX_BOOST_DB`].
     pub boost_db: f32,
+    /// Its look-ahead (and latency), ms, [`MIN_LOOKAHEAD_MS`] to [`MAX_LOOKAHEAD_MS`].
+    pub lookahead_ms: f32,
 }
 
 impl Default for LimiterConfig {
     fn default() -> Self {
-        Self { enabled: true, boost_db: 0.0 }
+        Self { enabled: true, boost_db: 0.0, lookahead_ms: DEFAULT_LOOKAHEAD_MS }
     }
 }
 
@@ -74,7 +76,16 @@ impl LimiterConfig {
     pub fn boost(&self) -> f32 {
         10f32.powf(self.boost_db.clamp(0.0, MAX_BOOST_DB) / 20.0)
     }
+
+    /// [`LimiterConfig::lookahead_ms`] in seconds, within the range.
+    pub fn lookahead(&self) -> f64 {
+        f64::from(self.lookahead_ms.clamp(MIN_LOOKAHEAD_MS, MAX_LOOKAHEAD_MS)) / 1000.0
+    }
 }
+
+pub const DEFAULT_LOOKAHEAD_MS: f32 = (live_keys_engine::LIMITER_DEFAULT_LOOKAHEAD_SECONDS * 1000.0) as f32;
+pub const MIN_LOOKAHEAD_MS: f32 = (live_keys_engine::LIMITER_MIN_LOOKAHEAD_SECONDS * 1000.0) as f32;
+pub const MAX_LOOKAHEAD_MS: f32 = (live_keys_engine::LIMITER_MAX_LOOKAHEAD_SECONDS * 1000.0) as f32;
 
 /// Most the limiter's boost goes up to, dB.
 pub const MAX_BOOST_DB: f32 = 12.0;
@@ -85,6 +96,42 @@ pub struct AppearanceConfig {
     pub color_scheme: ColorSchemeChoice,
     /// The accent colour as `#rrggbb`, or `None` for the system's.
     pub accent: Option<String>,
+    /// How the slots' and the master's level meters look.
+    pub slot_meter: SlotMeterStyle,
+    pub master_meter: MasterMeterStyle,
+}
+
+/// A slot's level meter (the Slint `SlotMeterStyle`, in its order).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SlotMeterStyle {
+    /// LEDs around the volume knob, the clip LED in the gap at the bottom.
+    #[default]
+    Ring,
+    /// A continuous arc around the volume knob.
+    Halo,
+    /// Thin left and right bars with a scale and the highest peak in dB, top left.
+    Bar,
+    /// A line along the header's bottom edge.
+    Edge,
+    /// Left and right bars along the header's right edge.
+    Vertical,
+}
+
+/// The master's level meter (the Slint `MasterMeterStyle`, in its order).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MasterMeterStyle {
+    /// Rows of LEDs, as on a mixing desk.
+    Ladder,
+    /// The volume as a knob with an LED ring; the boost knob's ring shows the
+    /// limiter's reduction.
+    #[default]
+    Ring,
+    /// As `Ring`, with continuous arcs.
+    Halo,
+    /// Thin left and right bars with a scale and the highest peak in dB.
+    Bar,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -266,7 +313,7 @@ fn config_path() -> Option<PathBuf> {
 }
 
 /// `config.json`, versioned (see `migrate`).
-pub const FORMAT: Format = Format { name: "config", migrations: &[add_sounds_popup_seen, add_limiter_and_appearance] };
+pub const FORMAT: Format = Format { name: "config", migrations: &[add_sounds_popup_seen, add_limiter_and_appearance, add_lookahead_and_meter_styles] };
 
 /// Version 2 remembers which rows the first-start popup is done with: none yet.
 fn add_sounds_popup_seen(json: &mut serde_json::Value) -> Result<()> {
@@ -280,6 +327,21 @@ fn add_limiter_and_appearance(json: &mut serde_json::Value) -> Result<()> {
     let object = json.as_object_mut().context("not an object")?;
     object.insert("limiter".into(), serde_json::json!({ "enabled": true, "boost_db": 0.0 }));
     object.insert("appearance".into(), serde_json::json!({ "color_scheme": "system", "accent": null }));
+    Ok(())
+}
+
+/// Version 4 has the limiter's look-ahead (1 ms, as before) and the meters'
+/// styles (the defaults).
+fn add_lookahead_and_meter_styles(json: &mut serde_json::Value) -> Result<()> {
+    let object = json.as_object_mut().context("not an object")?;
+    object
+        .get_mut("limiter")
+        .and_then(|limiter| limiter.as_object_mut())
+        .context("no limiter")?
+        .insert("lookahead_ms".into(), serde_json::json!(1.0));
+    let appearance = object.get_mut("appearance").and_then(|appearance| appearance.as_object_mut()).context("no appearance")?;
+    appearance.insert("slot_meter".into(), serde_json::json!("ring"));
+    appearance.insert("master_meter".into(), serde_json::json!("ring"));
     Ok(())
 }
 

@@ -209,6 +209,22 @@ struct AudioState {
 
 /// The running output stream, and the control-thread ends of the queues
 /// into/out of its audio callback (but MIDI's, which is in [`MidiInputs`]).
+/// A note's way from the MIDI input to the speakers ([`Engine::latency`]).
+/// MIDI that arrives during a callback waits for the next one (up to
+/// `buffer`; on average half of it), whose audio then takes `output` to reach
+/// the device and comes out `lookahead` late (the limiter's). Plugins that
+/// delay their output (their own look-ahead) add to it, uncounted.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Latency {
+    pub sample_rate: f64,
+    /// The last audio callback's size, frames, and as a duration.
+    pub buffer_frames: u32,
+    pub buffer: Duration,
+    /// From a callback until what it wrote plays, as the device reports it.
+    pub output: Duration,
+    pub lookahead: Duration,
+}
+
 struct RunningStream {
     stream: cpal::Stream,
     /// Where the callback hands its [`AudioState`] on [`RackCommand::Detach`].
@@ -382,6 +398,8 @@ pub struct Engine {
     /// The master limiter, and the gain in front of it (linear).
     limiter: bool,
     boost: f32,
+    /// The limiter's look-ahead, seconds.
+    lookahead: f64,
     /// Each slot's loudest sample taken off its meter for
     /// [`Engine::take_slot_levels`] since [`Engine::take_slot_peak`] last ran.
     unclaimed_peaks: [f32; SLOT_COUNT],
@@ -426,6 +444,7 @@ impl Engine {
             master_muted: false,
             limiter: true,
             boost: 1.0,
+            lookahead: crate::limiter::DEFAULT_LOOKAHEAD_SECONDS,
             unclaimed_peaks: [0.0; SLOT_COUNT],
             metronome: MetronomeSettings::default(),
             next_key: 0,
@@ -595,6 +614,32 @@ impl Engine {
     pub fn set_master_boost(&mut self, boost: f32) {
         self.boost = boost;
         self.push_command(RackCommand::Limiter { enabled: self.limiter, boost });
+    }
+
+    /// Sets the limiter's look-ahead (seconds, clamped to
+    /// [`crate::LIMITER_MIN_LOOKAHEAD_SECONDS`]..[`crate::LIMITER_MAX_LOOKAHEAD_SECONDS`]):
+    /// its latency. A change interrupts the output for that long. Kept across restarts.
+    pub fn set_limiter_lookahead(&mut self, seconds: f64) {
+        self.lookahead = seconds.clamp(crate::limiter::MIN_LOOKAHEAD_SECONDS, crate::limiter::MAX_LOOKAHEAD_SECONDS);
+        self.push_command(RackCommand::LimiterLookahead(self.lookahead));
+    }
+
+    /// How long a note takes from the MIDI input to the speakers, in parts;
+    /// `None` while stopped or before the first audio callback.
+    pub fn latency(&self) -> Option<Latency> {
+        let running = self.running.as_ref()?;
+        let (buffer_frames, output) = running.meters.timing();
+        if buffer_frames == 0 {
+            return None;
+        }
+        let lookahead_frames = crate::limiter::window_frames(self.lookahead, running.sample_rate) - 1;
+        Some(Latency {
+            sample_rate: running.sample_rate,
+            buffer_frames,
+            buffer: Duration::from_secs_f64(f64::from(buffer_frames) / running.sample_rate),
+            output,
+            lookahead: Duration::from_secs_f64(lookahead_frames as f64 / running.sample_rate),
+        })
     }
 
     /// Sets what the metronome plays; starting it starts a new bar. Kept
@@ -1710,7 +1755,7 @@ impl Engine {
             MasterSettings { gain: self.master_gain, muted: self.master_muted, limiter: self.limiter, boost: self.boost },
             sample_rate,
             Click::new(self.metronome, sample_rate, beat.clone()),
-            Limiter::new(sample_rate, channels, self.limiter),
+            Limiter::new(sample_rate, channels, self.limiter, self.lookahead),
             retired_tx,
             lent_tx,
             channels,
@@ -1855,7 +1900,7 @@ fn build_stream(
     let callback_slot = slot.clone();
     let result = device.build_output_stream(
         config,
-        move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
+        move |data: &mut [f32], info: &cpal::OutputCallbackInfo| {
             if current.is_none() {
                 // Until the state is taken (the first callback, normally): a
                 // `try_lock`, which never waits, on a lock nobody else holds
@@ -1892,6 +1937,8 @@ fn build_stream(
                 }
                 return;
             }
+            let timestamp = info.timestamp();
+            state.rack.note_timing(data.len(), timestamp.playback.duration_since(timestamp.callback));
             state.rack.render(&mut state.midi_rx, data);
         },
         |err| log::error!("audio stream error: {err}"),

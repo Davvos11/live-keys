@@ -12,9 +12,12 @@ mod setbfree;
 
 pub use audio::{find_output_device, is_logical_output_device, list_logical_output_devices};
 pub use engine::{
-    Engine, LoadedPluginMeta, MASTER_SLOT, PluginEditor, PluginKey, PluginScan, SLOT_COUNT, SlotChain, SlotSettings, plugin_format,
+    Engine, Latency, LoadedPluginMeta, MASTER_SLOT, PluginEditor, PluginKey, PluginScan, SLOT_COUNT, SlotChain, SlotSettings, plugin_format,
 };
-pub use limiter::{CEILING_DB as LIMITER_CEILING_DB, LOOKAHEAD_SECONDS as LIMITER_LOOKAHEAD_SECONDS};
+pub use limiter::{
+    CEILING_DB as LIMITER_CEILING_DB, DEFAULT_LOOKAHEAD_SECONDS as LIMITER_DEFAULT_LOOKAHEAD_SECONDS,
+    MAX_LOOKAHEAD_SECONDS as LIMITER_MAX_LOOKAHEAD_SECONDS, MIN_LOOKAHEAD_SECONDS as LIMITER_MIN_LOOKAHEAD_SECONDS,
+};
 pub use meter::{Levels, MasterLevels};
 pub use mapper::{MapperReport, MapperSetup, Output, SurfaceSetup, TargetSpec, ToValue};
 pub use mapping::{ControlSetup, Light, Link, Mode, Takeover, TargetId};

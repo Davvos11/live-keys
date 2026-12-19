@@ -24,7 +24,7 @@ GUIs, lending and stream restarts work for its plugins unchanged; `load_instrume
   `RackCommand` (`SetInstrument`, `InsertEffect`/`RemoveEffect`/`MoveEffect` with a
   `Section`, `Param { slot, position: ChainPosition, .. }`, `Filter`, `Gain`/`Mute`,
   `MasterGain`/`MasterMute` — volume and mute are apart, so a volume set from elsewhere can't
-  unmute —, `Limiter { enabled, boost }`, `Metronome`, `Panic`) —
+  unmute —, `Limiter { enabled, boost }`, `LimiterLookahead`, `Metronome`, `Panic`) —
   insert/remove/move are `rotate_left`/`rotate_right` on the section's slice of the fixed
   array, so no allocation; out-of-range indices are ignored rather than trusted (a panic
   would kill the audio thread). `Rack::render` drains MIDI, runs it through each slot's
@@ -52,8 +52,10 @@ GUIs, lending and stream restarts work for its plugins unchanged; `load_instrume
   the limiter off and without look-ahead).
 - `limiter.rs` — the master limiter (`Limiter`), so nothing the rack plays clips at the
   converter: a stereo-linked look-ahead brickwall at `CEILING_DB` (−1 dBFS, room for a
-  resampler's inter-sample peaks), look-ahead `LOOKAHEAD_SECONDS` (1 ms, its latency),
-  release `RELEASE_SECONDS` (80 ms). Each frame's needed gain (ceiling ÷ loudest channel, 1
+  resampler's inter-sample peaks), look-ahead `DEFAULT_LOOKAHEAD_SECONDS` (1 ms, its
+  latency; settable from `MIN_LOOKAHEAD_SECONDS` to `MAX_LOOKAHEAD_SECONDS`, 1–5 ms, with
+  `Engine::set_limiter_lookahead`: its rings are sized for 5 ms, so a change doesn't
+  allocate, and starts over from silence, a gap as long as the delay), release `RELEASE_SECONDS` (80 ms). Each frame's needed gain (ceiling ÷ loudest channel, 1
   below it) goes through a sliding minimum over the window (a monotonic queue in a fixed
   ring), an exponential release, and a moving average over the window, while the audio is
   delayed by window − 1 frames: every gain averaged is at most the needed gain of the frame it
@@ -62,7 +64,8 @@ GUIs, lending and stream restarts work for its plugins unchanged; `load_instrume
   passes everything but keeps its delay (the gain releases to 1), so switching neither jumps
   nor changes the latency. The **boost** (`Engine::set_master_boost`) is the gain in front of
   it — how hard the mix drives it, so how loud the output gets. The click goes through it too.
-  Unit-tested (never over the ceiling, quiet audio only delayed, ramp ahead of a peak, off).
+  Unit-tested (never over the ceiling, quiet audio only delayed, ramp ahead of a peak, a
+  look-ahead change mid-stream, off).
 - `meter.rs` — level meters, shared through atomics (`Meters`, in an `Arc` the rack and the
   engine hold): per slot and for the master output, left and right (a mono output's one
   channel on both), the **peak** since the reader last took it (`fetch_max` on the float
@@ -71,7 +74,10 @@ GUIs, lending and stream restarts work for its plugins unchanged; `load_instrume
   the **momentary loudness** (BS.1770 K-weighting — both biquads derived for any sample rate
   from their analogue parameters, as libebur128 does — then an exponential average over
   `LOUDNESS_SECONDS`, 400 ms, standing in for R128's rectangular window; LUFS) and the
-  limiter's deepest **gain reduction** since the last read. Read with
+  limiter's deepest **gain reduction** since the last read. Also the last audio callback's
+  size and output delay (`Meters::set_timing`, from cpal's callback and playback timestamps:
+  how long until what a callback writes plays, as the device reports it), for
+  `Engine::latency`. Read with
   `Engine::take_slot_levels`/`take_master_levels` (`Levels`, `MasterLevels`). Per-block work
   only besides the per-sample sums. Unit-tested (the K-weighting's coefficients at 48 kHz, and
   BS.1770's check: a full-scale 997 Hz sine in one channel reads −3.01 LUFS).
@@ -282,8 +288,11 @@ with the input callback behind a `Mutex`, neither being the audio thread);
 `take_slot_peak(slot)` is the slot's loudest sample since the last call, including what
 `take_slot_levels` took meanwhile (`unclaimed_peaks`), so a meter and the GUI's silence check
 can both read it. `take_slot_levels(slot)` and `take_master_levels()` are the meters (see
-`meter.rs`); `set_limiter(on)` (on by default) and `set_master_boost(gain)` set the master
-limiter, kept across restarts like the master volume.
+`meter.rs`); `set_limiter(on)` (on by default), `set_master_boost(gain)` and
+`set_limiter_lookahead(seconds)` set the master limiter, kept across restarts like the
+master volume. `latency()` is a note's way from MIDI input to the speakers (`Latency`): the
+callback size (MIDI arriving during one waits for the next, up to that long), the measured
+output delay, and the limiter's look-ahead; plugins' own look-ahead isn't counted.
 `render_inline_display(key, max_w, max_h)` renders an LV2 plugin's inline display and
 `inline_display_dirty(key)` says whether it asked to be (main thread only; safe since a
 plugin is only dropped after its meta is gone, and lending is on the main thread too).

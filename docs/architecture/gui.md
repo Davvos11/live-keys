@@ -456,12 +456,16 @@ scenes), the metronome (`MetronomeSection`: a volume `LabelledKnob`, `BeatDots` 
 `AppState.metronome-beats`/`-beat` — which the poll timer sets from `Engine::metronome_beat`
 — a BPM `Stepper` (`signed: false`; Enter/Escape leave its field, and it shows values set
 from elsewhere, like Tap's, even while focused), play/stop under the knob, then a
-time-signature button and a subdivision button (♫) opening `MenuPopup`s, and Tap), the master output (`MasterSection`: a
-`SingleSlider` in dB like a slot's volume, its value shown beside the title while hovered
-or dragged, an `FxStrip` of `AppState.master-effects`
+time-signature button and a subdivision button (♫) opening `MenuPopup`s, and Tap), the master output (`MasterSection`, top to bottom in the order the sound goes through
+it: an `FxStrip` of `AppState.master-effects`
 (exported from `slot_panel.slint`, as slot `AppState.master-slot`) with its own
-`PresetPopup`, a mute button and
-the output device `Select`), then the MIDI inputs; the rest of its height is empty, as it
+`PresetPopup`, the volume, the limiter — `LimiterSwitch`, the Boost knob, how much it's
+taking off —, the output's meter, then a mute button and the output device `Select`. By
+`AppState.master-meter-style`: "LED rows" and "Bars" have the volume as a `SingleSlider`
+(value beside the title while hovered) and the meter under the limiter row (`LedStrip`s
+with a `ClipLight`, or `LevelBar`s with a `PeakBox`); "LED ring" and "Halo" make the
+volume a knob carrying the output's ring and the Boost knob one with the reduction's
+(`MasterKnob`)), then the MIDI inputs; the rest of its height is empty, as it
 ends above the surfaces panel. The metronome's settings are `AppConfig.metronome`
 (`src/metronome.rs`: `MetronomeConfig` — BPM, time signature and subdivision as indices into
 `SIGNATURES`/`Subdivision::ALL`, volume 0..1, squared into the click's level — plus
@@ -469,7 +473,8 @@ ends above the surfaces panel. The metronome's settings are `AppConfig.metronome
 whether it plays isn't saved (it starts stopped), and playing starts the output stream if no
 plugin has. Every metronome edit goes through `apply_metronome` in `main`. Master volume and
 mute are `AppConfig.master_volume_db`/`master_muted` (`AppConfig::master_gain`); the master
-limiter is `AppConfig.limiter` (`LimiterConfig`: on/off, boost 0..`MAX_BOOST_DB` dB), all
+limiter is `AppConfig.limiter` (`LimiterConfig`: on/off, boost 0..`MAX_BOOST_DB` dB,
+look-ahead 1–5 ms), all
 given to the engine by `set_master_mix`, set from the UI by `AppLogic.set-limiter`/
 `set-limiter-boost` (`AppState.limiter-enabled`/`limiter-boost-db`, `max-boost-db`,
 `limiter-ceiling-db`). **Level meters** (`src/meters.rs`): `meter_timer` polls the engine
@@ -479,24 +484,41 @@ light (a slot alone over full scale; the master's output at full scale, only pos
 limiter off) kept until `AppLogic.reset-clip(slot)` (`master-slot` for the master). They're
 `AppState.slot-meters` (one `MeterView` per slot), `master-meter`, `master-loudness` (LUFS)
 and `limiter-reduction-db`; a silent meter isn't updated, so a quiet rack doesn't redraw.
-Unit-tested (fall-back and hold, clip latch). No meter is drawn yet: the style is still to be
-chosen (`MockData` has meter values for the editor's preview). **Appearance**
-(`AppConfig.appearance`: `color_scheme` system/dark/light, `accent` as `#rrggbb` or none) is
+Unit-tested (fall-back and hold, clip latch). `MeterView.max` is the highest peak since the
+clip light's reset (the Bars styles' readout). They're drawn by `ui/meters.slint` (variants the
+developer picked from a design page): `MeterScale` (the IEC
+60268-18 scale and the zone colours: green to −12 dB, amber to −3, red above; reduction
+amber), `LedRing`/`HaloRing` around a knob, `LevelBar`, `LedStrip`, `ReductionBar`,
+`ClipLight`, `PeakBox`, `ScaleMarks`. A slot's header draws `AppState.slot-meter-style`: an
+LED ring or a halo around the volume knob, bars with a scale and `PeakBox` in the top left
+corner, a line along the bottom edge, or bars along the right edge (the header's content
+moves 14 px left for them). A click on a lit clip light or a peak readout resets it.
+`MockData` has meter values for the editor's preview. **Appearance**
+(`AppConfig.appearance`: `color_scheme` system/dark/light, `accent` as `#rrggbb` or none,
+`slot_meter` and `master_meter` styles, as `SlotMeterStyle`/`MasterMeterStyle`) is
 put into the main window's `Theme` global (`scheme`, `custom-accent`, `accent-color`,
 `on-accent-color`) by `apply_appearance` and copied to every other window's by
 `share_theme` (each window has its own globals); `ThemeScheme`, placed in every window,
 forces the std widgets' `Palette.color-scheme` from `Theme.scheme`, remembering the
-system's to go back to. There's no UI for it yet. The master
+system's to go back to. Settings → Appearance changes it (`settings.on_set_color_scheme`,
+`set-accent`, `set-*-meter-style`, through one closure that saves, re-applies the theme to
+every open window and sets the styles in `AppState`). The master
 chain lives in the session, not in scenes or slot presets. On the Rust side it's slot
 `MASTER_SLOT` too: `slot_of` finds its plugins, and `Rack::refresh_slot` hands it to
 `refresh_master` (its effect rows and `AppState.master-status`, through the window handle in
 `Rack::app`); `mark_slot_changed` only notes a session change
 for it. **The Settings window** (`ui/settings_window.slint`: `SettingsWindow`, created once
-at startup, shown by `open-settings`; Penpot boards "Settings 1–3") has three `PillTab`s:
+at startup, shown by `open-settings`; Penpot boards "Settings 1–5") has five `PillTab`s:
 "Sounds and plugins" (above), "Plugin folders" (the default folders greyed with a "Default"
 tag, the user's own with Remove — by index, `remove-plugin-folder(int)` —, all shown
 `~`-relative by `home_relative`; Add folder…, Rescan, and every discovered plugin as a
-`DiscoveredPlugin` name and "Kind (format)") and "About" (the `AboutSlint` attribution);
+`DiscoveredPlugin` name and "Kind (format)"), "Appearance" (light or dark, the accent —
+the system's, eight swatches or any `#rrggbb` —, the slot and master meter styles, each a
+`Segmented` with a line saying what it looks like), "Audio" (the limiter's look-ahead, 1–5
+ms, `set-lookahead`; the delay from key to sound, from `Engine::latency`, refreshed every
+500 ms by `latency_timer` while the window is visible: about half a block + output +
+look-ahead, at most a whole block, and the three parts) and "About" (the `AboutSlint`
+attribution);
 being a window of its own (own globals, its own `SoundsAndPlugins`), its properties are set
 and callbacks handled from Rust (`refresh_plugin_folders`, `refresh_plugin_list`,
 `set_scanning`). **Plugin scans** run after the window is up, so it shows at once: `Scanner`
@@ -526,7 +548,8 @@ instruments — it toggles the parameter window, lit while open), mute (`toggle-
 `SlotConfig.muted`, silencing the slot whatever its volume; part of `SlotRouting`, so
 scenes recall it; ✕ unmutes) and ✕ (`clear-slot`), the instrument's name (click: a menu
 to replace or remove it or open its parameter window; "+ Instrument" without one), a volume
-`Knob` (dB, value shown while hovered), and the instrument's preset `DropdownButton`. Then a
+`Knob` (dB, value shown while hovered), the slot's level meter (above), and the
+instrument's preset `DropdownButton`. Then a
 `TabBar` (the selected tab is per slot, in the UI only) over a scrolling area
 (`Flickable` + `ScrollIndicator`; tab 1 is laid out to fit and never scrolls): tab 1 the
 instrument's **panel** (`ui/panel.slint`, from

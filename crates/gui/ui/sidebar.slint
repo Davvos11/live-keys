@@ -2,13 +2,15 @@
 // MIDI panic and fullscreen as icons, the master transposition, the metronome, the master
 // output and the MIDI inputs. It ends above the control surfaces panel.
 import { CheckBox } from "std-widgets.slint";
-import { AppState, AppLogic, Category, EffectRow, MidiInputRow } from "globals.slint";
+import { AppState, AppLogic, Category, EffectRow, MasterMeterStyle, MeterView, MidiInputRow } from "globals.slint";
 import { Theme, Icons, KButton, DropdownButton, ListItem, Select, Stepper } from "widgets.slint";
 import { LabelledKnob } from "knob.slint";
 import { SingleSlider } from "range_slider.slint";
 import { FxStrip, PopupFrame } from "slot_panel.slint";
 import { PresetPopup } from "preset_bar.slint";
 import { LearnTarget } from "learn.slint";
+import { ClipLight, HaloRing, LedRing, LedStrip, LevelBar, MeterScale, PeakBox, ReductionBar, ScaleMarks } from "meters.slint";
+import { Knob } from "knob.slint";
 
 // A horizontal line between sections.
 component Divider inherits Rectangle {
@@ -269,9 +271,152 @@ component MetronomeSection inherits VerticalLayout {
     }
 }
 
+// The limiter's on/off switch: a box with a light, "Limiter" under it.
+component LimiterSwitch inherits VerticalLayout {
+    in property <bool> on;
+    callback toggled();
+    spacing: 2px;
+    alignment: start;
+    Rectangle {
+        width: 46px;
+        height: 40px;
+        border-width: 1px;
+        border-color: Theme.control-border;
+        border-radius: Theme.radius;
+        background: touch.has-hover ? Theme.control-hover : Theme.control;
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.toggled(); }
+        }
+        Rectangle {
+            x: 8px;
+            y: 4px;
+            width: parent.width - 16px;
+            height: 3px;
+            border-radius: 2px;
+            background: root.on ? Theme.accent : Theme.control-border;
+        }
+        Text {
+            y: 12px;
+            height: parent.height - 12px;
+            text: root.on ? "On" : "Off";
+            color: Theme.text;
+            font-size: Theme.small-font-size;
+            vertical-alignment: center;
+        }
+    }
+    Text {
+        text: "Limiter";
+        color: Theme.text-muted;
+        font-size: Theme.small-font-size;
+        horizontal-alignment: center;
+    }
+}
+
+// A knob over its label, which shows the value while the knob is hovered or
+// turned; a level ring around it (`ring`: 0 none, 1 LEDs, 2 an arc) for the
+// master's ring styles. `value` follows `source` (set elsewhere too).
+component MasterKnob inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value-text;
+    in property <float> source;
+    in property <float> minimum;
+    in property <float> maximum;
+    in property <float> default-value;
+    in property <length> knob-size: 40px;
+    in property <int> ring;
+    // The ring's: a level meter's, or the limiter's reduction (`reduction`).
+    in property <bool> reduction;
+    in property <float> level;
+    in property <float> hold;
+    in property <bool> clipped;
+    in property <bool> show-clip: true;
+    // MIDI learn's target over the knob (0: none), as `LearnTarget.kind`.
+    in property <int> learn-kind;
+    in property <int> learn-state;
+    out property <bool> active: knob.has-hover || knob.pressed;
+    callback changed(/* value */ float);
+    callback reset-clip();
+    spacing: 2px;
+    alignment: start;
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            // Room for the ring around it.
+            width: root.ring == 0 ? root.knob-size : root.knob-size * 1.3;
+            height: self.width;
+            if root.ring == 1 : LedRing {
+                knob-size: root.knob-size;
+                count: 19;
+                radius: 57;
+                dot: 3.4;
+                level: root.level;
+                reduction: root.reduction;
+                clipped: root.clipped;
+                show-clip: root.show-clip && !root.reduction;
+                reset-clip => { root.reset-clip(); }
+            }
+            if root.ring == 2 : HaloRing {
+                knob-size: root.knob-size;
+                radius: 56;
+                stroke: 5.5;
+                level: root.level;
+                hold: root.hold;
+                reduction: root.reduction;
+                clipped: root.clipped;
+                reset-clip => { root.reset-clip(); }
+            }
+            knob := Knob {
+                width: root.knob-size;
+                height: root.knob-size;
+                minimum: root.minimum;
+                maximum: root.maximum;
+                default-value: root.default-value;
+                value: root.source;
+                // Turning sets the knob's own value, replacing its binding.
+                property <float> source: root.source;
+                changed source => { self.value = self.source; }
+                changed(value) => { root.changed(value); }
+            }
+            if root.learn-kind != 0 && AppState.learning : LearnTarget {
+                width: root.knob-size;
+                height: root.knob-size;
+                state: root.learn-state;
+                kind: root.learn-kind;
+                slot: AppState.master-slot;
+            }
+        }
+    }
+    Text {
+        text: root.active ? root.value-text : root.label;
+        color: Theme.text-muted;
+        font-size: Theme.small-font-size;
+        horizontal-alignment: center;
+    }
+}
+
+// The master output, top to bottom in the order the sound goes through it:
+// the master effects, the volume, the limiter with the boost into it (and
+// what it takes off), the output's meter, then mute and the output device.
+// The meter's style (`AppState.master-meter-style`) decides how the volume
+// and the meters look: a slider with LED rows or bars under the limiter, or
+// knobs carrying rings (the output's around the volume, the reduction around
+// the boost).
 component MasterSection inherits VerticalLayout {
     callback choose-effect();
     callback presets(/* index */ int);
+
+    property <MasterMeterStyle> style: AppState.master-meter-style;
+    property <bool> knobs: self.style == MasterMeterStyle.ring || self.style == MasterMeterStyle.halo;
+    property <MeterView> meter: AppState.master-meter;
+    // The volume slider is hovered or dragged (it's in an `if`: not reachable by id).
+    property <bool> slider-active;
+    // The reduction rings and bars show up to this.
+    property <float> reduction-range-db: 12;
+    property <float> reduction: Math.clamp(AppState.limiter-reduction-db / self.reduction-range-db, 0, 1);
+    property <string> boost-text: "+\{Math.round(AppState.limiter-boost-db * 10) / 10} dB";
+    property <string> volume-text: AppState.master-volume-db <= AppState.min-volume-db ? "muted"
+        : "\{Math.round(AppState.master-volume-db * 10) / 10} dB";
 
     vertical-stretch: 0;
     padding: 5px;
@@ -286,16 +431,30 @@ component MasterSection inherits VerticalLayout {
             horizontal-stretch: 1;
             horizontal-alignment: right;
             vertical-alignment: center;
-            text: !master-volume.active ? ""
-                : AppState.master-volume-db <= AppState.min-volume-db ? "muted"
-                : "\{Math.round(AppState.master-volume-db * 10) / 10} dB";
+            text: !root.knobs && root.slider-active ? root.volume-text : "";
             color: Theme.text-muted;
             font-size: Theme.small-font-size;
         }
     }
-    Rectangle {
+    FxStrip {
+        effects: AppState.master-effects;
+        can-add: AppState.master-effects.length < AppState.max-effects;
+        slot-index: AppState.master-slot;
+        presets(index) => { root.presets(index); }
+        add => { root.choose-effect(); }
+    }
+    if AppState.master-status != "" : Text {
+        text: AppState.master-status;
+        color: Theme.text-faint;
+        font-size: Theme.small-font-size;
+        wrap: word-wrap;
+    }
+
+    // Slider styles: the volume, the limiter, then the output's meter.
+    if !root.knobs : Rectangle {
         height: 32px;
-        master-volume := SingleSlider {
+        SingleSlider {
+            changed active => { root.slider-active = self.active; }
             width: 100%;
             height: 100%;
             minimum: AppState.min-volume-db;
@@ -312,19 +471,157 @@ component MasterSection inherits VerticalLayout {
             slot: AppState.master-slot;
         }
     }
-    FxStrip {
-        effects: AppState.master-effects;
-        can-add: AppState.master-effects.length < AppState.max-effects;
-        slot-index: AppState.master-slot;
-        presets(index) => { root.presets(index); }
-        add => { root.choose-effect(); }
+    if !root.knobs : HorizontalLayout {
+        padding-top: 4px;
+        spacing: 10px;
+        LimiterSwitch {
+            on: AppState.limiter-enabled;
+            toggled => { AppLogic.set-limiter(!AppState.limiter-enabled); }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            padding-top: 4px;
+            spacing: 4px;
+            Text {
+                text: "Limiting \{Math.round(AppState.limiter-reduction-db * 10) / 10} dB";
+                color: AppState.limiter-enabled ? Theme.text-muted : Theme.text-faint;
+                font-size: Theme.small-font-size;
+            }
+            if root.style == MasterMeterStyle.ladder : LedStrip {
+                height: 8px;
+                count: 12;
+                reduction: true;
+                level: root.reduction;
+            }
+            if root.style == MasterMeterStyle.bar : ReductionBar {
+                height: 6px;
+                fraction: root.reduction;
+            }
+            HorizontalLayout {
+                for mark in ["−12", "−6", "0"] : Text {
+                    horizontal-stretch: 1;
+                    horizontal-alignment: mark == "−12" ? left : mark == "0" ? right : center;
+                    text: mark;
+                    color: Theme.text-faint;
+                    font-size: Theme.tiny-font-size;
+                }
+            }
+        }
+        MasterKnob {
+            label: "Boost";
+            value-text: root.boost-text;
+            source: AppState.limiter-boost-db;
+            minimum: 0;
+            maximum: AppState.max-boost-db;
+            default-value: 0;
+            changed(value) => { AppLogic.set-limiter-boost(value); }
+        }
     }
-    if AppState.master-status != "" : Text {
-        text: AppState.master-status;
+    if root.style == MasterMeterStyle.ladder : HorizontalLayout {
+        padding-top: 4px;
+        spacing: 6px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 3px;
+            LedStrip { height: 7px; level: MeterScale.at(root.meter.peak-l); }
+            LedStrip { height: 7px; level: MeterScale.at(root.meter.peak-r); }
+            ScaleMarks { }
+        }
+        VerticalLayout {
+            alignment: start;
+            ClipLight {
+                width: 14px;
+                height: 17px;
+                border-radius: 2px;
+                clipped: root.meter.clipped;
+                reset => { AppLogic.reset-clip(AppState.master-slot); }
+            }
+        }
+    }
+    if root.style == MasterMeterStyle.bar : HorizontalLayout {
+        padding-top: 4px;
+        spacing: 6px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            LevelBar {
+                height: 6px;
+                level: MeterScale.at(root.meter.peak-l);
+                hold: MeterScale.at(root.meter.hold-l);
+            }
+            LevelBar {
+                height: 6px;
+                level: MeterScale.at(root.meter.peak-r);
+                hold: MeterScale.at(root.meter.hold-r);
+            }
+            ScaleMarks { }
+        }
+        VerticalLayout {
+            alignment: start;
+            PeakBox {
+                width: 46px;
+                height: 22px;
+                font-size: 13px;
+                max-db: root.meter.max;
+                clipped: root.meter.clipped;
+                reset => { AppLogic.reset-clip(AppState.master-slot); }
+            }
+        }
+    }
+
+    // Knob styles: the volume (its ring the output's meter), the boost (its
+    // ring the limiter's reduction), the limiter's switch.
+    if root.knobs : HorizontalLayout {
+        alignment: center;
+        spacing: 12px;
+        padding-top: 2px;
+        MasterKnob {
+            label: "Volume";
+            value-text: root.volume-text;
+            source: AppState.master-volume-db;
+            minimum: AppState.min-volume-db;
+            maximum: AppState.max-volume-db;
+            default-value: 0;
+            knob-size: 52px;
+            ring: root.style == MasterMeterStyle.ring ? 1 : 2;
+            level: MeterScale.level(root.meter);
+            hold: MeterScale.hold(root.meter);
+            clipped: root.meter.clipped;
+            learn-kind: 2;
+            learn-state: AppState.master-volume-learn;
+            changed(value) => { AppLogic.set-master-volume(value); }
+            reset-clip => { AppLogic.reset-clip(AppState.master-slot); }
+        }
+        MasterKnob {
+            label: "Boost";
+            value-text: root.boost-text;
+            source: AppState.limiter-boost-db;
+            minimum: 0;
+            maximum: AppState.max-boost-db;
+            default-value: 0;
+            knob-size: 52px;
+            ring: root.style == MasterMeterStyle.ring ? 1 : 2;
+            reduction: true;
+            level: root.reduction;
+            changed(value) => { AppLogic.set-limiter-boost(value); }
+        }
+        VerticalLayout {
+            alignment: start;
+            padding-top: 12px;
+            LimiterSwitch {
+                on: AppState.limiter-enabled;
+                toggled => { AppLogic.set-limiter(!AppState.limiter-enabled); }
+            }
+        }
+    }
+    if root.knobs : Text {
+        horizontal-alignment: center;
+        text: AppState.limiter-enabled ? "Limiting \{Math.round(AppState.limiter-reduction-db * 10) / 10} dB" : "Limiter off";
         color: Theme.text-faint;
         font-size: Theme.small-font-size;
-        wrap: word-wrap;
     }
+
     HorizontalLayout {
         padding-top: 5px;
         spacing: 5px;

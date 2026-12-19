@@ -12,12 +12,20 @@
 //!
 //! Switching it off releases the gain to 1 at the same pace but keeps the delay,
 //! so switching never jumps and the latency doesn't change.
+//!
+//! The look-ahead can be set from [`MIN_LOOKAHEAD_SECONDS`] to
+//! [`MAX_LOOKAHEAD_SECONDS`]: longer turns down more gently ahead of a hard hit
+//! (less distortion), at the cost of latency. Its buffers are sized for the
+//! longest, so changing it doesn't allocate; the change starts over from
+//! silence (a gap as long as the delay).
 
 /// Where the output's peaks stop, dBFS: a little room for the inter-sample
 /// peaks a resampler (PipeWire's, to the device's rate) or a converter adds.
 pub const CEILING_DB: f32 = -1.0;
-/// The look-ahead, and so the limiter's latency.
-pub const LOOKAHEAD_SECONDS: f64 = 0.001;
+/// The look-ahead, and so the limiter's latency: the default and the range.
+pub const DEFAULT_LOOKAHEAD_SECONDS: f64 = 0.001;
+pub const MIN_LOOKAHEAD_SECONDS: f64 = 0.001;
+pub const MAX_LOOKAHEAD_SECONDS: f64 = 0.005;
 /// Time for the gain to recover most of the way (1/e of the gap left) after a
 /// peak.
 pub const RELEASE_SECONDS: f64 = 0.08;
@@ -26,8 +34,11 @@ pub(crate) struct Limiter {
     enabled: bool,
     ceiling: f32,
     channels: usize,
-    /// The look-ahead window, frames (at least 1).
+    sample_rate: f64,
+    /// The look-ahead window, frames (at least 1), and the longest it can be:
+    /// what the rings below are sized for.
     window: usize,
+    capacity: usize,
     /// The audio, delayed `window - 1` frames: a ring of interleaved frames.
     delay: Vec<f32>,
     delay_pos: usize,
@@ -50,28 +61,33 @@ pub(crate) struct Limiter {
 }
 
 impl Limiter {
-    pub fn new(sample_rate: f64, channels: usize, enabled: bool) -> Self {
-        let window = (LOOKAHEAD_SECONDS * sample_rate).round().max(1.0) as usize;
-        Self::with_window(sample_rate, channels, window, enabled)
+    /// One with a `lookahead` (seconds, clamped to the range).
+    pub fn new(sample_rate: f64, channels: usize, enabled: bool, lookahead: f64) -> Self {
+        let mut limiter = Self::with_window(sample_rate, channels, 1, enabled);
+        limiter.set_lookahead(lookahead);
+        limiter
     }
 
     /// One with a `window`-frame look-ahead (1: none, no latency).
     pub fn with_window(sample_rate: f64, channels: usize, window: usize, enabled: bool) -> Self {
         let window = window.max(1);
+        let capacity = window.max(window_frames(MAX_LOOKAHEAD_SECONDS, sample_rate));
         Self {
             enabled,
             ceiling: 10f32.powf(CEILING_DB / 20.0),
             channels,
+            sample_rate,
             window,
-            delay: vec![0.0; (window - 1) * channels],
+            capacity,
+            delay: vec![0.0; (capacity - 1) * channels],
             delay_pos: 0,
-            minima: vec![(0, 1.0); window],
+            minima: vec![(0, 1.0); capacity],
             minima_front: 0,
             minima_len: 0,
             frame: 0,
             released: 1.0,
             release: (-1.0 / (RELEASE_SECONDS * sample_rate)).exp() as f32,
-            average: vec![1.0; window],
+            average: vec![1.0; capacity],
             average_pos: 0,
             average_sum: window as f64,
             min_gain: 1.0,
@@ -88,12 +104,30 @@ impl Limiter {
         self.enabled = enabled;
     }
 
+    /// Sets the look-ahead (seconds, clamped to the range). Doesn't allocate:
+    /// fine on the audio thread. A change starts over from silence.
+    pub fn set_lookahead(&mut self, seconds: f64) {
+        let seconds = seconds.clamp(MIN_LOOKAHEAD_SECONDS, MAX_LOOKAHEAD_SECONDS);
+        let window = window_frames(seconds, self.sample_rate).min(self.capacity);
+        if window == self.window {
+            return;
+        }
+        self.window = window;
+        self.delay.fill(0.0);
+        self.delay_pos = 0;
+        self.minima_front = 0;
+        self.minima_len = 0;
+        self.average[..window].fill(self.released);
+        self.average_pos = 0;
+        self.average_sum = f64::from(self.released) * window as f64;
+    }
+
     /// For a rack moved to a device with another channel count: allocates, so
     /// only off the audio thread. Starts over from silence.
     pub fn set_channels(&mut self, channels: usize) {
         if channels != self.channels {
             self.channels = channels;
-            self.delay = vec![0.0; (self.window - 1) * channels];
+            self.delay = vec![0.0; (self.capacity - 1) * channels];
             self.delay_pos = 0;
         }
     }
@@ -130,7 +164,7 @@ impl Limiter {
             let gain = (self.average_sum / self.window as f64) as f32;
             self.min_gain = self.min_gain.min(gain);
 
-            if !self.delay.is_empty() {
+            if self.window > 1 {
                 let delayed = &mut self.delay[self.delay_pos * channels..][..channels];
                 for (sample, delayed) in frame.iter_mut().zip(delayed) {
                     std::mem::swap(sample, delayed);
@@ -171,6 +205,11 @@ impl Limiter {
     }
 }
 
+/// A look-ahead of `seconds` in frames: at least 1 (none).
+pub fn window_frames(seconds: f64, sample_rate: f64) -> usize {
+    (seconds * sample_rate).round().max(1.0) as usize
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,7 +234,7 @@ mod tests {
 
     #[test]
     fn never_exceeds_the_ceiling() {
-        let mut limiter = Limiter::new(RATE, 2, true);
+        let mut limiter = Limiter::new(RATE, 2, true, DEFAULT_LOOKAHEAD_SECONDS);
         let ceiling = 10f32.powf(CEILING_DB / 20.0);
         let mut data = material();
         // Odd block sizes, so state carries across calls.
@@ -209,7 +248,7 @@ mod tests {
 
     #[test]
     fn delays_quiet_audio_without_changing_it() {
-        let mut limiter = Limiter::new(RATE, 2, true);
+        let mut limiter = Limiter::new(RATE, 2, true, DEFAULT_LOOKAHEAD_SECONDS);
         let latency = limiter.latency();
         assert_eq!(latency, 47);
         let input: Vec<f32> = (0..2000).map(|i| ((i as f32) * 0.01).sin() * 0.5).collect();
@@ -224,7 +263,7 @@ mod tests {
     /// after it: no overshoot, so nothing for the clamp to catch.
     #[test]
     fn ramps_down_ahead_of_a_peak() {
-        let mut limiter = Limiter::new(RATE, 1, true);
+        let mut limiter = Limiter::new(RATE, 1, true, DEFAULT_LOOKAHEAD_SECONDS);
         let latency = limiter.latency();
         let mut data = vec![0.1f32; 400];
         data[200] = 2.0;
@@ -237,6 +276,20 @@ mod tests {
         assert!(data[out - latency / 2] < 0.1);
         // And recovers after it.
         assert!(data[out + 1] < 0.1 && data[399] > data[out + 1]);
+    }
+
+    /// A longer look-ahead after a change: more delay, and still no overs.
+    #[test]
+    fn changes_lookahead_without_overs() {
+        let mut limiter = Limiter::new(RATE, 2, true, DEFAULT_LOOKAHEAD_SECONDS);
+        let mut data = material();
+        let (first, second) = data.split_at_mut(2 * 20_000);
+        limiter.process(first);
+        limiter.set_lookahead(MAX_LOOKAHEAD_SECONDS);
+        assert_eq!(limiter.latency(), 239);
+        limiter.process(second);
+        let ceiling = 10f32.powf(CEILING_DB / 20.0);
+        assert!(data.iter().all(|s| s.abs() <= ceiling));
     }
 
     #[test]

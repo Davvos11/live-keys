@@ -54,7 +54,7 @@ impl Display {
             .reply()
             .context("couldn't read the window's pixels (is it mapped and on screen?)")?;
         let mut seen = HashSet::new();
-        for pixel in image.data.chunks_exact(4).step_by(37) {
+        for pixel in image.data.as_chunks::<4>().0.iter().step_by(37) {
             seen.insert([pixel[0], pixel[1], pixel[2]]);
             if seen.len() >= 64 {
                 break;

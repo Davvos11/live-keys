@@ -162,7 +162,7 @@ pub fn argb32_to_rgba(data: &[u8], width: usize, height: usize, stride: usize) -
     let mut rgba = Vec::with_capacity(width * height * 4);
     for row in 0..height {
         let start = row * stride;
-        for pixel in data[start..start + width * 4].chunks_exact(4) {
+        for pixel in data[start..start + width * 4].as_chunks::<4>().0 {
             let argb = u32::from_ne_bytes([pixel[0], pixel[1], pixel[2], pixel[3]]);
             rgba.extend_from_slice(&[(argb >> 16) as u8, (argb >> 8) as u8, argb as u8, (argb >> 24) as u8]);
         }

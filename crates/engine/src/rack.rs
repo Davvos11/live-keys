@@ -108,6 +108,8 @@ pub(crate) enum RackCommand {
     MasterMute(bool),
     /// The master limiter on or off, and the gain in front of it (linear).
     Limiter { enabled: bool, boost: f32 },
+    /// The limiter's look-ahead, seconds.
+    LimiterLookahead(f64),
     Metronome(MetronomeSettings),
     /// Every slot's plugins get [`PANIC`], and their routers forget held notes.
     Panic,
@@ -419,6 +421,7 @@ impl Rack {
                 self.limiter.set_enabled(enabled);
                 self.boost = boost;
             }
+            RackCommand::LimiterLookahead(seconds) => self.limiter.set_lookahead(seconds),
             RackCommand::Metronome(settings) => self.click.set(settings),
             RackCommand::Panic => {
                 for runtime in &mut self.slots[..SLOT_COUNT] {
@@ -566,6 +569,12 @@ impl Rack {
 
     /// Renders one callback: drains MIDI, runs every slot's chain, and sums the
     /// slots' outputs (each at its gain) into the interleaved `data`.
+    /// Notes a callback's size (`samples`, interleaved) and how long until
+    /// what it writes plays, for [`crate::Engine::latency`].
+    pub fn note_timing(&self, samples: usize, output_delay: std::time::Duration) {
+        self.meters.set_timing(samples / self.channels.max(1), output_delay);
+    }
+
     pub fn render(&mut self, midi_rx: &mut Consumer<RoutedMidi>, data: &mut [f32]) {
         self.midi_batch.clear();
         while let Ok(event) = midi_rx.pop() {

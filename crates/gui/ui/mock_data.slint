@@ -2149,14 +2149,14 @@ export global MockData {
     out property <[EffectRow]> master-effects: [];
     out property <float> master-volume-db: 0;
     out property <[MeterView]> slot-meters: [
-        { peak-l: -9, peak-r: -11, hold-l: -6, hold-r: -7, rms-l: -21, rms-r: -23 },
-        { peak-l: -2, peak-r: -1, hold-l: 0.5, hold-r: -1, rms-l: -12, rms-r: -11, clipped: true },
-        { peak-l: -60, peak-r: -60, hold-l: -60, hold-r: -60, rms-l: -60, rms-r: -60 },
-        { peak-l: -24, peak-r: -26, hold-l: -20, hold-r: -22, rms-l: -36, rms-r: -38 },
-        { peak-l: -60, peak-r: -60, hold-l: -60, hold-r: -60, rms-l: -60, rms-r: -60 },
-        { peak-l: -60, peak-r: -60, hold-l: -60, hold-r: -60, rms-l: -60, rms-r: -60 },
+        { peak-l: -9, peak-r: -11, hold-l: -6, hold-r: -7, rms-l: -21, rms-r: -23, max: -5.2 },
+        { peak-l: -2, peak-r: -1, hold-l: 0.5, hold-r: -1, rms-l: -12, rms-r: -11, max: 0.8, clipped: true },
+        { peak-l: -60, peak-r: -60, hold-l: -60, hold-r: -60, rms-l: -60, rms-r: -60, max: -60 },
+        { peak-l: -24, peak-r: -26, hold-l: -20, hold-r: -22, rms-l: -36, rms-r: -38, max: -18.4 },
+        { peak-l: -60, peak-r: -60, hold-l: -60, hold-r: -60, rms-l: -60, rms-r: -60, max: -60 },
+        { peak-l: -60, peak-r: -60, hold-l: -60, hold-r: -60, rms-l: -60, rms-r: -60, max: -60 },
     ];
-    out property <MeterView> master-meter: { peak-l: -3, peak-r: -2, hold-l: -1, hold-r: -1, rms-l: -14, rms-r: -13 };
+    out property <MeterView> master-meter: { peak-l: -3, peak-r: -2, hold-l: -1, hold-r: -1, rms-l: -14, rms-r: -13, max: -1 };
     out property <float> master-loudness: -15;
     out property <float> limiter-boost-db: 6;
     out property <float> limiter-reduction-db: 3.5;

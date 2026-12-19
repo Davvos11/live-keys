@@ -324,8 +324,21 @@ export struct MeterView {
     hold-r: float,
     rms-l: float,
     rms-r: float,
+    // The highest peak since the clip light was reset, dB.
+    max: float,
     clipped: bool,
 }
+
+// How the slots' level meters look (Settings → Appearance), as
+// `config::SlotMeterStyle`: LEDs around the volume knob, a continuous arc
+// around it, thin bars with a peak readout top left, a line along the
+// header's bottom edge, bars along its right edge.
+export enum SlotMeterStyle { ring, halo, bar, edge, vertical }
+
+// The master's (`config::MasterMeterStyle`): rows of LEDs, the volume as a
+// knob with an LED ring (the boost knob's ring shows the limiter's
+// reduction), the same with arcs, thin bars with a peak readout.
+export enum MasterMeterStyle { ladder, ring, halo, bar }
 
 // One rack slot on the Live tab: MIDI effects, an instrument, then audio
 // effects.

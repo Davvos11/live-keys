@@ -1,0 +1,349 @@
+// Level meters, in the styles Settings → Appearance offers (the design's
+// variants: LED ring and halo around a knob, thin bars with a scale, an LED
+// ladder, a line along an edge). They read a `MeterView` (dB, see
+// `src/meters.rs`) and place levels on the IEC 60268-18 scale, the one
+// mixing desks use: the top 20 dB take half the length. Green to −12 dB,
+// amber to −3 dB, red above; the limiter's gain reduction in amber.
+import { Theme } from "theme.slint";
+import { MeterView } from "types.slint";
+
+export global MeterScale {
+    out property <color> green: #3fcf6a;
+    out property <color> amber: #f2c230;
+    out property <color> red: #ff3b3b;
+    out property <color> reduction: #e0a040;
+    // An unlit LED is its colour at this opacity.
+    out property <float> unlit: 0.14;
+    // Where the zones start, as fractions of a meter (−12 and −3 dB).
+    out property <float> amber-from: 0.70;
+    out property <float> red-from: 0.925;
+
+    // dB as a fraction of a meter's length; silence (−60 dB, the floor) is 0.
+    public pure function at(db: float) -> float {
+        if (db <= -60) {
+            return 0;
+        }
+        if (db < -50) {
+            return ((db + 60) * 0.5 + 2.5) / 100;
+        }
+        if (db < -40) {
+            return ((db + 50) * 0.75 + 7.5) / 100;
+        }
+        if (db < -30) {
+            return ((db + 40) * 1.5 + 15) / 100;
+        }
+        if (db < -20) {
+            return ((db + 30) * 2 + 30) / 100;
+        }
+        if (db < 0) {
+            return ((db + 20) * 2.5 + 50) / 100;
+        }
+        return 1;
+    }
+    // A meter's louder side.
+    public pure function level(meter: MeterView) -> float {
+        return root.at(max(meter.peak-l, meter.peak-r));
+    }
+    public pure function hold(meter: MeterView) -> float {
+        return root.at(max(meter.hold-l, meter.hold-r));
+    }
+    // The colour of the zone `fraction` falls in.
+    public pure function zone(fraction: float) -> color {
+        return fraction >= root.red-from ? root.red : fraction >= root.amber-from ? root.amber : root.green;
+    }
+    // Where LED `index` of `count` lights, from −56 dB (0.1) to full scale.
+    public pure function threshold(index: int, count: int) -> float {
+        return 0.1 + 0.9 * index / max(1, count - 1) - 0.001;
+    }
+    // dB as text: one decimal, a real minus sign, "−∞" for silence.
+    public pure function db-text(db: float) -> string {
+        if (db <= -60) {
+            return "−∞";
+        }
+        let rounded = Math.round(Math.abs(db) * 10) / 10;
+        return (db < -0.05 ? "−" : db > 0.05 ? "+" : "") + rounded;
+    }
+}
+
+// The zone colours along a bar, as a gradient with hard steps; the fill
+// shows as much of it as the level reaches.
+component ZoneFill inherits Rectangle {
+    in property <bool> vertical;
+    background: root.vertical
+        ? @linear-gradient(0deg, MeterScale.green 0%, MeterScale.green 70%, MeterScale.amber 70%, MeterScale.amber 92.5%, MeterScale.red 92.5%, MeterScale.red 100%)
+        : @linear-gradient(90deg, MeterScale.green 0%, MeterScale.green 70%, MeterScale.amber 70%, MeterScale.amber 92.5%, MeterScale.red 92.5%, MeterScale.red 100%);
+}
+
+// A bar meter: the level as the zone colours up to it, the peak hold as a
+// white line. Left to right, or bottom to top.
+export component LevelBar inherits Rectangle {
+    in property <float> level;
+    in property <float> hold;
+    in property <bool> vertical;
+    background: #111111;
+    border-radius: 1px;
+    clip: true;
+    Rectangle {
+        x: 0;
+        y: root.vertical ? root.height * (1 - root.level) : 0;
+        width: root.vertical ? root.width : root.width * root.level;
+        height: root.vertical ? root.height * root.level : root.height;
+        clip: true;
+        ZoneFill {
+            x: 0;
+            y: root.vertical ? -parent.y : 0;
+            width: root.width;
+            height: root.height;
+            vertical: root.vertical;
+        }
+    }
+    if root.hold > 0 : Rectangle {
+        x: root.vertical ? 0 : max(0, root.width * root.hold - 2px);
+        y: root.vertical ? min(root.height - 2px, root.height * (1 - root.hold)) : 0;
+        width: root.vertical ? root.width : 2px;
+        height: root.vertical ? 2px : root.height;
+        background: #ffffff;
+    }
+}
+
+// The limiter's gain reduction as a bar growing from the right (from the
+// top, vertical): `fraction` of the most it shows.
+export component ReductionBar inherits Rectangle {
+    in property <float> fraction;
+    in property <bool> vertical;
+    background: #111111;
+    border-radius: 1px;
+    clip: true;
+    Rectangle {
+        x: root.vertical ? 0 : root.width * (1 - root.fraction);
+        y: 0;
+        width: root.vertical ? root.width : root.width * root.fraction;
+        height: root.vertical ? root.height * root.fraction : root.height;
+        background: MeterScale.reduction;
+    }
+}
+
+// A row of LEDs, left to right: a level meter's (zone colours), or the
+// limiter's reduction (amber, lit from the right).
+export component LedStrip inherits Rectangle {
+    in property <int> count: 28;
+    in property <float> level;
+    in property <bool> reduction;
+    in property <length> gap: 2px;
+    property <length> led: (root.width - (root.count - 1) * root.gap) / root.count;
+    for index in root.count : Rectangle {
+        property <float> threshold: MeterScale.threshold(index, root.count);
+        property <bool> lit: root.reduction ? (root.count - index - 0.5) / root.count <= root.level : root.level >= self.threshold;
+        x: index * (root.led + root.gap);
+        width: root.led;
+        height: root.height;
+        border-radius: 1px;
+        background: root.reduction ? MeterScale.reduction : MeterScale.zone(self.threshold + 0.001);
+        opacity: self.lit ? 1 : MeterScale.unlit;
+    }
+}
+
+// A red light that stays on once something clipped; a click turns it off.
+export component ClipLight inherits Rectangle {
+    in property <bool> clipped;
+    callback reset();
+    border-radius: 1px;
+    background: MeterScale.red;
+    opacity: root.clipped ? 1 : 0.2;
+    TouchArea {
+        enabled: root.clipped;
+        mouse-cursor: pointer;
+        clicked => { root.reset(); }
+    }
+}
+
+// The highest peak since the last reset, in dB; red once something clipped.
+// A click starts it over.
+export component PeakBox inherits Rectangle {
+    in property <float> max-db;
+    in property <bool> clipped;
+    in property <length> font-size: 12px;
+    callback reset();
+    border-width: 1px;
+    border-color: Theme.control-border;
+    border-radius: 2px;
+    background: root.clipped ? MeterScale.red : #111111;
+    Text {
+        text: MeterScale.db-text(root.max-db);
+        color: #ffffff;
+        font-size: root.font-size;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.reset(); }
+    }
+}
+
+// dB marks under a horizontal meter, each at its place on the scale.
+export component ScaleMarks inherits Rectangle {
+    in property <[float]> marks: [-48, -24, -12, -6, -3, 0];
+    in property <brush> text-color: Theme.text-faint;
+    in property <length> font-size: Theme.tiny-font-size;
+    height: root.font-size + 2px;
+    for mark in root.marks : Text {
+        property <float> at: MeterScale.at(mark);
+        // The last mark ends at the meter's end.
+        x: Math.clamp(root.width * self.at - self.width / 2, 0, root.width - self.width);
+        text: mark;
+        color: root.text-color;
+        font-size: root.font-size;
+    }
+}
+
+// LEDs in a ring around a knob of `knob-size` (centre it on the knob), on a
+// circle of `radius` hundredths of the knob, with a clip light in the gap at
+// the bottom. A level meter's (zone colours, lit clockwise), or the
+// limiter's reduction (amber, lit anticlockwise from the end).
+export component LedRing inherits Rectangle {
+    in property <length> knob-size: 48px;
+    in property <int> count: 15;
+    in property <float> radius: 53;
+    in property <float> dot: 4;
+    in property <float> level;
+    in property <bool> reduction;
+    in property <bool> clipped;
+    in property <bool> show-clip: true;
+    callback reset-clip();
+    property <length> unit: root.knob-size / 100;
+    property <float> centre: root.radius + root.dot + 1;
+    width: 2 * root.centre * root.unit;
+    height: self.width;
+    for index in root.count : Rectangle {
+        property <float> place: index / max(1, root.count - 1);
+        property <float> threshold: MeterScale.threshold(index, root.count);
+        property <bool> lit: root.reduction ? (index + 0.5) / root.count <= root.level : root.level >= self.threshold;
+        property <angle> at: (root.reduction ? 135 - 270 * self.place : -135 + 270 * self.place) * 1deg;
+        x: (root.centre + root.radius * Math.sin(self.at) - root.dot) * root.unit;
+        y: (root.centre - root.radius * Math.cos(self.at) - root.dot) * root.unit;
+        width: 2 * root.dot * root.unit;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.reduction ? MeterScale.reduction : MeterScale.zone(self.threshold + 0.001);
+        opacity: self.lit ? 1 : MeterScale.unlit;
+    }
+    if root.show-clip : Rectangle {
+        property <float> size: root.dot * 1.15;
+        // Inside the ring: in the knob's own gap, clear of what's under it.
+        x: (root.centre - self.size) * root.unit;
+        y: (root.centre + root.radius - root.dot - 2 - self.size) * root.unit;
+        width: 2 * self.size * root.unit;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: MeterScale.red;
+        opacity: root.clipped ? 1 : 0.22;
+        TouchArea {
+            enabled: root.clipped;
+            mouse-cursor: pointer;
+            clicked => { root.reset-clip(); }
+        }
+    }
+}
+
+// A continuous arc around a knob, as `LedRing`: the zone colours up to the
+// level and a tick at the peak hold; once something clipped, a thin red
+// circle closes around it (a click on the ring turns it off). Or the limiter's
+// reduction, amber from the end back.
+export component HaloRing inherits Rectangle {
+    in property <length> knob-size: 48px;
+    in property <float> radius: 52;
+    in property <float> stroke: 5;
+    in property <float> level;
+    in property <float> hold;
+    in property <bool> reduction;
+    in property <bool> clipped;
+    callback reset-clip();
+    property <length> unit: root.knob-size / 100;
+    // The clip circle's radius, just outside the arc.
+    property <float> clip-radius: root.radius + root.stroke * 1.1;
+    property <float> centre: root.clip-radius + root.stroke * 0.3 + 1;
+    property <float> span: 2 * root.centre;
+    function angle(fraction: float) -> angle {
+        return (-135 + 270 * Math.clamp(fraction, 0, 1)) * 1deg;
+    }
+    function point(r: float, at: angle) -> string {
+        return "\{root.centre + r * Math.sin(at)} \{root.centre - r * Math.cos(at)}";
+    }
+    // An arc on the ring, clockwise from `from` to `to` (fractions).
+    function arc(from: float, to: float) -> string {
+        let a = root.angle(from);
+        let b = root.angle(to);
+        return "M \{root.point(root.radius, a)} A \{root.radius} \{root.radius} 0 \{b - a > 180deg ? 1 : 0} 1 \{root.point(root.radius, b)}";
+    }
+    width: root.span * root.unit;
+    height: self.width;
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: root.span;
+        viewbox-height: root.span;
+        commands: root.arc(0, 1);
+        stroke: #2a2a2a;
+        stroke-width: root.stroke * root.unit;
+        opacity: 0.8;
+    }
+    if root.reduction && root.level > 0.002 : Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: root.span;
+        viewbox-height: root.span;
+        commands: root.arc(1 - root.level, 1);
+        stroke: MeterScale.reduction;
+        stroke-width: root.stroke * root.unit;
+    }
+    if !root.reduction && root.level > 0.002 : Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: root.span;
+        viewbox-height: root.span;
+        commands: root.arc(0, min(root.level, MeterScale.amber-from));
+        stroke: MeterScale.green;
+        stroke-width: root.stroke * root.unit;
+    }
+    if !root.reduction && root.level > MeterScale.amber-from : Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: root.span;
+        viewbox-height: root.span;
+        commands: root.arc(MeterScale.amber-from, min(root.level, MeterScale.red-from));
+        stroke: MeterScale.amber;
+        stroke-width: root.stroke * root.unit;
+    }
+    if !root.reduction && root.level > MeterScale.red-from : Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: root.span;
+        viewbox-height: root.span;
+        commands: root.arc(MeterScale.red-from, root.level);
+        stroke: MeterScale.red;
+        stroke-width: root.stroke * root.unit;
+    }
+    // The peak hold: a short white stroke across the ring.
+    if !root.reduction && root.hold > 0.002 : Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: root.span;
+        viewbox-height: root.span;
+        commands: "M \{root.point(root.radius - root.stroke * 0.6, root.angle(root.hold))} L \{root.point(root.radius + root.stroke * 0.6, root.angle(root.hold))}";
+        stroke: #ffffff;
+        stroke-width: 1.5px;
+    }
+    if root.clipped : Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: root.span;
+        viewbox-height: root.span;
+        commands: "M \{root.centre} \{root.centre - root.clip-radius} A \{root.clip-radius} \{root.clip-radius} 0 1 1 \{root.centre} \{root.centre + root.clip-radius} A \{root.clip-radius} \{root.clip-radius} 0 1 1 \{root.centre} \{root.centre - root.clip-radius}";
+        stroke: MeterScale.red;
+        stroke-width: root.stroke * 0.5 * root.unit;
+    }
+    // Only outside the knob: the knob, drawn over the ring, takes its own clicks.
+    if root.clipped : TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.reset-clip(); }
+    }
+}
