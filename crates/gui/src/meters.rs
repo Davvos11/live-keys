@@ -1,7 +1,7 @@
 //! The level meters' display state: what the engine measured (`Engine::take_slot_levels`,
 //! `Engine::take_master_levels`), polled every [`POLL_INTERVAL`] and turned into what a
 //! meter shows — dB, peaks that fall back at [`FALL_DB_PER_SECOND`], a peak hold, and a
-//! clip light that stays on until it's clicked. Every meter style draws from these.
+//! clip light that stays on for a while after the clipping stops (or until it's clicked). Every meter style draws from these.
 
 use std::time::Duration;
 
@@ -40,6 +40,8 @@ pub struct Meter {
     /// The highest peak since the clip light was last reset, dB.
     max_db: f32,
     clipped: bool,
+    /// Time since it last clipped, while the clip light is on.
+    since_clip: Duration,
 }
 
 impl Default for Meter {
@@ -51,13 +53,15 @@ impl Default for Meter {
             rms_db: [FLOOR_DB; 2],
             max_db: FLOOR_DB,
             clipped: false,
+            since_clip: Duration::ZERO,
         }
     }
 }
 
 impl Meter {
-    /// Takes in a poll's levels, `elapsed` after the last one.
-    pub fn update(&mut self, levels: &Levels, elapsed: Duration) {
+    /// Takes in a poll's levels, `elapsed` after the last one. The clip light
+    /// goes off `clip_hold` after the last clip (`None`: only when clicked).
+    pub fn update(&mut self, levels: &Levels, elapsed: Duration, clip_hold: Option<Duration>) {
         let fall = FALL_DB_PER_SECOND * elapsed.as_secs_f32();
         for side in 0..2 {
             let peak = db(levels.peak[side]);
@@ -74,6 +78,13 @@ impl Meter {
         self.max_db = self.max_db.max(db(levels.max_peak()));
         if levels.max_peak() >= CLIP {
             self.clipped = true;
+            self.since_clip = Duration::ZERO;
+        } else if self.clipped {
+            self.since_clip += elapsed;
+            if clip_hold.is_some_and(|hold| self.since_clip >= hold) {
+                self.reset_clip();
+                self.max_db = self.peak_db[0].max(self.peak_db[1]);
+            }
         }
     }
 
@@ -121,8 +132,8 @@ impl Default for MasterMeter {
 }
 
 impl MasterMeter {
-    pub fn update(&mut self, levels: &MasterLevels, elapsed: Duration) {
-        self.output.update(&levels.output, elapsed);
+    pub fn update(&mut self, levels: &MasterLevels, elapsed: Duration, clip_hold: Option<Duration>) {
+        self.output.update(&levels.output, elapsed, clip_hold);
         self.loudness = levels.loudness.max(FLOOR_DB);
         let fall = REDUCTION_FALL_DB_PER_SECOND * elapsed.as_secs_f32();
         self.reduction_db = levels.gain_reduction_db.max(self.reduction_db - fall).max(0.0);
@@ -147,14 +158,14 @@ mod tests {
     fn peaks_fall_back_and_hold() {
         let mut meter = Meter::default();
         let tick = Duration::from_millis(100);
-        meter.update(&levels(0.5), tick);
+        meter.update(&levels(0.5), tick, None);
         let loud = db(0.5);
         assert_eq!(meter.view().peak_l, loud);
-        meter.update(&levels(0.0), tick);
+        meter.update(&levels(0.0), tick, None);
         assert!((meter.view().peak_l - (loud - 2.0)).abs() < 1e-4);
         assert_eq!(meter.view().hold_l, loud);
         for _ in 0..15 {
-            meter.update(&levels(0.0), tick);
+            meter.update(&levels(0.0), tick, None);
         }
         let view = meter.view();
         assert!(view.hold_l < loud && view.hold_l >= view.peak_l);
@@ -164,12 +175,33 @@ mod tests {
     #[test]
     fn clip_stays_until_reset() {
         let mut meter = Meter::default();
-        meter.update(&levels(1.2), Duration::from_millis(33));
+        meter.update(&levels(1.2), Duration::from_millis(33), None);
         for _ in 0..200 {
-            meter.update(&levels(0.0), Duration::from_millis(33));
+            meter.update(&levels(0.0), Duration::from_millis(33), None);
         }
         assert!(meter.view().clipped && !meter.is_idle());
         meter.reset_clip();
         assert!(meter.is_idle());
+    }
+
+    /// With a hold, the light goes off that long after the last clip: a new
+    /// one starts the wait over.
+    #[test]
+    fn clip_goes_off_after_the_hold() {
+        let mut meter = Meter::default();
+        let hold = Some(Duration::from_secs(1));
+        let tick = Duration::from_millis(100);
+        meter.update(&levels(1.2), tick, hold);
+        for _ in 0..8 {
+            meter.update(&levels(0.1), tick, hold);
+        }
+        meter.update(&levels(1.2), tick, hold);
+        for _ in 0..9 {
+            meter.update(&levels(0.1), tick, hold);
+        }
+        assert!(meter.view().clipped);
+        meter.update(&levels(0.1), tick, hold);
+        let view = meter.view();
+        assert!(!view.clipped && view.max < 0.0);
     }
 }

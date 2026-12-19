@@ -481,10 +481,12 @@ given to the engine by `set_master_mix`, set from the UI by `AppLogic.set-limite
 every `POLL_INTERVAL` (33 ms) and turns readings into what a meter shows — dB down to
 `FLOOR_DB` (−60), peaks falling back at 20 dB/s, a peak hold line held 1.5 s, RMS, and a clip
 light (a slot alone over full scale; the master's output at full scale, only possible with the
-limiter off) kept until `AppLogic.reset-clip(slot)` (`master-slot` for the master). They're
+limiter off) kept for `AppConfig.appearance.clip_hold_seconds` after the last clip (2, 5 —
+the default — or 10 s, or `None`: until clicked) or until `AppLogic.reset-clip(slot)`
+(`master-slot` for the master). They're
 `AppState.slot-meters` (one `MeterView` per slot), `master-meter`, `master-loudness` (LUFS)
 and `limiter-reduction-db`; a silent meter isn't updated, so a quiet rack doesn't redraw.
-Unit-tested (fall-back and hold, clip latch). `MeterView.max` is the highest peak since the
+Unit-tested (fall-back and hold, clip latch, the clip hold). `MeterView.max` is the highest peak since the
 clip light's reset (the Bars styles' readout). They're drawn by `ui/meters.slint` (variants the
 developer picked from a design page): `MeterScale` (the IEC
 60268-18 scale and the zone colours: green to −12 dB, amber to −3, red above; reduction
@@ -495,7 +497,8 @@ corner, a line along the bottom edge, or bars along the right edge (the header's
 moves 14 px left for them). A click on a lit clip light or a peak readout resets it.
 `MockData` has meter values for the editor's preview. **Appearance**
 (`AppConfig.appearance`: `color_scheme` system/dark/light, `accent` as `#rrggbb` or none,
-`slot_meter` and `master_meter` styles, as `SlotMeterStyle`/`MasterMeterStyle`) is
+`slot_meter` and `master_meter` styles, as `SlotMeterStyle`/`MasterMeterStyle`, and
+`clip_hold_seconds`) is
 put into the main window's `Theme` global (`scheme`, `custom-accent`, `accent-color`,
 `on-accent-color`) by `apply_appearance` and copied to every other window's by
 `share_theme` (each window has its own globals); `ThemeScheme`, placed in every window,
@@ -512,13 +515,15 @@ at startup, shown by `open-settings`; Penpot boards "Settings 1–5") has five `
 "Sounds and plugins" (above), "Plugin folders" (the default folders greyed with a "Default"
 tag, the user's own with Remove — by index, `remove-plugin-folder(int)` —, all shown
 `~`-relative by `home_relative`; Add folder…, Rescan, and every discovered plugin as a
-`DiscoveredPlugin` name and "Kind (format)"), "Appearance" (light or dark, the accent —
-the system's, eight swatches or any `#rrggbb` —, the slot and master meter styles, each a
-`Segmented` with a line saying what it looks like), "Audio" (the limiter's look-ahead, 1–5
-ms, `set-lookahead`; the delay from key to sound, from `Engine::latency`, refreshed every
-500 ms by `latency_timer` while the window is visible: about half a block + output +
-look-ahead, at most a whole block, and the three parts) and "About" (the `AboutSlint`
-attribution);
+`DiscoveredPlugin` name and "Kind (format)"), "Appearance" (System/Dark/Light with
+icons, the accent — the system's, eight swatches or any `#rrggbb` —, the slot and master
+meter styles as cards with a preview each — `ui/meter_previews.slint`, the real meter
+components at a fixed level —, and how long clip lights stay lit), "Audio" (the
+limiter's look-ahead, 1–5 ms, `set-lookahead`, explained under an (i); the delay from key
+to sound as one number, from `Engine::latency`, refreshed every 500 ms by `latency_timer`
+while the window is visible: half a block on average + output + look-ahead) and "About"
+(the `AboutSlint` attribution). Its texts are kept short: labels, no explanations under
+them;
 being a window of its own (own globals, its own `SoundsAndPlugins`), its properties are set
 and callbacks handled from Rust (`refresh_plugin_folders`, `refresh_plugin_list`,
 `set_scanning`). **Plugin scans** run after the window is up, so it shows at once: `Scanner`

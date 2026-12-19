@@ -91,7 +91,7 @@ pub const MAX_LOOKAHEAD_MS: f32 = (live_keys_engine::LIMITER_MAX_LOOKAHEAD_SECON
 pub const MAX_BOOST_DB: f32 = 12.0;
 
 /// How the app looks, where it doesn't follow the system.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AppearanceConfig {
     pub color_scheme: ColorSchemeChoice,
     /// The accent colour as `#rrggbb`, or `None` for the system's.
@@ -99,7 +99,26 @@ pub struct AppearanceConfig {
     /// How the slots' and the master's level meters look.
     pub slot_meter: SlotMeterStyle,
     pub master_meter: MasterMeterStyle,
+    /// How long a meter's clip light stays lit after the clipping stops,
+    /// seconds; `None`: until it's clicked.
+    pub clip_hold_seconds: Option<f32>,
 }
+
+impl Default for AppearanceConfig {
+    fn default() -> Self {
+        Self {
+            color_scheme: ColorSchemeChoice::default(),
+            accent: None,
+            slot_meter: SlotMeterStyle::default(),
+            master_meter: MasterMeterStyle::default(),
+            clip_hold_seconds: Some(DEFAULT_CLIP_HOLD_SECONDS),
+        }
+    }
+}
+
+/// The clip lights' hold Settings offers (`None`: until clicked), and the default.
+pub const CLIP_HOLD_CHOICES: [Option<f32>; 4] = [Some(2.0), Some(5.0), Some(10.0), None];
+pub const DEFAULT_CLIP_HOLD_SECONDS: f32 = 5.0;
 
 /// A slot's level meter (the Slint `SlotMeterStyle`, in its order).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -313,7 +332,7 @@ fn config_path() -> Option<PathBuf> {
 }
 
 /// `config.json`, versioned (see `migrate`).
-pub const FORMAT: Format = Format { name: "config", migrations: &[add_sounds_popup_seen, add_limiter_and_appearance, add_lookahead_and_meter_styles] };
+pub const FORMAT: Format = Format { name: "config", migrations: &[add_sounds_popup_seen, add_limiter_and_appearance, add_lookahead_and_meter_styles, add_clip_hold] };
 
 /// Version 2 remembers which rows the first-start popup is done with: none yet.
 fn add_sounds_popup_seen(json: &mut serde_json::Value) -> Result<()> {
@@ -342,6 +361,17 @@ fn add_lookahead_and_meter_styles(json: &mut serde_json::Value) -> Result<()> {
     let appearance = object.get_mut("appearance").and_then(|appearance| appearance.as_object_mut()).context("no appearance")?;
     appearance.insert("slot_meter".into(), serde_json::json!("ring"));
     appearance.insert("master_meter".into(), serde_json::json!("ring"));
+    Ok(())
+}
+
+/// Version 5 lets clip lights go off by themselves, after 5 s.
+fn add_clip_hold(json: &mut serde_json::Value) -> Result<()> {
+    json.as_object_mut()
+        .context("not an object")?
+        .get_mut("appearance")
+        .and_then(|appearance| appearance.as_object_mut())
+        .context("no appearance")?
+        .insert("clip_hold_seconds".into(), serde_json::json!(DEFAULT_CLIP_HOLD_SECONDS));
     Ok(())
 }
 

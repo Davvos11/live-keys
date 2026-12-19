@@ -8,7 +8,8 @@
 // properties and handles its callbacks (and its own `SoundsAndPlugins`).
 import { AboutSlint, ListView, Spinner } from "std-widgets.slint";
 import { DiscoveredPlugin, MasterMeterStyle, SlotMeterStyle, SoundsAndPlugins } from "globals.slint";
-import { KButton, PillTab, Segmented, TextField } from "widgets.slint";
+import { Icons, InfoButton, KButton, PillTab, Segmented, TextField } from "widgets.slint";
+import { MasterMeterPreview, SlotMeterPreview } from "meter_previews.slint";
 import { SoundsAndPluginsList } from "sounds.slint";
 import { Theme, ThemeScheme } from "theme.slint";
 import { MockData } from "mock_data.slint";
@@ -19,54 +20,47 @@ component Heading inherits Text {
     color: Theme.text;
 }
 
-component Label inherits Text {
-    font-size: Theme.small-font-size;
-    color: Theme.text-muted;
-}
-
-component Note inherits Text {
-    font-size: Theme.small-font-size;
-    color: Theme.text-faint;
-    wrap: word-wrap;
-}
-
 // Light or dark, the accent colour (the system's, one of a few, or any
-// `#rrggbb`), and how the slots' and the master's meters look.
+// `#rrggbb`), how the meters look, and how long a clip light stays lit.
 component Appearance inherits VerticalLayout {
     in property <int> color-scheme;
     in property <string> accent;
     in property <SlotMeterStyle> slot-meter-style;
     in property <MasterMeterStyle> master-meter-style;
+    // 0: 2 s, 1: 5 s, 2: 10 s, 3: until clicked.
+    in property <int> clip-hold;
     callback set-color-scheme(int);
     callback set-accent(/* "#rrggbb", or "" for the system's */ string);
     callback set-slot-meter-style(SlotMeterStyle);
     callback set-master-meter-style(MasterMeterStyle);
+    callback set-clip-hold(int);
 
     property <[{ hex: string, colour: color }]> swatches: [{ hex: "#3584e4", colour: #3584e4 }, { hex: "#2190a4", colour: #2190a4 }, { hex: "#3a944a", colour: #3a944a }, { hex: "#c88800", colour: #c88800 }, { hex: "#ed5b00", colour: #ed5b00 }, { hex: "#e62d42", colour: #e62d42 }, { hex: "#d56199", colour: #d56199 }, { hex: "#9141ac", colour: #9141ac }];
-    property <[SlotMeterStyle]> slot-styles: [SlotMeterStyle.ring, SlotMeterStyle.halo, SlotMeterStyle.bar, SlotMeterStyle.edge, SlotMeterStyle.vertical];
-    property <[MasterMeterStyle]> master-styles: [MasterMeterStyle.ladder, MasterMeterStyle.ring, MasterMeterStyle.halo, MasterMeterStyle.bar];
-    property <int> slot-index: root.slot-meter-style == SlotMeterStyle.ring ? 0 : root.slot-meter-style == SlotMeterStyle.halo ? 1
-        : root.slot-meter-style == SlotMeterStyle.bar ? 2 : root.slot-meter-style == SlotMeterStyle.edge ? 3 : 4;
-    property <int> master-index: root.master-meter-style == MasterMeterStyle.ladder ? 0 : root.master-meter-style == MasterMeterStyle.ring ? 1
-        : root.master-meter-style == MasterMeterStyle.halo ? 2 : 3;
+    property <[{ style: SlotMeterStyle, name: string }]> slot-styles: [
+        { style: SlotMeterStyle.ring, name: "LED ring" }, { style: SlotMeterStyle.halo, name: "Halo" },
+        { style: SlotMeterStyle.bar, name: "Bars" }, { style: SlotMeterStyle.edge, name: "Edge line" },
+        { style: SlotMeterStyle.vertical, name: "Side bars" }];
+    property <[{ style: MasterMeterStyle, name: string }]> master-styles: [
+        { style: MasterMeterStyle.ladder, name: "LED rows" }, { style: MasterMeterStyle.ring, name: "LED ring" },
+        { style: MasterMeterStyle.halo, name: "Halo" }, { style: MasterMeterStyle.bar, name: "Bars" }];
 
     spacing: 10px;
     alignment: start;
 
     Heading { text: "Colours"; }
-    Label { text: "Light or dark"; }
     Segmented {
-        options: ["Like the system", "Dark", "Light"];
+        options: ["System", "Dark", "Light"];
+        icons: [Icons.laptop, Icons.moon, Icons.sun];
         current: root.color-scheme;
         picked(index) => { root.set-color-scheme(index); }
     }
-    Label { text: "Accent colour"; }
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
         Segmented {
-            width: 160px;
-            options: ["Like the system"];
+            width: 90px;
+            options: ["System"];
+            icons: [Icons.laptop];
             current: root.accent == "" ? 0 : -1;
             picked => { root.set-accent(""); }
         }
@@ -83,7 +77,7 @@ component Appearance inherits VerticalLayout {
             }
         }
         TextField {
-            width: 110px;
+            width: 100px;
             height: 26px;
             placeholder: "#rrggbb";
             text: root.accent;
@@ -91,92 +85,82 @@ component Appearance inherits VerticalLayout {
         }
     }
 
-    Rectangle { height: 8px; }
+    Rectangle { height: 6px; }
     Heading { text: "Slot meters"; }
-    Segmented {
-        options: ["LED ring", "Halo", "Bars", "Edge line", "Side bars"];
-        current: root.slot-index;
-        picked(index) => { root.set-slot-meter-style(root.slot-styles[index]); }
-    }
-    Note {
-        text: ["LEDs around the volume knob; the one in the gap at the bottom lights red when the slot clips.",
-            "A smooth arc around the volume knob, with a peak hold tick; the whole circle turns red when the slot clips.",
-            "Left and right bars with a scale in the top left corner, and the highest peak in dB (red when it clipped).",
-            "A thin line along the bottom of the header, with a red end when the slot clips.",
-            "Left and right bars along the right edge of the header, with a clip light on top."][root.slot-index];
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        for option in root.slot-styles : SlotMeterPreview {
+            style: option.style;
+            label: option.name;
+            selected: option.style == root.slot-meter-style;
+            clicked => { root.set-slot-meter-style(option.style); }
+        }
     }
 
-    Rectangle { height: 8px; }
+    Rectangle { height: 6px; }
     Heading { text: "Master meter"; }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        for option in root.master-styles : MasterMeterPreview {
+            style: option.style;
+            label: option.name;
+            selected: option.style == root.master-meter-style;
+            clicked => { root.set-master-meter-style(option.style); }
+        }
+    }
+
+    Rectangle { height: 6px; }
+    Heading { text: "Clip lights"; }
     Segmented {
-        options: ["LED rows", "LED ring", "Halo", "Bars"];
-        current: root.master-index;
-        picked(index) => { root.set-master-meter-style(root.master-styles[index]); }
+        options: ["Off after 2 s", "5 s", "10 s", "Until clicked"];
+        current: root.clip-hold;
+        picked(index) => { root.set-clip-hold(index); }
     }
-    Note {
-        text: ["Left and right rows of LEDs under the limiter, as on a mixing desk, with a clip light; the limiter's reduction in amber LEDs.",
-            "The volume becomes a knob with an LED ring for the output; the ring around Boost shows the limiter's reduction.",
-            "As the LED ring, with smooth arcs and a peak hold tick.",
-            "Left and right bars with a scale and the highest peak in dB; the limiter's reduction as an amber bar."][root.master-index];
-    }
-    Note { text: "Click a red clip light or peak readout to reset it."; }
 }
 
-// The limiter's look-ahead, and how long a note takes from the key to the
-// speakers (`latency-known` once the audio runs).
+// The limiter's look-ahead, and the delay from key to sound.
 component Audio inherits VerticalLayout {
     in property <float> lookahead-ms;
     in property <bool> latency-known;
-    in property <float> buffer-ms;
-    in property <int> buffer-frames;
-    in property <float> sample-rate-khz;
-    in property <float> output-ms;
-    in property <float> limiter-ms;
+    in property <float> latency-ms;
     callback set-lookahead(/* ms */ float);
-
-    function ms(value: float) -> string {
-        return "\{Math.round(value * 10) / 10} ms";
-    }
 
     spacing: 10px;
     alignment: start;
 
-    Heading { text: "Limiter look-ahead"; }
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        Heading { text: "Limiter look-ahead"; }
+        VerticalLayout {
+            alignment: center;
+            InfoButton {
+                text: "How far ahead the master limiter looks. Longer turns the sound down more gently before a hard hit (less distortion) and delays everything by as much. Changing it interrupts the sound for a moment.";
+            }
+        }
+    }
     Segmented {
         options: ["1 ms", "2 ms", "3 ms", "4 ms", "5 ms"];
         current: Math.round(root.lookahead-ms) - 1;
         picked(index) => { root.set-lookahead(index + 1); }
     }
-    Note {
-        text: "How far ahead the master limiter looks. Longer turns the sound down more gently before a hard hit (less distortion), and delays everything by as much. Changing it interrupts the sound for a moment.";
-    }
 
-    Rectangle { height: 8px; }
-    Heading { text: "Delay from key to sound"; }
-    if !root.latency-known : Note { text: "Shown once the audio output runs."; }
-    if root.latency-known : Text {
-        text: "About " + root.ms(root.buffer-ms / 2 + root.output-ms + root.limiter-ms) + ", at most " + root.ms(root.buffer-ms + root.output-ms + root.limiter-ms);
-        font-size: 28px;
-        color: Theme.text;
-    }
-    if root.latency-known : GridLayout {
-        spacing-horizontal: 16px;
-        spacing-vertical: 4px;
-        Row {
-            Label { text: "Waiting for the next audio block"; }
-            Label { text: "up to " + root.ms(root.buffer-ms) + " (" + root.buffer-frames + " samples at " + root.sample-rate-khz + " kHz)"; }
+    Rectangle { height: 6px; }
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+        Heading {
+            text: "Delay";
+            vertical-alignment: center;
         }
-        Row {
-            Label { text: "Audio output (buffers and device)"; }
-            Label { text: root.ms(root.output-ms); }
+        Text {
+            text: root.latency-known ? "\{Math.round(root.latency-ms)} ms" : "–";
+            font-size: 24px;
+            color: Theme.text;
+            vertical-alignment: center;
         }
-        Row {
-            Label { text: "Limiter look-ahead"; }
-            Label { text: root.ms(root.limiter-ms); }
-        }
-    }
-    if root.latency-known : Note {
-        text: "Not counted: the keyboard's own delay (usually about a millisecond) and effects with a look-ahead of their own. The audio system chooses the block size: with PipeWire, a smaller quantum makes it shorter.";
     }
 }
 
@@ -344,19 +328,18 @@ export component SettingsWindow inherits Window {
     in property <string> accent;
     in property <SlotMeterStyle> slot-meter-style;
     in property <MasterMeterStyle> master-meter-style;
+    // 0: 2 s, 1: 5 s, 2: 10 s, 3: until clicked.
+    in property <int> clip-hold: 1;
     callback set-color-scheme(int);
     callback set-accent(string);
+    callback set-clip-hold(int);
     callback set-slot-meter-style(SlotMeterStyle);
     callback set-master-meter-style(MasterMeterStyle);
-    // Audio: the limiter's look-ahead, ms, and the delay from key to sound
-    // (see `Audio`).
+    // Audio: the limiter's look-ahead, ms, and the delay from key to sound,
+    // ms (`latency-known` once the audio runs).
     in property <float> lookahead-ms: 1;
     in property <bool> latency-known;
-    in property <float> latency-buffer-ms;
-    in property <int> latency-buffer-frames;
-    in property <float> latency-sample-rate-khz;
-    in property <float> latency-output-ms;
-    in property <float> latency-limiter-ms;
+    in property <float> latency-ms;
     callback set-lookahead(/* ms */ float);
     callback add-plugin-folder();
     // By its index in `extra-plugin-folders`.
@@ -416,6 +399,8 @@ export component SettingsWindow inherits Window {
             accent: root.accent;
             slot-meter-style: root.slot-meter-style;
             master-meter-style: root.master-meter-style;
+            clip-hold: root.clip-hold;
+            set-clip-hold(index) => { root.set-clip-hold(index); }
             set-color-scheme(scheme) => { root.set-color-scheme(scheme); }
             set-accent(accent) => { root.set-accent(accent); }
             set-slot-meter-style(style) => { root.set-slot-meter-style(style); }
@@ -425,11 +410,7 @@ export component SettingsWindow inherits Window {
             vertical-stretch: 1;
             lookahead-ms: root.lookahead-ms;
             latency-known: root.latency-known;
-            buffer-ms: root.latency-buffer-ms;
-            buffer-frames: root.latency-buffer-frames;
-            sample-rate-khz: root.latency-sample-rate-khz;
-            output-ms: root.latency-output-ms;
-            limiter-ms: root.latency-limiter-ms;
+            latency-ms: root.latency-ms;
             set-lookahead(ms) => { root.set-lookahead(ms); }
         }
         // Slint's royalty-free licence asks for this attribution.

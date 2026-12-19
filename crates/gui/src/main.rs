@@ -2176,6 +2176,13 @@ fn main() -> anyhow::Result<()> {
                 });
             }
         });
+        settings.on_set_clip_hold({
+            let apply = apply.clone();
+            move |index| {
+                let Some(&hold) = usize::try_from(index).ok().and_then(|index| config::CLIP_HOLD_CHOICES.get(index)) else { return };
+                apply(&|appearance| appearance.clip_hold_seconds = hold);
+            }
+        });
         settings.on_set_master_meter_style(move |style| {
             apply(&|appearance| {
                 appearance.master_meter = match style {
@@ -3838,12 +3845,9 @@ fn main() -> anyhow::Result<()> {
             let latency = engine.borrow().latency();
             settings.set_latency_known(latency.is_some());
             if let Some(latency) = latency {
-                let ms = |duration: Duration| duration.as_secs_f32() * 1000.0;
-                settings.set_latency_buffer_ms(ms(latency.buffer));
-                settings.set_latency_buffer_frames(latency.buffer_frames as i32);
-                settings.set_latency_sample_rate_khz((latency.sample_rate / 100.0).round() as f32 / 10.0);
-                settings.set_latency_output_ms(ms(latency.output));
-                settings.set_latency_limiter_ms(ms(latency.lookahead));
+                // On average a note waits half a block for the next callback.
+                let total = latency.buffer / 2 + latency.output + latency.lookahead;
+                settings.set_latency_ms(total.as_secs_f32() * 1000.0);
             }
         });
     }
@@ -3881,8 +3885,10 @@ fn main() -> anyhow::Result<()> {
             });
         }
         let mut last_poll = Instant::now();
+        let config = config.clone();
         meter_timer.start(slint::TimerMode::Repeated, meters::POLL_INTERVAL, move || {
             let Some(app) = app_weak.upgrade() else { return };
+            let clip_hold = config.borrow().appearance.clip_hold_seconds.map(Duration::from_secs_f32);
             let elapsed = last_poll.elapsed();
             last_poll = Instant::now();
             let mut engine = engine.borrow_mut();
@@ -3893,13 +3899,13 @@ fn main() -> anyhow::Result<()> {
                 if meter.is_idle() && levels.max_peak() <= 0.0 && levels.rms == [0.0; 2] {
                     continue;
                 }
-                meter.update(&levels, elapsed);
+                meter.update(&levels, elapsed, clip_hold);
                 views.set_row_data(slot, meter.view());
             }
             let levels = engine.take_master_levels();
             let mut master = master_meter.borrow_mut();
             if !(master.is_idle() && levels.output.max_peak() <= 0.0 && levels.output.rms == [0.0; 2]) {
-                master.update(&levels, elapsed);
+                master.update(&levels, elapsed, clip_hold);
                 let state = app.global::<AppState>();
                 state.set_master_meter(master.output.view());
                 state.set_master_loudness(master.loudness);
@@ -4558,6 +4564,16 @@ fn show_appearance(settings: &SettingsWindow, appearance: &config::AppearanceCon
     settings.set_accent(appearance.accent.clone().filter(|_| appearance.accent_color().is_some()).unwrap_or_default().into());
     settings.set_slot_meter_style(slot_meter_style(appearance.slot_meter));
     settings.set_master_meter_style(master_meter_style(appearance.master_meter));
+    // A hold not offered (edited by hand) shows as the nearest longer one.
+    let index = config::CLIP_HOLD_CHOICES
+        .iter()
+        .position(|choice| match (choice, appearance.clip_hold_seconds) {
+            (Some(choice), Some(hold)) => hold <= *choice,
+            (None, _) => true,
+            _ => false,
+        })
+        .unwrap_or(config::CLIP_HOLD_CHOICES.len() - 1);
+    settings.set_clip_hold(index as i32);
 }
 
 /// Puts the appearance settings into a window's `Theme` (the main window's;

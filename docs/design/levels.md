@@ -70,8 +70,11 @@ The compressor's 20 ms attack lets the attacks through, which is what the limite
 - Meter styles, chosen in Settings → Appearance: for slots the LED ring (default), halo, bars,
   edge line and side bars; for the master LED rows, the LED ring (default), halo and bars. The
   master section shows the sound's order: effects, volume, limiter and boost, output meter.
+- Clip lights go off by themselves 5 s after the last clip (live, not recording); Settings →
+  Appearance offers 2, 5 or 10 s, or until clicked.
 - The limiter's look-ahead is a setting, 1–5 ms (default 1), in Settings → Audio, beside the
-  delay from key to sound (measured: the callback size and the device's output delay).
+  delay from key to sound as one number (measured: half the callback size, the device's output
+  delay, the look-ahead).
 
 ## Built
 
@@ -81,7 +84,7 @@ The compressor's 20 ms attack lets the attacks through, which is what the limite
 - Meters for each slot and the master: peak, RMS, master loudness (LUFS) and gain reduction,
   through atomics (`meter.rs`). The GUI's display state is in `meters.rs`.
 - Config: `limiter` (on, boost) and `appearance` (colour scheme, accent), config version 3;
-  the look-ahead and the meter styles, version 4.
+  the look-ahead and the meter styles, version 4; the clip lights' hold, version 5.
 
 ## Open decisions
 

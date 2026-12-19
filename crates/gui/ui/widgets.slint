@@ -698,10 +698,12 @@ export component ScrollIndicator inherits Rectangle {
 }
 
 // A row of mutually exclusive options (the scene form's Restore/Clear/
-// Unchanged look): the `current` one in the primary colour. Options whose
+// Unchanged look): the `current` one in the primary colour, each with the
+// icon of the same index in `icons` if there is one. Options whose
 // `disabled` entry is true can't be picked.
 export component Segmented inherits Rectangle {
     in property <[string]> options;
+    in property <[image]> icons;
     in property <int> current;
     in property <[bool]> disabled;
     callback picked(/* index */ int);
@@ -715,7 +717,7 @@ export component Segmented inherits Rectangle {
     HorizontalLayout {
         padding: 1px;
         spacing: 1px;
-        for option[index] in root.options : Rectangle {
+        for option[index] in root.options : cell := Rectangle {
             property <bool> active: index == root.current;
             property <bool> enabled: !root.disabled[index];
             horizontal-stretch: 1;
@@ -726,13 +728,23 @@ export component Segmented inherits Rectangle {
                 mouse-cursor: pointer;
                 clicked => { root.picked(index); }
             }
-            Text {
-                text: option;
-                font-size: Theme.small-font-size;
-                color: parent.active ? Theme.on-accent : parent.enabled ? Theme.text : Theme.text-faint;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                overflow: elide;
+            HorizontalLayout {
+                alignment: center;
+                spacing: 6px;
+                if index < root.icons.length : Icon {
+                    width: 16px;
+                    height: 16px;
+                    y: (parent.height - self.height) / 2;
+                    source: root.icons[index];
+                    tint: cell.active ? Theme.on-accent : Theme.text;
+                }
+                Text {
+                    text: option;
+                    font-size: Theme.small-font-size;
+                    color: cell.active ? Theme.on-accent : cell.enabled ? Theme.text : Theme.text-faint;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
             }
         }
     }
