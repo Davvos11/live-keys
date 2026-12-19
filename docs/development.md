@@ -14,6 +14,13 @@ LIVE_KEYS_MOCK_DATA=1 cargo run -p live-keys-gui --release
   # slint-lsp at least as new as our Slint (README: "Previewing the UI")
 ```
 
+## The music machine's data
+
+`scripts/fetch-music-machine.sh [--with-samples] [user@host]` copies the config and session data
+of the music machine (default `david@david-music.local`, Ubuntu Studio like the test VM) over
+rsync into `debug-data/music/` (gitignored), as `config/` and `data/` XDG folders. Run the GUI on
+a copy of them with `XDG_CONFIG_HOME`/`XDG_DATA_HOME`; the app saves into whatever it is given.
+
 ## Installing recommended plugins
 
 ```shell

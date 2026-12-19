@@ -182,3 +182,6 @@ pcbs/**/.history
 notes.txt
 
 tmp/
+
+# Config and session snapshots from the music machine (scripts/fetch-music-machine.sh)
+/debug-data/

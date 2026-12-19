@@ -4,7 +4,7 @@ Guidance for Claude Code in this repository. Details live in `docs/`:
 
 - `docs/architecture/*.md` — per-crate reference (core, lv2, vst3, clap, engine, gui, surfaces,
   instruments, plugin-check, instrument-compare) and `known-simplifications.md` (full reasoning).
-- `docs/development.md` — manual smoke tests, examples, GUI dev modes.
+- `docs/development.md` — manual smoke tests, examples, GUI dev modes, fetching the music machine's data.
 - `docs/licensing.md` — licence rules in full.
 - `docs/releases.md` — release workflow, `.deb`s, APT repository, Renovate.
 - `docs/design/*.md` — designs and decisions: `plugins.md` (panel profiles, inline displays,
