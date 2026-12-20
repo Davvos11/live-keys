@@ -16,7 +16,10 @@ export global Theme {
     in property <color> accent-color;
     in property <color> on-accent-color;
 
-    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    // `unknown` (set for "System" after Dark or Light) means the system's
+    // scheme, which the style has resolved into its own background.
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark
+        || (Palette.color-scheme == ColorScheme.unknown && Palette.background.to-hsv().value < 0.5);
 
     // The window and the panes ("Background").
     out property <brush> background: root.dark ? #1c1c1c : #f3f3f3;
@@ -119,18 +122,16 @@ export global Artwork {
 }
 
 // Puts `Theme.scheme` into effect in the window it's in (each window has its
-// own `Palette`): place one in every window. Remembers the system's scheme
-// from before it first forced one, to go back to it.
+// own `Palette`): place one in every window. "System" sets `unknown`, which
+// falls back to the system's scheme (and follows it).
 export component ThemeScheme {
     width: 0;
     height: 0;
     property <int> scheme: Theme.scheme;
-    property <ColorScheme> system: Palette.color-scheme;
     function apply() {
-        Palette.color-scheme = root.scheme == 1 ? ColorScheme.dark : root.scheme == 2 ? ColorScheme.light : root.system;
+        Palette.color-scheme = root.scheme == 1 ? ColorScheme.dark : root.scheme == 2 ? ColorScheme.light : ColorScheme.unknown;
     }
     init => {
-        root.system = Palette.color-scheme;
         if root.scheme != 0 {
             root.apply();
         }
