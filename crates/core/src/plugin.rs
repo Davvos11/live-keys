@@ -351,6 +351,12 @@ pub trait HostedPlugin: Send {
     /// no-op.
     fn set_param(&mut self, id: u32, value: f32);
 
+    /// For a plugin that runs as several instances, one per channel (the
+    /// engine's replicated mono effects): [`HostedPlugin::set_param`] on every
+    /// instance but the first — for an edit the first one's own GUI already
+    /// applied to it (CLAP). A no-op for one instance (the default).
+    fn set_param_on_copies(&mut self, _id: u32, _value: f32) {}
+
     /// The musical time for the next `process` call; called before every
     /// block. Plugins that don't follow tempo ignore it (the default).
     fn set_transport(&mut self, _transport: &Transport) {}

@@ -161,7 +161,8 @@ A Cargo workspace isolating format- and UI-specific unsafe/FFI code behind forma
   level meters through atomics (`meter.rs`). `rack.rs` is the audio thread; `engine.rs` the control side, which mirrors every
   chain and addresses plugins by stable `PluginKey`. One command queue keeps everything in order.
   Also: MIDI inputs, control surfaces and MIDI learn's mapping thread, lending (for work that
-  mustn't overlap processing), device switching without reload, presets/state files, setBfree's
+  mustn't overlap processing), mono effects replicated per channel (the first instance stands
+  for both), device switching without reload, presets/state files, setBfree's
   atom protocol. `Engine`'s `running` field is declared before the hosts on purpose (drop order).
   → `docs/architecture/engine.md`
 - **`crates/gui`** — the Slint app: scenes pane, 6 slots (header, instrument panel from panel

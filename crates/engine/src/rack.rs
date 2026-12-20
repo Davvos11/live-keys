@@ -3,7 +3,7 @@
 //! allocates after construction.
 
 use live_keys_core::{
-    Consumer, HostedPlugin, MidiEvent, MidiFilter, MidiRouter, ParamChange, Producer, PushError,
+    Consumer, HostedPlugin, MidiEvent, MidiFilter, MidiRouter, ParamChange, Producer, PushError, Transport,
 };
 
 use std::sync::Arc;
@@ -91,7 +91,9 @@ pub(crate) enum RackCommand {
     InsertEffect { slot: usize, section: Section, index: usize, key: PluginKey, plugin: BoxedPlugin },
     RemoveEffect { slot: usize, section: Section, index: usize },
     MoveEffect { slot: usize, section: Section, from: usize, to: usize },
-    Param { slot: usize, position: ChainPosition, change: ParamChange },
+    /// `copies_only`: for every instance of a replicated plugin but the first
+    /// (see [`HostedPlugin::set_param_on_copies`]); a no-op for others.
+    Param { slot: usize, position: ChainPosition, change: ParamChange, copies_only: bool },
     Filter { slot: usize, filter: MidiFilter },
     /// The slot's volume as a linear gain; muting is apart, so a volume set
     /// from elsewhere (a mapped fader) can't unmute it.
@@ -267,14 +269,30 @@ fn process_chain(
 }
 
 /// Copies `source`'s output into `stage`'s inputs, wrapping channels around when
-/// the counts differ (mono → stereo duplicates, stereo → mono takes the left), or
-/// zeroes them without a source.
+/// the counts differ (mono → stereo duplicates), or zeroes them without a
+/// source. A stage with one input (a mono-in, stereo-out reverb) gets the mix of
+/// all of `source`'s channels, rather than the left alone. (Mono effects, one
+/// in and one out, are [`Replicated`]: two inputs.)
 fn feed_inputs(stage: &mut dyn HostedPlugin, source: Option<&dyn HostedPlugin>, frames: usize) {
+    let sources = source.map_or(0, |source| source.audio_output_count());
+    if stage.audio_input_count() == 1
+        && sources > 1
+        && let Some(source) = source
+    {
+        let input = &mut stage.audio_input_mut(0)[..frames];
+        input.copy_from_slice(&source.audio_output(0)[..frames]);
+        for channel in 1..sources {
+            input.iter_mut().zip(source.audio_output(channel)).for_each(|(sample, other)| *sample += *other);
+        }
+        let scale = 1.0 / sources as f32;
+        input.iter_mut().for_each(|sample| *sample *= scale);
+        return;
+    }
     for channel in 0..stage.audio_input_count() {
         let input = &mut stage.audio_input_mut(channel)[..frames];
         match source {
-            Some(source) if source.audio_output_count() > 0 => {
-                let output = source.audio_output(channel % source.audio_output_count());
+            Some(source) if sources > 0 => {
+                let output = source.audio_output(channel % sources);
                 input.copy_from_slice(&output[..frames]);
             }
             _ => input.fill(0.0),
@@ -283,13 +301,99 @@ fn feed_inputs(stage: &mut dyn HostedPlugin, source: Option<&dyn HostedPlugin>, 
 }
 
 /// Copies interleaved `audio` (`channels` wide) into `stage`'s inputs, wrapping
-/// channels around like [`feed_inputs`].
+/// channels around (or mixing them for one input) like [`feed_inputs`].
 fn feed_interleaved(stage: &mut dyn HostedPlugin, audio: &[f32], channels: usize) {
+    if stage.audio_input_count() == 1 && channels > 1 {
+        let scale = 1.0 / channels as f32;
+        let input = stage.audio_input_mut(0);
+        for (sample, frame) in input.iter_mut().zip(audio.chunks_exact(channels)) {
+            *sample = frame.iter().sum::<f32>() * scale;
+        }
+        return;
+    }
     for channel in 0..stage.audio_input_count() {
         let input = stage.audio_input_mut(channel);
         let source = audio.iter().skip(channel % channels).step_by(channels);
         for (sample, source) in input.iter_mut().zip(source) {
             *sample = *source;
+        }
+    }
+}
+
+/// How many instances of a mono effect run in an audio chain: one per channel
+/// of the rack's stereo signal.
+pub(crate) const REPLICAS: usize = 2;
+
+/// A mono audio effect (one input, one output) run as one instance per channel
+/// of the stereo chain, as Ardour replicates a plugin narrower than its track:
+/// instance `n` takes channel `n` in and puts it out. Everything else goes to
+/// every instance (MIDI, parameters, the transport), so they stay alike; the
+/// first stands for all where only one can (its MIDI output, and on the
+/// control side its GUI, state and displays — see the engine). Built off the
+/// audio thread like any plugin; nothing here allocates.
+pub(crate) struct Replicated {
+    instances: Vec<BoxedPlugin>,
+}
+
+impl Replicated {
+    /// Whether `plugin` is a mono effect, which an audio chain replicates.
+    pub(crate) fn fits(plugin: &dyn HostedPlugin) -> bool {
+        plugin.audio_input_count() == 1 && plugin.audio_output_count() == 1
+    }
+
+    /// `instances`: alike, each [`Replicated::fits`]; the first stands for all.
+    pub(crate) fn new(instances: Vec<BoxedPlugin>) -> Self {
+        debug_assert!(!instances.is_empty() && instances.iter().all(|plugin| Self::fits(plugin.as_ref())));
+        Self { instances }
+    }
+}
+
+impl HostedPlugin for Replicated {
+    fn name(&self) -> &str {
+        self.instances[0].name()
+    }
+
+    fn audio_output_count(&self) -> usize {
+        self.instances.len()
+    }
+
+    fn audio_input_count(&self) -> usize {
+        self.instances.len()
+    }
+
+    fn audio_input_mut(&mut self, channel: usize) -> &mut [f32] {
+        self.instances[channel].audio_input_mut(0)
+    }
+
+    fn process(&mut self, midi_in: &[MidiEvent], frames: usize) {
+        for instance in &mut self.instances {
+            instance.process(midi_in, frames);
+        }
+    }
+
+    fn audio_output(&self, channel: usize) -> &[f32] {
+        self.instances[channel].audio_output(0)
+    }
+
+    fn midi_output(&self) -> &[MidiEvent] {
+        self.instances[0].midi_output()
+    }
+
+    fn set_param(&mut self, id: u32, value: f32) {
+        for instance in &mut self.instances {
+            instance.set_param(id, value);
+        }
+    }
+
+    fn set_param_on_copies(&mut self, id: u32, value: f32) {
+        for instance in &mut self.instances[1..] {
+            instance.set_param(id, value);
+        }
+    }
+
+    fn set_transport(&mut self, transport: &Transport) {
+        for instance in &mut self.instances {
+            instance.set_transport(transport);
         }
     }
 }
@@ -495,13 +599,18 @@ impl Rack {
                 slot,
                 position,
                 change,
+                copies_only,
             } => {
                 if let Some(plugin) = self
                     .slots
                     .get_mut(slot)
                     .and_then(|runtime| runtime.plugin_mut(position))
                 {
-                    plugin.set_param(change.param_id, change.value);
+                    if copies_only {
+                        plugin.set_param_on_copies(change.param_id, change.value);
+                    } else {
+                        plugin.set_param(change.param_id, change.value);
+                    }
                 }
             }
             RackCommand::Filter { slot, filter } => {
@@ -1025,5 +1134,111 @@ mod tests {
         });
         assert_eq!(play(&mut rack, None), -1.0); // reset, no note
         assert_eq!(play(&mut rack, Some(10)), 21.0); // 10 * 2 + 1
+    }
+
+    /// One input, one output: `op` of the input plus its parameter.
+    struct Mono {
+        op: fn(f32) -> f32,
+        offset: f32,
+        input: Vec<f32>,
+        output: Vec<f32>,
+        frames: usize,
+    }
+
+    fn mono(op: fn(f32) -> f32) -> BoxedPlugin {
+        Box::new(Mono { op, offset: 0.0, input: vec![0.0; BLOCK], output: vec![0.0; BLOCK], frames: 0 })
+    }
+
+    impl HostedPlugin for Mono {
+        fn name(&self) -> &str {
+            "mono"
+        }
+        fn audio_output_count(&self) -> usize {
+            1
+        }
+        fn audio_input_count(&self) -> usize {
+            1
+        }
+        fn audio_input_mut(&mut self, _channel: usize) -> &mut [f32] {
+            &mut self.input
+        }
+        fn process(&mut self, _midi_in: &[MidiEvent], frames: usize) {
+            for (i, o) in self.input[..frames].iter().zip(&mut self.output[..frames]) {
+                *o = (self.op)(*i) + self.offset;
+            }
+            self.frames = frames;
+        }
+        fn audio_output(&self, _channel: usize) -> &[f32] {
+            &self.output[..self.frames]
+        }
+        fn set_param(&mut self, _id: u32, value: f32) {
+            self.offset = value;
+        }
+    }
+
+    /// A source playing 1 on the left and 3 on the right.
+    struct LeftRight {
+        outputs: [Vec<f32>; 2],
+    }
+
+    impl HostedPlugin for LeftRight {
+        fn name(&self) -> &str {
+            "left-right"
+        }
+        fn audio_output_count(&self) -> usize {
+            2
+        }
+        fn audio_input_count(&self) -> usize {
+            0
+        }
+        fn audio_input_mut(&mut self, _channel: usize) -> &mut [f32] {
+            &mut []
+        }
+        fn process(&mut self, _midi_in: &[MidiEvent], frames: usize) {
+            self.outputs[0][..frames].fill(1.0);
+            self.outputs[1][..frames].fill(3.0);
+        }
+        fn audio_output(&self, channel: usize) -> &[f32] {
+            &self.outputs[channel]
+        }
+        fn set_param(&mut self, _id: u32, _value: f32) {}
+    }
+
+    /// Renders one block; slot 0's left and right output.
+    fn render_stereo(rack: &mut Rack) -> (f32, f32) {
+        let (_midi_tx, mut midi_rx) = ring_buffer::<RoutedMidi>(1);
+        let mut data = vec![0.0; 2 * BLOCK];
+        rack.render(&mut midi_rx, &mut data);
+        (data[2 * BLOCK - 2], data[2 * BLOCK - 1])
+    }
+
+    #[test]
+    fn mono_effects_run_once_per_channel() {
+        let mut rack = rack();
+        let source = Box::new(LeftRight { outputs: [vec![0.0; BLOCK], vec![0.0; BLOCK]] });
+        rack.apply(RackCommand::SetInstrument { slot: 0, key: key(), plugin: Some(source) });
+        let replicated = Box::new(Replicated::new(vec![mono(TIMES_TWO), mono(TIMES_TWO)]));
+        let effect = key();
+        rack.apply(RackCommand::InsertEffect { slot: 0, section: Section::Audio, index: 0, key: effect, plugin: replicated });
+        assert_eq!(render_stereo(&mut rack), (2.0, 6.0));
+
+        // Parameters reach every instance; an edit the first applied itself, the others.
+        let param = |value, copies_only| RackCommand::Param {
+            slot: 0,
+            position: ChainPosition::Effect(0),
+            change: ParamChange { param_id: 0, value },
+            copies_only,
+        };
+        rack.apply(param(10.0, false));
+        assert_eq!(render_stereo(&mut rack), (12.0, 16.0));
+        rack.apply(param(20.0, true));
+        assert_eq!(render_stereo(&mut rack), (12.0, 26.0));
+        mapped_param(&mut rack, effect, 0.0);
+        assert_eq!(render_stereo(&mut rack), (2.0, 6.0));
+
+        // One that runs alone (no second instance) gets the channels' mix.
+        rack.apply(RackCommand::RemoveEffect { slot: 0, section: Section::Audio, index: 0 });
+        rack.apply(RackCommand::InsertEffect { slot: 0, section: Section::Audio, index: 0, key: key(), plugin: mono(TIMES_TWO) });
+        assert_eq!(render_stereo(&mut rack), (4.0, 4.0)); // (1 + 3) / 2 * 2
     }
 }

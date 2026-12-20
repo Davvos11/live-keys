@@ -52,6 +52,18 @@ The full reasoning behind each; CLAUDE.md has the short list.
   runs only while it plays — there's no song position apart from it, no looping. Only 3-byte channel messages pass between stages (no sysex); a MIDI effect's
   audio output, if any, is ignored, and so is any plugin's MIDI output outside the MIDI
   section (an instrument's MIDI out goes nowhere).
+- Mono effects (one audio input, one output) are replicated, one instance per channel (see
+  `engine.md`), always 2: after a mono source both instances get the same signal, at twice the
+  cost. The first instance stands for both: its GUI, meters, inline display and the state
+  saved; the second gets every parameter change, GUI atom and loaded state, so they stay alike
+  — except for what a plugin keeps to itself between its GUI and DSP without parameters or
+  atoms (LV2 `instance-access` GUIs talking to their DSP directly, a VST3 controller's private
+  messages to its processor, a CLAP GUI's non-parameter settings): those reach the first
+  instance only until a state is saved and loaded. Plugins with random modulation drift apart
+  as any two instances would. Other narrow layouts aren't replicated: a 1-in/2-out effect gets
+  the channels' mean (not the left, as before), a 2-in/1-out one (a mono sidechain compressor
+  in LV2, whose sidechain counts as an input) gets left and right on its two inputs, and its
+  mono output is duplicated.
 - VST3 hosting, deliberately minimal so far: messages between a separate controller and its
   processor (`IMessage`/`IAttributeList` over `IConnectionPoint`) work, but are made and sent
   on whatever thread the plugin uses — LSP's processor may allocate one on the audio thread,

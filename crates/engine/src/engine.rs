@@ -26,7 +26,8 @@ use crate::meter::{Levels, MasterLevels, Meters};
 use crate::metronome::{Click, MetronomeSettings};
 use crate::setbfree::Setbfree;
 use crate::rack::{
-    BoxedPlugin, ChainPosition, MAX_EFFECTS, MAX_MIDI_EFFECTS, MapperCommand, MasterSettings, Rack, RackCommand, Section,
+    BoxedPlugin, ChainPosition, MAX_EFFECTS, MAX_MIDI_EFFECTS, MapperCommand, MasterSettings, Rack, RackCommand, REPLICAS,
+    Replicated, Section,
 };
 
 /// Number of plugin slots in the rack. Every slot sees the same MIDI input (each
@@ -113,6 +114,35 @@ pub enum PluginEditor {
     Builtin { monitor: Option<Arc<live_keys_builtin::Monitor>> },
 }
 
+/// The main-thread half of a replicated mono effect's other instances (see
+/// [`Replicated`]): what restoring a state into them and mirroring their first
+/// instance's GUI needs. Their GUI, presets saved, displays and meters are the
+/// first instance's ([`LoadedPluginMeta::editor`]).
+enum Replica {
+    Lv2 {
+        instance: InstanceRef,
+        /// Its GUI channel, if it has atom ports: atoms the first instance's
+        /// GUI sends go here too; what it reports is dropped.
+        ui_channel: Option<UiChannel>,
+    },
+    Vst3(Vst3Controller),
+    /// Pumped by [`Engine::idle_plugins`] like the first instance's.
+    Clap(ClapController),
+    /// Plain parameters: every change reaches it through the rack.
+    Builtin,
+}
+
+impl Replica {
+    fn of(editor: PluginEditor) -> Self {
+        match editor {
+            PluginEditor::Lv2 { instance, ui_channel, .. } => Replica::Lv2 { instance, ui_channel },
+            PluginEditor::Vst3(controller) => Replica::Vst3(controller),
+            PluginEditor::Clap(controller) => Replica::Clap(controller),
+            PluginEditor::Builtin { .. } => Replica::Builtin,
+        }
+    }
+}
+
 /// The main-thread view of one loaded plugin, captured at load time since the
 /// running plugin itself gets moved into the audio callback and isn't reachable
 /// from `Engine` afterwards.
@@ -132,6 +162,17 @@ pub struct LoadedPluginMeta {
     /// setBfree's control messages and their recorded values, if the plugin is
     /// setBfree (see [`Engine::send_setbfree`]).
     setbfree: Option<Setbfree>,
+    /// A mono effect's other instances, one per further channel (see
+    /// [`Replicated`]); empty for a plugin running once.
+    replicas: Vec<Replica>,
+}
+
+impl LoadedPluginMeta {
+    /// How many instances of the plugin run: 2 for a mono effect in an audio
+    /// chain (one per channel), else 1.
+    pub fn instances(&self) -> usize {
+        1 + self.replicas.len()
+    }
 }
 
 /// A slot's chain as the control thread sees it — a mirror of the audio thread's,
@@ -1054,6 +1095,10 @@ impl Engine {
         if let Some(meta) = self.plugin_mut(key) {
             meta.values.insert(param_id, value);
             if meta.format == PluginFormat::Clap {
+                // A replicated one's other instances don't have it yet.
+                if !meta.replicas.is_empty() {
+                    self.queue_param_to(key, param_id, value, true);
+                }
                 return;
             }
         }
@@ -1061,11 +1106,17 @@ impl Engine {
     }
 
     fn queue_param(&mut self, key: PluginKey, param_id: u32, value: f32) {
+        self.queue_param_to(key, param_id, value, false);
+    }
+
+    /// `copies_only`: for a replicated plugin's instances but the first.
+    fn queue_param_to(&mut self, key: PluginKey, param_id: u32, value: f32, copies_only: bool) {
         if let Some((slot, position)) = self.locate(key) {
             self.push_command(RackCommand::Param {
                 slot,
                 position,
                 change: ParamChange { param_id, value },
+                copies_only,
             });
         }
     }
@@ -1094,6 +1145,14 @@ impl Engine {
     pub fn idle_plugins(&mut self, mut on_edit: impl FnMut(PluginKey, u32, f32)) -> Vec<PluginKey> {
         let mut changed = Vec::new();
         for meta in self.slots.iter_mut().flat_map(SlotChain::plugins_mut) {
+            // A replicated CLAP plugin's other instances need the main thread
+            // too; they have no GUI to edit them, and their values are the
+            // first one's.
+            for replica in &meta.replicas {
+                if let Replica::Clap(controller) = replica {
+                    controller.idle(|_, _| {});
+                }
+            }
             // A VST3 plugin that asked for its values to be read again
             // (`restartComponent(kParamValuesChanged)`, e.g. after a state load).
             if let PluginEditor::Vst3(controller) = &meta.editor {
@@ -1160,6 +1219,12 @@ impl Engine {
         let Some(meta) = self.plugin_mut(key) else { return };
         let PluginEditor::Lv2 { ui_channel: Some(channel), .. } = &mut meta.editor else { return };
         let Some(event) = PortEvent::from_atom(port, atom) else { return };
+        // A replicated plugin's other instances get what the first's GUI sends.
+        for replica in &mut meta.replicas {
+            if let Replica::Lv2 { ui_channel: Some(channel), .. } = replica {
+                let _ = channel.to_plugin.push(event);
+            }
+        }
         let changed = channel.to_plugin.push(event).is_ok()
             && meta.setbfree.as_mut().is_some_and(|setbfree| setbfree.observe(&event));
         if changed && !self.setbfree_changed.contains(&key) {
@@ -1175,6 +1240,13 @@ impl Engine {
     pub fn drain_ui_events(&mut self, mut forward: impl FnMut(PluginKey, u32, &PortEvent)) {
         for chain in &mut self.slots {
             for meta in chain.plugins_mut() {
+                // What a replicated plugin's other instances report is the
+                // first one's business: dropped, so their channels don't fill.
+                for replica in &mut meta.replicas {
+                    if let Replica::Lv2 { ui_channel: Some(channel), .. } = replica {
+                        while channel.from_plugin.pop().is_ok() {}
+                    }
+                }
                 if let PluginEditor::Lv2 { ui_channel: Some(channel), .. } = &mut meta.editor {
                     while let Ok(event) = channel.from_plugin.pop() {
                         if let Some(setbfree) = &mut meta.setbfree {
@@ -1353,10 +1425,24 @@ impl Engine {
         match &meta.editor {
             PluginEditor::Lv2 { instance, .. } => {
                 let instance = *instance;
+                let copies: Vec<InstanceRef> = meta
+                    .replicas
+                    .iter()
+                    .filter_map(|replica| match replica {
+                        Replica::Lv2 { instance, .. } => Some(*instance),
+                        _ => None,
+                    })
+                    .collect();
                 if instance.has_state() {
+                    // Every instance of a replicated plugin, all lent at once.
                     let values = self.with_lent(slot, position, |lv2, plugin| {
                         // SAFETY: the plugin is lent, so it isn't running.
                         let values = unsafe { source.restore_lv2(lv2, instance, &plugin_id) }?;
+                        for &copy in &copies {
+                            // SAFETY: as above; the copies are lent with it.
+                            unsafe { source.restore_lv2(lv2, copy, &plugin_id) }?;
+                        }
+                        // To every instance.
                         for &(index, value) in &values {
                             plugin.set_param(index, value);
                         }
@@ -1377,7 +1463,13 @@ impl Engine {
                     StateSource::Preset(path) => path.to_string(),
                     StateSource::File(path) => path.display().to_string(),
                 };
-                self.hosts()?.vst3.load_preset(controller, &plugin_id, &path)?;
+                let vst3 = &self.hosts()?.vst3;
+                vst3.load_preset(controller, &plugin_id, &path)?;
+                for replica in &meta.replicas {
+                    if let Replica::Vst3(copy) = replica {
+                        vst3.load_preset(copy, &plugin_id, &path)?;
+                    }
+                }
                 // The processor has the preset's values now; only our record of
                 // them needs updating, from the controller.
                 let values: Vec<(u32, f32)> = meta
@@ -1390,9 +1482,15 @@ impl Engine {
             }
             PluginEditor::Clap(controller) => {
                 let clap = &self.hosts()?.clap;
-                match source {
-                    StateSource::Preset(id) => clap.load_preset(controller, &plugin_id, id)?,
-                    StateSource::File(path) => clap.load_file(controller, &plugin_id, path)?,
+                let copies = meta.replicas.iter().filter_map(|replica| match replica {
+                    Replica::Clap(copy) => Some(copy),
+                    _ => None,
+                });
+                for controller in std::iter::once(controller).chain(copies) {
+                    match source {
+                        StateSource::Preset(id) => clap.load_preset(controller, &plugin_id, id)?,
+                        StateSource::File(path) => clap.load_file(controller, &plugin_id, path)?,
+                    }
                 }
                 // As for VST3: only our record of the values needs updating.
                 let values: Vec<(u32, f32)> = meta
@@ -1544,6 +1642,7 @@ impl Engine {
                 editor: PluginEditor::Builtin { monitor: plugin.monitor() },
                 values: HashMap::new(),
                 setbfree: None,
+                replicas: Vec::new(),
             };
             Ok((Box::new(plugin), meta))
         } else if plugin_id.starts_with(live_keys_vst3_host::ID_PREFIX) {
@@ -1561,6 +1660,7 @@ impl Engine {
                 editor: PluginEditor::Vst3(controller),
                 values: HashMap::new(),
                 setbfree: None,
+                replicas: Vec::new(),
             };
             Ok((Box::new(plugin), meta))
         } else if plugin_id.starts_with(live_keys_clap_host::ID_PREFIX) {
@@ -1585,6 +1685,7 @@ impl Engine {
                 editor: PluginEditor::Clap(controller),
                 values,
                 setbfree: None,
+                replicas: Vec::new(),
             };
             Ok((Box::new(plugin), meta))
         } else {
@@ -1620,6 +1721,7 @@ impl Engine {
                 },
                 values: HashMap::new(),
                 setbfree,
+                replicas: Vec::new(),
             };
             Ok((Box::new(plugin), meta))
         }
@@ -1668,7 +1770,10 @@ impl Engine {
         let index = self.slots[slot].effects(section).len();
         let capacity = section.capacity();
         anyhow::ensure!(index < capacity, "slot already has {capacity} effects there");
-        let (plugin, meta) = self.instantiate(plugin_id)?;
+        let (mut plugin, mut meta) = self.instantiate(plugin_id)?;
+        if section == Section::Audio && Replicated::fits(plugin.as_ref()) {
+            plugin = self.replicate(plugin, &mut meta);
+        }
         self.push_structural(RackCommand::InsertEffect {
             slot,
             section,
@@ -1681,6 +1786,37 @@ impl Engine {
         let key = meta.key;
         self.slots[slot].effects_mut(section).push(meta);
         Ok(key)
+    }
+
+    /// A mono effect `plugin` (`meta`'s) with an instance per channel of the
+    /// chain (see [`Replicated`]): the others are made here, and their
+    /// main-thread halves kept in `meta`. If one can't be made, `plugin` runs
+    /// alone, on the mix of the channels, as before.
+    fn replicate(&mut self, plugin: BoxedPlugin, meta: &mut LoadedPluginMeta) -> BoxedPlugin {
+        let mut instances = vec![plugin];
+        while instances.len() < REPLICAS {
+            match self.instantiate(&meta.id) {
+                Ok((copy, copy_meta)) if Replicated::fits(copy.as_ref()) => {
+                    instances.push(copy);
+                    meta.replicas.push(Replica::of(copy_meta.editor));
+                }
+                Ok(_) => {
+                    log::warn!("{}: another instance has other channels; running one", meta.name);
+                    break;
+                }
+                Err(err) => {
+                    log::warn!("{}: couldn't make another instance, running one: {err:#}", meta.name);
+                    break;
+                }
+            }
+        }
+        if instances.len() < REPLICAS {
+            meta.replicas.clear();
+            // Dropped off the audio thread, here; the first is never lost.
+            instances.truncate(1);
+            return instances.pop().expect("the first instance");
+        }
+        Box::new(Replicated::new(instances))
     }
 
     /// Removes effect `index` from `slot`'s `section` chain; later ones move up.

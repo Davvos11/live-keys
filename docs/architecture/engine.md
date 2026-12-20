@@ -34,7 +34,8 @@ GUIs, lending and stream restarts work for its plugins unchanged; `load_instrume
   the audio chain in order — every audio stage gets the MIDI chain's output (effects too: most
   ignore it, some need it) and its inputs
   filled from the previous stage's outputs by `feed_inputs` (channels wrap around: mono →
-  stereo duplicates, stereo → mono takes the left; zeroed when there's no previous stage,
+  stereo duplicates; a stage with one input — a mono-in, stereo-out reverb — gets the mean
+  of all the source's channels; zeroed when there's no previous stage,
   e.g. effects in a slot without an instrument) — and *sums* the last stage's output, times
   the slot's gain, into cpal's interleaved buffer. Gain changes ramp linearly across one block
   so fader moves don't click. Each slot's output, as it goes into the mix (after its gain,
@@ -50,6 +51,30 @@ GUIs, lending and stream restarts work for its plugins unchanged; `load_instrume
   then the click is added, the limiter runs, and the result is metered. Unit-tested with fake
   plugins whose output reveals processing order (master chain included; the tests' rack has
   the limiter off and without look-ahead).
+  **Mono effects are replicated**, as Ardour does with a plugin narrower than its track: an
+  audio effect with one audio input and one output (`Replicated::fits`; ZamDelay, ZamTube,
+  LSP's and x42's "Mono" variants) put into an audio section — a slot's or the master's — is
+  instantiated `REPLICAS` (2) times by `Engine::add_effect` (`Engine::replicate`, off the
+  audio thread like any load; stream restarts and sessions go through it too) and runs as one
+  `Replicated` (`rack.rs`), a `HostedPlugin` over the instances: input/output channel `n` is
+  instance `n`'s, `process`, MIDI, `set_param` and `set_transport` go to all, `midi_output`
+  is the first's; nothing allocates. The first instance stands for all on the control side:
+  its `PluginEditor` is the meta's (GUI, inline display, control outputs/meters, presets and
+  state files saved, CLAP remote controls and indications), the others' main-thread halves
+  are kept as `Replica`s in the meta (`LoadedPluginMeta::instances`). So: every parameter
+  change from the host (sliders, MIDI learn's mapping thread, presets without state) reaches
+  every instance through the rack; a plugin GUI's edits do too (`send_param_change`) — for
+  CLAP, whose first instance applied its GUI's edit itself, as `RackCommand::Param {
+  copies_only }` (`HostedPlugin::set_param_on_copies`); an LV2 GUI's atoms (`send_ui_atom`)
+  go to every instance's GUI channel, and what the others report is drained and dropped
+  (`drain_ui_events`); `restore` (presets, state files) loads into every instance — LV2 with
+  state while the whole `Replicated` is lent, VST3/CLAP through each controller —, and
+  `idle_plugins` pumps the other CLAP controllers too. The saved format doesn't change: a
+  state saved from one instance loads into both, so sessions from before load replicated. A
+  plugin whose second instance fails to load runs alone, on the channels' mean. MIDI
+  effects and instruments are never replicated; other layouts (1 in / 2 out, 2 in / 1 out —
+  LV2 counts a sidechain input as an audio input, so a mono LV2 sidechain compressor is one —)
+  run once, as before. The `mono_effects` example checks it with real plugins.
 - `limiter.rs` — the master limiter (`Limiter`), so nothing the rack plays clips at the
   converter: a stereo-linked look-ahead brickwall at `CEILING_DB` (−1 dBFS, room for a
   resampler's inter-sample peaks), look-ahead `DEFAULT_LOOKAHEAD_SECONDS` (1 ms, its

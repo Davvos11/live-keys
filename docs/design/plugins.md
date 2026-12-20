@@ -821,7 +821,8 @@ Next, to build later:
   | Distortion | Tube Saturation | ZamTube (mono) | `urn:zamaudio:ZamTube` |
 
   Every id checked against a scan (Dragonfly and ZAM from their unpacked archives). ZamDelay and
-  ZamTube are mono (one input, one output): in a stereo chain they keep the left channel only.
+  ZamTube are mono (one input, one output): in a stereo chain the engine runs one instance per
+  channel, as Ardour does, so they act on both (`docs/architecture/engine.md`).
   x42 Whirl isn't in Debian's `x42-plugins` but in `setbfree`: it is a package of its own
   (setBfree's distribution packages, x42's `x42-whirl` archives). Sledge Distortion sends
   anonymous bug reports and a daily usage ping by default, opt-out in its Settings: its

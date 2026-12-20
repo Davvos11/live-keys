@@ -62,6 +62,11 @@ cargo run -p live-keys-lv2-ui --example test_setbfree --release -- [seconds] [pl
 cargo run -p live-keys-engine --example setbfree --release
   # setBfree's control messages headless through a live engine: uiinit dump, a drawbar set and
   # read back, a state file restored; RUST_LOG=live_keys_engine=trace prints every message
+cargo run -p live-keys-engine --example mono_effects --release -- [--dir <plugin folder>] <effect id>...
+  # mono effects on both channels: mda EPiano through x42 Stereo Balance (left louder), then
+  # each effect; prints L/R peaks plain, with a gain turned down and after a state file loaded
+  # back (R/L stays the balance's, ~0.39, where it used to be 1). Master muted: plays silence
+  # on the default output. No ids: lists the ZAM plugins found (unpack ZAM's archive, --dir it)
 cargo run -p live-keys-lv2-host --example transport --release
   # x42's step sequencer synced to the host transport, offline: notes in 4 s at 120 BPM, at
   # 240 BPM and stopped (5, 9, 0)

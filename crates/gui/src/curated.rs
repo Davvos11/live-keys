@@ -395,13 +395,13 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         category: EffectCategory::Delay,
     },
     CuratedEffect {
-        // Mono: a stereo chain leaves it as mono (the left channel).
+        // Mono: the engine runs one instance per channel.
         id: "urn:zamaudio:ZamDelay",
         format: PluginFormat::Lv2,
         alias: "Simple Delay",
         name: "ZamDelay",
         vendor: ZAM,
-        description: "A plain mono delay with feedback (ZAM)",
+        description: "A plain delay with feedback (ZAM)",
         category: EffectCategory::Delay,
     },
     CuratedEffect {
@@ -450,13 +450,13 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         category: EffectCategory::Distortion,
     },
     CuratedEffect {
-        // Mono, like ZamDelay.
+        // Mono, like ZamDelay: one instance per channel.
         id: "urn:zamaudio:ZamTube",
         format: PluginFormat::Lv2,
         alias: "Tube Saturation",
         name: "ZamTube",
         vendor: ZAM,
-        description: "Valve amplifier warmth, in mono (ZAM)",
+        description: "Valve amplifier warmth (ZAM)",
         category: EffectCategory::Distortion,
     },
 ];

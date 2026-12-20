@@ -20,7 +20,9 @@ No system dependencies, compiles standalone. Defines:
   pre-allocated input buffers for the host to fill before `process` (contents persist, so a
   host with nothing to feed must zero them). `midi_output()` (default: empty) is the MIDI
   the last `process` produced — a MIDI effect's output, fed to the next chain stage.
-  `set_param` applies one `ParamChange`. `set_transport` (default: ignored) is the musical
+  `set_param` applies one `ParamChange`; `set_param_on_copies` (default: nothing) is for a
+  plugin that runs as several instances (the engine's replicated mono effects) — every
+  instance but the first, for an edit the first one's own GUI applied already. `set_transport` (default: ignored) is the musical
   time for the next block, a `Transport` (also `src/plugin.rs`): tempo, playing, time
   signature, and the position — beats since the transport started, the bar and where it
   started, frames — in the signature's beat unit (`quarters`/`quarter_tempo` convert for
