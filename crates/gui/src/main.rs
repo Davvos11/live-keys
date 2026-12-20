@@ -2488,7 +2488,7 @@ fn main() -> anyhow::Result<()> {
                     }
                     None => return,
                 };
-                if loaded_instruments(&engine.borrow()).any(|loaded| loaded == id) {
+                if loaded_plugins(&engine.borrow()).any(|loaded| sounds::same_package(loaded, id)) {
                     picker.downloads.set_message(format!("{name} is in use: remove it from the rack first"));
                 } else {
                     picker.downloads.remove(id);
@@ -3721,8 +3721,9 @@ fn main() -> anyhow::Result<()> {
         let refresh_sounds = refresh_sounds.clone();
         poll_timer.start(slint::TimerMode::Repeated, UI_POLL_INTERVAL, move || {
             learn.poll();
-            // Samples of an instrument in the rack (or the plugin) can't be removed.
-            if sounds.set_in_use(loaded_instruments(&engine.borrow())) {
+            // Samples of an instrument in the rack, or a plugin (or its package's
+            // others) loaded anywhere, can't be removed.
+            if sounds.set_in_use(loaded_plugins(&engine.borrow())) {
                 refresh_sounds();
             }
             let activity = surfaces.tick();
@@ -4275,8 +4276,10 @@ fn mark_popup_seen(config: &mut config::AppConfig, ids: Vec<String>) {
 }
 
 /// The instruments loaded in the rack, by plugin id.
-fn loaded_instruments(engine: &Engine) -> impl Iterator<Item = &str> + Clone {
-    (0..SLOT_COUNT).filter_map(|slot| engine.slot(slot)?.instrument.as_ref().map(|meta| meta.id.as_str()))
+fn loaded_plugins(engine: &Engine) -> impl Iterator<Item = &str> + Clone {
+    (0..=SLOT_COUNT).filter_map(|slot| engine.slot(slot)).flat_map(|chain| {
+        chain.midi_effects.iter().chain(&chain.instrument).chain(&chain.audio_effects).map(|meta| meta.id.as_str())
+    })
 }
 
 /// Loads `stored` as `how` says.

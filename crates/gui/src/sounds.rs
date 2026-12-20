@@ -83,7 +83,7 @@ impl Sounds {
         self.popup_rows.iter().any(|row| row.state != AssetState::Installed)
     }
 
-    /// Sets the instruments in the rack; returns whether that changed.
+    /// Sets the plugins in the rack; returns whether that changed.
     pub fn set_in_use<'a>(&self, ids: impl Iterator<Item = &'a str> + Clone) -> bool {
         let mut in_use = self.in_use.borrow_mut();
         if in_use.iter().map(String::as_str).eq(ids.clone()) {
@@ -93,9 +93,10 @@ impl Sounds {
         true
     }
 
-    /// Whether `plugin_id` is loaded in the rack.
+    /// Whether `plugin_id`, or another plugin its package installs (removed
+    /// with it), is loaded in the rack.
     pub fn in_use(&self, plugin_id: &str) -> bool {
-        self.in_use.borrow().iter().any(|id| id == plugin_id)
+        self.in_use.borrow().iter().any(|id| same_package(id, plugin_id))
     }
 
     /// Ticks or unticks a row (only rows that can be ticked).
@@ -286,4 +287,10 @@ fn progress(row: &mut AssetRow, shown: Option<Shown>) {
 fn selectable(row: &AssetRow) -> bool {
     // (Every curated plugin has sources: an install or its website.)
     !row.get_it && matches!(row.state, AssetState::NotInstalled | AssetState::Failed)
+}
+
+/// Whether `loaded` goes with `plugin_id` when it's removed: the same plugin, or
+/// one from the same package.
+pub fn same_package(loaded: &str, plugin_id: &str) -> bool {
+    loaded == plugin_id || live_keys_packages::package(plugin_id).is_some_and(|package| package.has(loaded))
 }
