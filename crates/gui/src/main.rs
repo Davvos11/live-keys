@@ -3849,6 +3849,8 @@ fn main() -> anyhow::Result<()> {
                 // On average a note waits half a block for the next callback.
                 let total = latency.buffer / 2 + latency.output + latency.lookahead;
                 settings.set_latency_ms(total.as_secs_f32() * 1000.0);
+                settings.set_block_frames(latency.buffer_frames as i32);
+                settings.set_block_ms(latency.buffer.as_secs_f32() * 1000.0);
             }
         });
     }

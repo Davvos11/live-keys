@@ -125,6 +125,8 @@ component Audio inherits VerticalLayout {
     in property <float> lookahead-ms;
     in property <bool> latency-known;
     in property <float> latency-ms;
+    in property <int> block-frames;
+    in property <float> block-ms;
     callback set-lookahead(/* ms */ float);
 
     spacing: 10px;
@@ -159,6 +161,12 @@ component Audio inherits VerticalLayout {
             text: root.latency-known ? "\{Math.round(root.latency-ms)} ms" : "–";
             font-size: 24px;
             color: Theme.text;
+            vertical-alignment: center;
+        }
+        // The block size, as Ardour shows it: frames ÷ sample rate.
+        if root.latency-known : Text {
+            text: "block \{root.block-frames} (\{Math.round(root.block-ms * 10) / 10} ms)";
+            color: Theme.text-muted;
             vertical-alignment: center;
         }
     }
@@ -340,6 +348,9 @@ export component SettingsWindow inherits Window {
     in property <float> lookahead-ms: 1;
     in property <bool> latency-known;
     in property <float> latency-ms;
+    // The audio callback's block: frames and its length, ms.
+    in property <int> block-frames;
+    in property <float> block-ms;
     callback set-lookahead(/* ms */ float);
     callback add-plugin-folder();
     // By its index in `extra-plugin-folders`.
@@ -411,6 +422,8 @@ export component SettingsWindow inherits Window {
             lookahead-ms: root.lookahead-ms;
             latency-known: root.latency-known;
             latency-ms: root.latency-ms;
+            block-frames: root.block-frames;
+            block-ms: root.block-ms;
             set-lookahead(ms) => { root.set-lookahead(ms); }
         }
         // Slint's royalty-free licence asks for this attribution.
