@@ -12,7 +12,8 @@ Guidance for Claude Code in this repository. Details live in `docs/`:
   cover, by category, and where each comes from), `midi-learn.md`,
   `nektar-impact.md` (LX88+ protocol, pages/drivers), `plugin-extensions.md`, `levels.md`
   (loudness measured against YouTube and a real session, the master limiter,
-  the meter styles).
+  the meter styles), `windows-macos.md` (known gaps for Windows/macOS builds, plugin downloads
+  included).
 
 ## Keeping docs current
 

@@ -730,7 +730,7 @@ the Fedora/Arch package names and the plugin download (below).
     hidden with bwrap): each installs, the scan finds every listed id, setBfree and AVL Drums
     render notes offline, the effects run in a live chain, Remove of any one plugin id
     removes its whole package. The Windows/macOS archives unpack with our unpacker into the
-    listed items; not tried on those systems. x42 Whirl (`b_whirl`) comes with setBfree's
+    listed items; not tried on those systems. Their gaps: `windows-macos.md`. x42 Whirl (`b_whirl`) comes with setBfree's
     distribution packages but not its x42 archive, so it isn't listed under setBfree.
   - **Surge's factory data on Linux** (checked 2026-12-13 in its 1.3.4 source,
     `SurgeStorage.cpp` and sst-plugininfra's `paths_linux.cpp`): a `SurgeXTData` folder in the
