@@ -120,7 +120,7 @@ slint_struct!(InstrumentCard {
     preset_ids, preset_index,
 });
 slint_struct!(EffectCard {
-    id, name, description, category, info, format, pinned, installed, install_label, installing, install_status,
+    id, name, description, category, category_index, glyph, info, format, pinned, installed, install_label, installing, install_status,
     install_progress, install_error,
 });
 slint_struct!(EffectSection { title, cards });

@@ -104,6 +104,7 @@ intermediate edit) and fix what it flags. There is no lint/test CI.
 - GUI assets (`crates/gui/ui/assets/`) carry licences beside them: Source Sans 3 (OFL), Lucide
   (ISC, lucide-static 0.460.0 — add icons from that version), photos CC0/public domain only, each
   in `photos/CREDITS.md`, checked on the file's own page (no CC BY(-SA), Unsplash/Pexels/Pixabay).
+  The effect glyphs (`fx/`) are our own drawings, MIT.
   These licence files ship in the tarball (`licenses/`) and `.deb`; a new kind of asset adds its own.
 - Our instruments' sample sets are downloaded on request, never shipped: CC0 or CC BY only,
   credited. The piano SFZ is adapted from Salamander (CC BY 3.0) and VCSL (CC0), the orchestra's from VSCO 2 CE,

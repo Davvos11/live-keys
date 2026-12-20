@@ -791,16 +791,17 @@ Next, to build later:
   card's dropdown picks the kit). First investigate the most ergonomic way to play them from
   a keyboard's **pads** instead of its keys when the connected keyboard has pads (control
   surfaces know a device's pads, `docs/architecture/surfaces.md`).
-- **A categorised curated effects picker** (list decided 2026-12-20; data contract built, layout
-  after the Penpot boards "Add effect 1/2"; `docs/architecture/gui.md`): the audio-effect
+- **A categorised curated effects picker** (list decided 2026-12-20; built after the Penpot
+  boards "Add effect 1/2"; `docs/architecture/gui.md`): the audio-effect
   picker (a slot's and the master chain's) gets two tabs, **Effects** (curated cards) and
   **Custom** (the full list); the MIDI-effect picker stays a list (MIDI utilities become
   built-ins, below). Under the search, category chips (All, EQ, Dynamics, Reverb, Delay,
   Modulation, Distortion): All shows a "Pinned" section first (pinned effects move there, not
   repeated in their category) and then every category in that fixed order; a category chip
   shows that section alone, its pinned effects first; search combines with the chip. Each
-  card: alias, a line naming the vendor, format, (i) note, star, Install/Get it like the
-  instrument cards, Insert (no preset dropdown: the plugin's defaults). One format each:
+  card (a row): a glyph of our own in its category's colour, alias, a line naming the vendor,
+  format, (i) note, star, Install/Get it like the instrument cards, Insert (no preset dropdown:
+  the plugin's defaults). One format each:
 
   | Category | Effect (alias) | Plugin | Id |
   |---|---|---|---|

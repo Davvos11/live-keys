@@ -121,6 +121,37 @@ export global Artwork {
     ];
 }
 
+// The audio-effect picker's glyphs (our own drawings, `assets/fx/CREDITS.md`):
+// white line drawings, recoloured with `colorize` in their category's colour.
+// `images` is indexed by `EffectCard.glyph` (`curated::EffectGlyph`'s order),
+// `colors` by `EffectCard.category-index`; darker in the light scheme, to
+// read on a light card.
+export global FxGlyphs {
+    out property <[image]> images: [
+        @image-url("assets/fx/eq-bell.svg"),
+        @image-url("assets/fx/eq-shelf.svg"),
+        @image-url("assets/fx/comp-knee.svg"),
+        @image-url("assets/fx/comp-multiband.svg"),
+        @image-url("assets/fx/limiter.svg"),
+        @image-url("assets/fx/rev-hall.svg"),
+        @image-url("assets/fx/rev-room.svg"),
+        @image-url("assets/fx/rev-plate.svg"),
+        @image-url("assets/fx/delay-taps.svg"),
+        @image-url("assets/fx/delay-slap.svg"),
+        @image-url("assets/fx/delay-simple.svg"),
+        @image-url("assets/fx/mod-chorus.svg"),
+        @image-url("assets/fx/mod-flanger.svg"),
+        @image-url("assets/fx/mod-phaser.svg"),
+        @image-url("assets/fx/rotary.svg"),
+        @image-url("assets/fx/dist-clip.svg"),
+        @image-url("assets/fx/dist-tube.svg"),
+    ];
+    // EQ, Dynamics, Reverb, Delay, Modulation, Distortion.
+    out property <[color]> colors: Theme.dark
+        ? [#6fc3ff, #ffb35c, #9aaaff, #7ee0b0, #e08cff, #ff7a6b]
+        : [#1f7ab8, #b86a10, #4a5bd0, #1f8a5c, #9a3fc0, #c8402e];
+}
+
 // Puts `Theme.scheme` into effect in the window it's in (each window has its
 // own `Palette`): place one in every window. "System" sets `unknown`, which
 // falls back to the system's scheme (and follows it).

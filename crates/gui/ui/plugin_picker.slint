@@ -1,10 +1,11 @@
 import { Button, LineEdit, ListView, Palette, ProgressIndicator, ScrollView, Spinner, VerticalBox } from "std-widgets.slint";
-import { AppState, AppLogic, Category, InstrumentCard, PickerRow } from "globals.slint";
-import { Artwork } from "theme.slint";
+import { AppState, AppLogic, Category, EffectCard, InstrumentCard, PickerRow } from "globals.slint";
+import { Artwork, FxGlyphs, Theme } from "theme.slint";
 import { InfoButton, KButton, PillTab, Select } from "widgets.slint";
 
 // Which slot the picker adds to, and which category it shows; for
-// instruments, which tab: 0 the curated cards, 1 the full list ("Custom").
+// instruments and audio effects, which tab: 0 the curated cards
+// ("Instruments", "Effects"), 1 the full list ("Custom").
 export global PickerTarget {
     in-out property <int> slot;
     in-out property <int> category;
@@ -213,10 +214,216 @@ component InstrumentCardItem inherits Rectangle {
     }
 }
 
+// A thin progress bar in the primary colour; `progress` < 0 runs a segment
+// across it instead (not known how far).
+component ThinProgress inherits Rectangle {
+    in property <float> progress;
+    property <bool> indeterminate: root.progress < 0;
+    // 0..1, once every 1.2 s while indeterminate.
+    property <float> phase: root.indeterminate ? Math.mod(animation-tick() / 1.2s, 1) : 0;
+
+    height: 3px;
+    border-radius: 1.5px;
+    background: Theme.dark ? #3a3a3a : #d8d8d8;
+    clip: true;
+    Rectangle {
+        x: root.indeterminate ? (root.phase * 1.3 - 0.3) * root.width : 0;
+        width: root.indeterminate ? root.width * 0.3 : root.width * Math.clamp(root.progress, 0, 1);
+        height: root.height;
+        border-radius: root.border-radius;
+        background: Theme.accent;
+    }
+}
+
+// A category chip of the Effects tab: a pill, filled in the primary colour
+// when it's the active one.
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked();
+
+    height: 26px;
+    border-radius: 13px;
+    background: root.active ? Theme.accent
+        : Theme.dark ? (touch.has-hover ? #353535 : #2a2a2a)
+        : (touch.has-hover ? #dadada : #e6e6e6);
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.active;
+    accessible-action-default => { root.clicked(); }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.text;
+            font-size: 13px;
+            font-weight: root.active ? 600 : 400;
+            color: root.active ? Theme.on-accent : Theme.text;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// A section's heading on the Effects tab ("PINNED", "EQ"), as the "Sounds and
+// plugins" view's.
+component EffectSectionHeading inherits VerticalLayout {
+    in property <string> text;
+    padding-top: 8px;
+    padding-bottom: 2px;
+    Text {
+        text: root.text.to-uppercase();
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.8px;
+        color: Theme.text-faint;
+    }
+}
+
+// A curated effect (`EffectCard`), one row: its glyph in its category's
+// colour, name (an (i) for its note) and a line about it; on the right its
+// format, pin star and Insert. One that isn't installed is greyed out, its
+// button installs it (or opens its website); while that runs its status takes
+// the button's place and a bar shows how far it is.
+component EffectCardItem inherits Rectangle {
+    in property <EffectCard> card;
+    // Appends it to the chain.
+    callback insert();
+
+    height: 54px;
+    border-radius: 6px;
+    background: Theme.dark ? #262626 : #ffffff;
+    border-width: Theme.dark ? 0 : 1px;
+    border-color: Theme.control-border;
+
+    HorizontalLayout {
+        padding-left: 15px;
+        padding-right: 12px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            // The name starts 56px in.
+            padding-right: 5px;
+            Image {
+                width: 26px;
+                height: 26px;
+                source: FxGlyphs.images[root.card.glyph];
+                colorize: FxGlyphs.colors[root.card.category-index];
+                opacity: root.card.installed ? 1 : 0.45;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                alignment: start;
+                spacing: 4px;
+                Text {
+                    text: root.card.name;
+                    font-size: 16px;
+                    font-weight: 600;
+                    color: root.card.installed ? Theme.text : Theme.dark ? #9a9a9a : #8a8a8a;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+                // Its note, in a popover.
+                if root.card.info != "" : VerticalLayout {
+                    alignment: center;
+                    InfoButton {
+                        text: root.card.info;
+                    }
+                }
+            }
+            Text {
+                text: root.card.install-error != "" ? root.card.install-error : root.card.description;
+                font-size: 13px;
+                color: root.card.install-error != "" ? (Theme.dark ? #ffb4a8 : #b3261e) : Theme.dark ? #a0a0a0 : #5c5c5c;
+                opacity: root.card.install-error != "" || root.card.installed ? 1 : 0.7;
+                overflow: elide;
+            }
+            // Up to 240px wide, less in a narrow picker.
+            if root.card.installing : HorizontalLayout {
+                padding-top: 4px;
+                ThinProgress {
+                    max-width: 240px;
+                    horizontal-stretch: 1;
+                    progress: root.card.install-progress;
+                }
+                Rectangle {
+                    horizontal-stretch: 0.001;
+                }
+            }
+        }
+        // The format on a pill, as on the instrument cards.
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                background: Theme.dark ? #3a3a3a : #e6e6e6;
+                border-radius: 4px;
+                HorizontalLayout {
+                    padding-left: 5px;
+                    padding-right: 5px;
+                    padding-top: 1px;
+                    padding-bottom: 1px;
+                    Text {
+                        text: root.card.format;
+                        font-size: 11px;
+                        color: Theme.text-muted;
+                        min-width: self.preferred-width;
+                    }
+                }
+            }
+        }
+        Rectangle {
+            width: 22px;
+            Text {
+                text: root.card.pinned ? "★" : "☆";
+                font-size: 20px;
+                color: root.card.pinned ? #e0a020 : star-area.has-hover ? Theme.text : Theme.text-faint;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            star-area := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { AppLogic.toggle-pin(root.card.id); }
+            }
+        }
+        if root.card.installing : Text {
+            text: root.card.install-status;
+            font-size: 13px;
+            color: Theme.text-muted;
+            vertical-alignment: center;
+        }
+        if !root.card.installing : VerticalLayout {
+            alignment: center;
+            if root.card.installed : KButton {
+                text: "Insert";
+                active: true;
+                clicked => { root.insert(); }
+            }
+            if !root.card.installed && root.card.install-label != "" : KButton {
+                text: root.card.install-label;
+                active: true;
+                clicked => { AppLogic.install-plugin(root.card.id); }
+            }
+            if !root.card.installed && root.card.install-label == "" : KButton {
+                text: "Not installed";
+                enabled: false;
+            }
+        }
+    }
+}
+
 // The picker's contents. For an instrument: two tabs, the curated cards
-// ("Instruments") and every instrument as a list ("Custom"); for an effect,
-// just that category's list. A search field filters either, pinned plugins on
-// top. Picking an instrument replaces the slot's; picking an effect appends it
+// ("Instruments") and every instrument as a list ("Custom"); for an audio
+// effect likewise, the curated effects by category with category chips
+// ("Effects") and the list; for a MIDI effect just the list. A search field
+// filters either, pinned plugins on top. Picking an instrument replaces the slot's; picking an effect appends it
 // to that chain.
 export component PickerPanel inherits Rectangle {
     property <int> slot: PickerTarget.slot;
@@ -224,7 +431,10 @@ export component PickerPanel inherits Rectangle {
     // The master chain takes audio effects only.
     property <bool> master: root.slot == AppState.master-slot;
     property <bool> instrument: root.category == Category.instrument;
+    property <bool> audio-effect: root.category == Category.audio-effect;
     property <bool> cards: root.instrument && PickerTarget.tab == 0;
+    // The Effects tab.
+    property <bool> effects: root.audio-effect && PickerTarget.tab == 0;
     // After a pick, or when the close button is clicked.
     callback done();
 
@@ -267,9 +477,9 @@ export component PickerPanel inherits Rectangle {
             }
         }
 
-        if root.instrument : HorizontalLayout {
+        if root.instrument || root.audio-effect : HorizontalLayout {
             spacing: 4px;
-            for label[index] in ["Instruments", "Custom"] : PillTab {
+            for label[index] in [root.instrument ? "Instruments" : "Effects", "Custom"] : PillTab {
                 text: label;
                 active: PickerTarget.tab == index;
                 horizontal-stretch: 1;
@@ -277,7 +487,7 @@ export component PickerPanel inherits Rectangle {
             }
         }
 
-        if !root.instrument : Text {
+        if !root.instrument && !root.effects : Text {
             text: root.category == Category.midi-effect ? "MIDI in → MIDI out. Runs in front of the instrument."
                 : root.master ? "Audio in → audio out. Runs on the mix of every slot."
                 : "Audio in → audio out. Runs after the instrument.";
@@ -299,6 +509,11 @@ export component PickerPanel inherits Rectangle {
                     if (AppState.picker-cards.length > 0 && AppState.picker-cards[0].installed) {
                         root.insert(AppState.picker-cards[0].id,
                             AppState.picker-cards[0].preset-ids[AppState.picker-cards[0].preset-index]);
+                    }
+                } else if (root.effects) {
+                    if (AppState.picker-effect-sections.length > 0
+                        && AppState.picker-effect-sections[0].cards[0].installed) {
+                        root.choose(AppState.picker-effect-sections[0].cards[0].id);
                     }
                 } else if (AppState.picker-rows.length > 0) {
                     root.choose(AppState.picker-rows[0].id);
@@ -342,7 +557,38 @@ export component PickerPanel inherits Rectangle {
             }
         }
 
-        if !AppState.scanning && !root.cards : ListView {
+        if root.effects : HorizontalLayout {
+            alignment: start;
+            spacing: 6px;
+            for label[index] in AppState.effect-categories : Chip {
+                text: label;
+                active: AppState.effect-category == index;
+                clicked => { AppLogic.set-effect-category(index); }
+            }
+        }
+
+        // The sections, each a heading and a row per effect, 6px apart.
+        if !AppState.scanning && root.effects : list := ScrollView {
+            vertical-stretch: 1;
+            content-height: sections.preferred-height;
+            sections := VerticalLayout {
+                x: 0;
+                width: list.visible-width;
+                for section in AppState.picker-effect-sections : VerticalLayout {
+                    spacing: 6px;
+                    padding-bottom: 6px;
+                    EffectSectionHeading {
+                        text: section.title;
+                    }
+                    for card in section.cards : EffectCardItem {
+                        card: card;
+                        insert => { root.choose(card.id); }
+                    }
+                }
+            }
+        }
+
+        if !AppState.scanning && !root.cards && !root.effects : ListView {
             vertical-stretch: 1;
             for row in AppState.picker-rows : PickerItem {
                 plugin: row;
@@ -351,7 +597,9 @@ export component PickerPanel inherits Rectangle {
             }
         }
 
-        if !AppState.scanning && (root.cards ? AppState.picker-cards.length == 0 : AppState.picker-rows.length == 0) : Text {
+        if !AppState.scanning && (root.cards ? AppState.picker-cards.length == 0
+            : root.effects ? AppState.picker-effect-sections.length == 0
+            : AppState.picker-rows.length == 0) : Text {
             text: search.text == "" ? "No plugins of this kind found." : "No plugins match \"\{search.text}\".";
             color: gray;
             horizontal-alignment: center;
@@ -360,7 +608,8 @@ export component PickerPanel inherits Rectangle {
 }
 
 // Opened over the window by a slot's "Add"/"Choose" buttons, for
-// `PickerTarget`'s slot and category (instruments on the Instruments tab).
+// `PickerTarget`'s slot and category (instruments on the Instruments tab,
+// audio effects on the Effects tab).
 export component PluginPicker inherits PopupWindow {
     close-policy: PopupClosePolicy.close-on-click-outside;
 

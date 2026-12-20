@@ -293,6 +293,31 @@ pub struct CuratedEffect {
     pub vendor: &'static str,
     pub description: &'static str,
     pub category: EffectCategory,
+    /// The drawing in front of its name.
+    pub glyph: EffectGlyph,
+}
+
+/// The curated effects' drawings (`ui/assets/fx/`), as `FxGlyphs.images` in
+/// theme.slint numbers them (`EffectCard.glyph`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EffectGlyph {
+    EqBell,
+    EqShelf,
+    CompKnee,
+    CompMultiband,
+    Limiter,
+    RevHall,
+    RevRoom,
+    RevPlate,
+    DelayTaps,
+    DelaySlap,
+    DelaySimple,
+    ModChorus,
+    ModFlanger,
+    ModPhaser,
+    Rotary,
+    DistClip,
+    DistTube,
 }
 
 const LSP: &str = "LSP";
@@ -311,6 +336,7 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         vendor: LSP,
         description: "Eight-band parametric equalizer (LSP)",
         category: EffectCategory::Eq,
+        glyph: EffectGlyph::EqBell,
     },
     CuratedEffect {
         id: "http://gareus.org/oss/lv2/fil4#stereo",
@@ -320,6 +346,7 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         vendor: X42,
         description: "Shelves, four bands and low/high cut (x42)",
         category: EffectCategory::Eq,
+        glyph: EffectGlyph::EqShelf,
     },
     CuratedEffect {
         id: "http://lsp-plug.in/plugins/lv2/compressor_stereo",
@@ -329,6 +356,7 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         vendor: LSP,
         description: "Evens out the level (LSP)",
         category: EffectCategory::Dynamics,
+        glyph: EffectGlyph::CompKnee,
     },
     CuratedEffect {
         id: "http://lsp-plug.in/plugins/lv2/mb_compressor_stereo",
@@ -338,6 +366,7 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         vendor: LSP,
         description: "Compresses up to eight bands apart (LSP)",
         category: EffectCategory::Dynamics,
+        glyph: EffectGlyph::CompMultiband,
     },
     CuratedEffect {
         id: "http://lsp-plug.in/plugins/lv2/limiter_stereo",
@@ -347,6 +376,7 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         vendor: LSP,
         description: "Keeps peaks under a ceiling (LSP)",
         category: EffectCategory::Dynamics,
+        glyph: EffectGlyph::Limiter,
     },
     CuratedEffect {
         // The Hall's LV2 URI is the project's page, the others' are URNs.
@@ -357,6 +387,7 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         vendor: DRAGONFLY,
         description: "Concert halls and large spaces (Dragonfly)",
         category: EffectCategory::Reverb,
+        glyph: EffectGlyph::RevHall,
     },
     CuratedEffect {
         id: "urn:dragonfly:room",
@@ -366,6 +397,7 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         vendor: DRAGONFLY,
         description: "Small and mid-sized rooms (Dragonfly)",
         category: EffectCategory::Reverb,
+        glyph: EffectGlyph::RevRoom,
     },
     CuratedEffect {
         id: "urn:dragonfly:plate",
@@ -375,6 +407,7 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         vendor: DRAGONFLY,
         description: "Bright, dense plate reverb (Dragonfly)",
         category: EffectCategory::Reverb,
+        glyph: EffectGlyph::RevPlate,
     },
     CuratedEffect {
         id: "http://lsp-plug.in/plugins/lv2/art_delay_stereo",
@@ -384,6 +417,7 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         vendor: LSP,
         description: "Multi-tap delay in time with the tempo (LSP)",
         category: EffectCategory::Delay,
+        glyph: EffectGlyph::DelayTaps,
     },
     CuratedEffect {
         id: "http://lsp-plug.in/plugins/lv2/slap_delay_stereo",
@@ -393,6 +427,7 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         vendor: LSP,
         description: "Short echoes, as off a nearby wall (LSP)",
         category: EffectCategory::Delay,
+        glyph: EffectGlyph::DelaySlap,
     },
     CuratedEffect {
         // Mono: the engine runs one instance per channel.
@@ -403,6 +438,7 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         vendor: ZAM,
         description: "A plain delay with feedback (ZAM)",
         category: EffectCategory::Delay,
+        glyph: EffectGlyph::DelaySimple,
     },
     CuratedEffect {
         id: "http://lsp-plug.in/plugins/lv2/chorus_stereo",
@@ -412,6 +448,7 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         vendor: LSP,
         description: "Thickens and widens the sound (LSP)",
         category: EffectCategory::Modulation,
+        glyph: EffectGlyph::ModChorus,
     },
     CuratedEffect {
         id: "http://lsp-plug.in/plugins/lv2/flanger_stereo",
@@ -421,6 +458,7 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         vendor: LSP,
         description: "Sweeping, jet-like comb filter (LSP)",
         category: EffectCategory::Modulation,
+        glyph: EffectGlyph::ModFlanger,
     },
     CuratedEffect {
         id: "http://lsp-plug.in/plugins/lv2/phaser_stereo",
@@ -430,6 +468,7 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         vendor: LSP,
         description: "Swirling phase shifter (LSP)",
         category: EffectCategory::Modulation,
+        glyph: EffectGlyph::ModPhaser,
     },
     CuratedEffect {
         id: "http://gareus.org/oss/lv2/b_whirl#simple",
@@ -439,6 +478,7 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         vendor: X42,
         description: "Leslie-style rotating speaker (x42 Whirl)",
         category: EffectCategory::Modulation,
+        glyph: EffectGlyph::Rotary,
     },
     CuratedEffect {
         id: "vst3:ABCDEF019182FAEB4D62647344697374",
@@ -448,6 +488,7 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         vendor: "Monolit Beatz",
         description: "Drive, fuzz and saturation (Monolit Beatz)",
         category: EffectCategory::Distortion,
+        glyph: EffectGlyph::DistClip,
     },
     CuratedEffect {
         // Mono, like ZamDelay: one instance per channel.
@@ -458,6 +499,7 @@ pub const CURATED_EFFECTS: &[CuratedEffect] = &[
         vendor: ZAM,
         description: "Valve amplifier warmth (ZAM)",
         category: EffectCategory::Distortion,
+        glyph: EffectGlyph::DistTube,
     },
 ];
 
@@ -545,6 +587,8 @@ pub fn effect_card(effect: &CuratedEffect, installed: bool, pinned: bool) -> Eff
         name: effect.alias.into(),
         description: effect.description.into(),
         category: effect.category.label().into(),
+        category_index: EffectCategory::ALL.iter().position(|category| *category == effect.category).unwrap_or_default() as i32,
+        glyph: effect.glyph as i32,
         info: live_keys_packages::about(effect.id).and_then(|about| about.note).unwrap_or_default().into(),
         format: effect.format.label().into(),
         pinned,
@@ -615,6 +659,29 @@ pub fn display_name(id: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `FxGlyphs.images` (theme.slint) must list the drawings in
+    /// `EffectGlyph`'s order: `EffectCard.glyph` indexes it.
+    #[test]
+    fn glyph_images_follow_the_enum() {
+        let theme = include_str!("../ui/theme.slint");
+        let start = theme.find("export global FxGlyphs").expect("FxGlyphs in theme.slint");
+        let files: Vec<&str> = theme[start..]
+            .split("@image-url(\"assets/fx/")
+            .skip(1)
+            .map(|rest| rest.split(".svg").next().unwrap_or_default())
+            .collect();
+        for effect in CURATED_EFFECTS {
+            let kebab = format!("{:?}", effect.glyph).chars().enumerate().fold(String::new(), |mut name, (i, c)| {
+                if c.is_uppercase() && i > 0 {
+                    name.push('-');
+                }
+                name.push(c.to_ascii_lowercase());
+                name
+            });
+            assert_eq!(files.get(effect.glyph as usize), Some(&kebab.as_str()), "{}", effect.alias);
+        }
+    }
 
     /// A renamed shipped preset would silently fall back to the first.
     #[test]

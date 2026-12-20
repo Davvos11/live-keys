@@ -221,9 +221,11 @@ input starts off in every slot, and removing one shifts later inputs' bits down
 `PickerPanel`) for one `PluginKind` (`Category` global: 0 instrument, 1 MIDI effect,
 2 audio effect), with a search field (focused on open; Enter picks the first match). Each slot
 section's "+ Add"/"+ Choose"/"Replace" button opens it for that section's kind; the master
-chain's for audio effects. An effect picker is just a hint line, the search and that kind's
-list (the audio-effect picker's curated Effects tab has its data, below, but no layout yet). The **instrument picker** has two tabs (`PickerTarget.tab`, reset to 0 on open):
-**Instruments**, a scrolling two-column grid of curated cards, and **Custom**, the full list.
+chain's for audio effects. The MIDI-effect picker is just a hint line, the search and the
+list. The **instrument picker** has two tabs (`PickerTarget.tab`, reset to 0 on open):
+**Instruments**, a scrolling two-column grid of curated cards, and **Custom**, the full list;
+the **audio-effect picker** likewise **Effects** (curated rows, below) and **Custom** (the hint
+line, search and list).
 A popup's own properties can't be set from outside it, so its slot, kind and tab live in the
 `PickerTarget` global. Everything is filtered in Rust (`Picker`: every plugin sorted by name;
 `AppLogic.filter-picker(category, query)` refills `AppState.picker-rows` — every search word
@@ -269,20 +271,31 @@ dialog cancelled, nothing to install it from here, a download that doesn't match
 the description for `ERROR_SHOWN`, then the button comes back. A plan that ends at the website
 (no package for this system) opens it too.
 
-**The curated effects** (data contract built 2026-12-20; the picker's layout comes with the
-Penpot boards "Add effect 1/2"): the audio-effect picker (a slot's and the master chain's) gets
-two tabs like the instrument picker's, **Effects** and **Custom** (today's list). The Effects
-tab's data is `AppState.picker-effect-sections: [EffectSection]` (`title`, `cards:
+**The curated effects** (after the Penpot boards "Add effect 1/2"): the audio-effect picker's
+(a slot's and the master chain's) **Effects** tab. Its layout: the search, a row of category
+chips (`Chip`: 26 px pills, the active one in the primary colour; the picker opens on All:
+`choose-plugin` in `app.slint` calls `set-effect-category(0)`), then the sections scrolling,
+each an uppercase heading (`EffectSectionHeading`, as "Sounds and plugins"' headings) over one
+54 px row per effect (`EffectCardItem`): its glyph (26 px, in its category's colour, at 45 %
+when not installed), name with an (i) for its note, the description (or the install error, in
+the error colour), on the right the format pill, star and Insert / Install / Get it — or while
+it installs the status text, with a 3 px bar (`ThinProgress`, a sliding segment when the
+progress isn't known) under the description. Enter inserts the first row if it's installed.
+The glyphs are our own drawings (`ui/assets/fx/*.svg`, white 24×24 line drawings) in the
+`FxGlyphs` global (`theme.slint`): `images` indexed by `EffectCard.glyph`
+(`curated::EffectGlyph`'s order, each `CuratedEffect` naming its own), `colors` by
+`EffectCard.category-index` (`EffectCategory::ALL`'s order), darker variants in the light
+scheme. The Effects tab's data is `AppState.picker-effect-sections: [EffectSection]` (`title`, `cards:
 [EffectCard]`), refilled by `filter-picker` for audio effects from `curated::CURATED_EFFECTS`
 (per effect: the id of its one format variant, an alias, the plugin's own name, vendor, a
-description naming the vendor, an `EffectCategory`). `curated::effect_groups` makes the
+description naming the vendor, an `EffectCategory`, an `EffectGlyph`). `curated::effect_groups` makes the
 sections: with the "All" chip, "Pinned" first (pinned effects matching, not repeated in
 their categories) then EQ, Dynamics, Reverb, Delay, Modulation, Distortion, leaving out empty
 ones; with a category's chip (`AppState.effect-categories` "All", then the headings;
 `effect-category`, set by `AppLogic.set-effect-category(index)`, kept in `Picker`) that
 section alone, its pinned effects first. The search (alias, plugin name, vendor, category,
 description, format) combines with the chip. An `EffectCard` is `id`, `name` (alias),
-`description`, `category`, `info`, `format`, `pinned`, `installed` and the same install fields
+`description`, `category`, `category-index`, `glyph`, `info`, `format`, `pinned`, `installed` and the same install fields
 as `InstrumentCard` (`install-label`, `installing`, `install-status`, `install-progress`,
 `install-error`, filled by `Downloads::show` through its `Card` trait); no presets (an effect
 starts from the plugin's defaults). Insert is `pick-plugin(slot, Category.audio-effect, id)`,

@@ -78,6 +78,11 @@ export struct EffectCard {
     // Cards of one package (the three Dragonfly reverbs) show the same install
     // progress while it installs.
     category: string,
+    // Its category as an index (0 EQ, 1 Dynamics, 2 Reverb, 3 Delay,
+    // 4 Modulation, 5 Distortion): its glyph's colour (`FxGlyphs.colors`).
+    category-index: int,
+    // Its drawing (`FxGlyphs.images`, `curated::EffectGlyph`).
+    glyph: int,
     // Its note, behind an (i) beside its name ("" for none).
     info: string,
     // "LV2", "VST3".

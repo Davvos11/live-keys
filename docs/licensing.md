@@ -24,6 +24,8 @@ licences next to them: Source Sans 3 under the SIL OFL (`fonts/OFL.txt`), Lucide
 page in `photos/CREDITS.md` — checked on the file's own page, not a search filter; no CC BY(-SA),
 Unsplash/Pexels/Pixabay-licence images. A new asset gets the same treatment. Those three files ship with the release tarball
 (`licenses/`) and the `.deb` (`usr/share/doc/live-keys/`); a new kind of asset adds its own.
+The effect glyphs (`fx/`) are our own drawings, MIT like the project: `fx/CREDITS.md` says so,
+and `LICENSE` ships already.
 
 Our own instruments' sample sets aren't compiled in or shipped: they're downloaded on request
 (see `docs/design/own-plugins.md`). Their licence is CC0 or CC BY (no NonCommercial or

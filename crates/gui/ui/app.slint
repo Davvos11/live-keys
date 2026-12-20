@@ -46,6 +46,8 @@ export component AppWindow inherits Window {
     changed full-screen => { AppLogic.fullscreen-changed(self.full-screen); }
 
     function choose-plugin(slot: int, category: int) {
+        // The Effects tab opens on All.
+        AppLogic.set-effect-category(0);
         AppLogic.filter-picker(category, "");
         PickerTarget.slot = slot;
         PickerTarget.category = category;
