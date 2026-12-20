@@ -460,7 +460,8 @@ time-signature button and a subdivision button (♫) opening `MenuPopup`s, and T
 it: an `FxStrip` of `AppState.master-effects`
 (exported from `slot_panel.slint`, as slot `AppState.master-slot`) with its own
 `PresetPopup`, the volume, the limiter — `LimiterSwitch`, the Boost knob, how much it's
-taking off —, the output's meter, then a mute button and the output device `Select`. By
+taking off —, the output's meter, then a mute button and the output device `Select`
+(Penpot: the window boards' sidebars; the board "Meters" has every style). By
 `AppState.master-meter-style`: "LED rows" and "Bars" have the volume as a `SingleSlider`
 (value beside the title while hovered) and the meter under the limiter row (`LedStrip`s
 with a `ClipLight`, or `LevelBar`s with a `PeakBox`); "LED ring" and "Halo" make the
@@ -511,7 +512,7 @@ chain lives in the session, not in scenes or slot presets. On the Rust side it's
 `refresh_master` (its effect rows and `AppState.master-status`, through the window handle in
 `Rack::app`); `mark_slot_changed` only notes a session change
 for it. **The Settings window** (`ui/settings_window.slint`: `SettingsWindow`, created once
-at startup, shown by `open-settings`; Penpot boards "Settings 1–5") has five `PillTab`s:
+at startup, shown by `open-settings`; Penpot boards "Settings 1–6", 5 and 6 the Appearance and Audio tabs) has five `PillTab`s:
 "Sounds and plugins" (above), "Plugin folders" (the default folders greyed with a "Default"
 tag, the user's own with Remove — by index, `remove-plugin-folder(int)` —, all shown
 `~`-relative by `home_relative`; Add folder…, Rescan, and every discovered plugin as a
