@@ -1,0 +1,30 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Architectures: amd64
+Codename: stable
+Components: main
+Date: Sun, 20 Dec 2026 12:01:45 +0000
+Description: Live Keys releases
+Label: Live Keys
+Origin: Live Keys
+Suite: stable
+MD5Sum:
+ 8a42b4b04c9301bcd7c07e41789180d7             5719 main/binary-amd64/Packages
+ de2ecd5ad2313d524ec38862883f34bd             1518 main/binary-amd64/Packages.gz
+SHA1:
+ 8304d71998a932e67d91ebc7d0593da5ff5ffefd             5719 main/binary-amd64/Packages
+ 011d7125074f50f395509ff8e2893edd3c176df4             1518 main/binary-amd64/Packages.gz
+SHA256:
+ 93aa0f52fdd7fcffc5731e17047b3d7c2badb4b4cc705c1536a1001a50516726             5719 main/binary-amd64/Packages
+ 176b1af6fe3129450ed9eca374e0d1b379f3ac0023c2b0879131c7574d14cd09             1518 main/binary-amd64/Packages.gz
+SHA512:
+ 9104f8886b210349ca468ff78059e07617269317ed65b6db4b80ee07f0e0ce65b38232f06027a66214b715dc65dbd77980d16e779ef6aec5653b8790fcfe3acb             5719 main/binary-amd64/Packages
+ a842033d24277c9ddad1dfcf5297133206cdfeb18b756c06b1fc95ffb44166749f13646a6e82ff551762c62bda6e32d7c0ec0536045a05691df687f7de31f804             1518 main/binary-amd64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYKAB0WIQSRM/O7T1GdnOQ2e1e0K5QTsJuWjgUCayfDqQAKCRC0K5QTsJuW
+jnPsAQDH8r34bi8Nx/B5Gr9KvPRHwln15UbCRjFtBRIHSFy0mgEAyl0NtpwSH/3y
+juKirzsxWDbVkK6MGcCk7T2Kqj1ybQM=
+=C95r
+-----END PGP SIGNATURE-----
