@@ -24,15 +24,11 @@ The full reasoning behind each; CLAUDE.md has the short list.
   tight sequencer/clock sync.
 - Only the default `F32` sample format is supported for audio output (`Engine::start`
   bails if the device's default config isn't `F32`).
-- "Logical" audio device filtering (`is_logical_output_device` in `crates/engine/src/audio.rs`)
-  keeps a device only if its ALSA driver id names a real sound card (`CARD=`) or is one of a
-  small allowlist of card-less names that genuinely route to real output (`default`, `pulse`,
-  `pipewire`, `jack`) — everything else (raw `hw:`/`plughw:` numeric nodes, and generic
-  plugin-*type* registrations like `null`/`samplerate`/`speexrate`/`oss`/`upmix` that ALSA
-  advertises regardless of whether they're usable endpoints) is excluded. This still surfaces
-  several same-named entries per sound card (e.g. `front`, `dmix`, `surround51`, `sysdefault` all
-  share the card's display name) — these are genuinely different logical PCM configs, not a
-  filter bug; cpal's `Display` just doesn't expose the distinguishing driver id.
+- The audio output list (`list_outputs` in `crates/engine/src/audio.rs`) is ALSA's, cleaned up:
+  a card's outputs once each (`plughw`), the system default and the sound servers that aren't
+  PipeWire already. Under PipeWire a specific PipeWire sink can't be picked here (that would
+  need cpal's PipeWire host): "System default" follows PipeWire's default sink, and a card
+  chosen directly is ALSA's alone while we play (PipeWire can't use it meanwhile).
 - The rack is a fixed `SLOT_COUNT` (6) parallel slots, each a serial MIDI effects → instrument
   → audio effects chain (max 8 of each kind of effect) with its own MIDI filter and volume,
   summed into one output, then through the master chain and gain.

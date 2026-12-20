@@ -8,6 +8,8 @@ use crate::migrate::Format;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AppConfig {
+    /// The audio output's id (`live_keys_engine::list_outputs`); `None` for
+    /// the system default.
     pub audio_device: Option<String>,
     /// The MIDI inputs slots can listen to, in order; never empty after [`load`].
     #[serde(default)]
@@ -332,7 +334,7 @@ fn config_path() -> Option<PathBuf> {
 }
 
 /// `config.json`, versioned (see `migrate`).
-pub const FORMAT: Format = Format { name: "config", migrations: &[add_sounds_popup_seen, add_limiter_and_appearance, add_lookahead_and_meter_styles, add_clip_hold] };
+pub const FORMAT: Format = Format { name: "config", migrations: &[add_sounds_popup_seen, add_limiter_and_appearance, add_lookahead_and_meter_styles, add_clip_hold, audio_device_by_id] };
 
 /// Version 2 remembers which rows the first-start popup is done with: none yet.
 fn add_sounds_popup_seen(json: &mut serde_json::Value) -> Result<()> {
@@ -372,6 +374,23 @@ fn add_clip_hold(json: &mut serde_json::Value) -> Result<()> {
         .and_then(|appearance| appearance.as_object_mut())
         .context("no appearance")?
         .insert("clip_hold_seconds".into(), serde_json::json!(DEFAULT_CLIP_HOLD_SECONDS));
+    Ok(())
+}
+
+/// Version 6 saves the audio output by its id (`live_keys_engine::list_outputs`)
+/// instead of its name. The servers' names map to their ids, though under
+/// PipeWire PipeWire's own is the system default and the Pulse and JACK ones
+/// aren't offered any more; a sound card's name says nothing of its ALSA id,
+/// so a card goes back to the system default (choose it again).
+fn audio_device_by_id(json: &mut serde_json::Value) -> Result<()> {
+    let object = json.as_object_mut().context("not an object")?;
+    let id = match object.get("audio_device").and_then(|device| device.as_str()) {
+        None => None,
+        Some("PulseAudio Sound Server") => Some("pulse"),
+        Some("JACK Audio Connection Kit") => Some("jack"),
+        Some(_) => None,
+    };
+    object.insert("audio_device".into(), id.map_or(serde_json::Value::Null, |id| id.into()));
     Ok(())
 }
 

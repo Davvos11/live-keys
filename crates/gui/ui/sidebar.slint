@@ -646,11 +646,13 @@ component MasterSection inherits VerticalLayout {
         Select {
             horizontal-stretch: 1;
             model: AppState.audio-devices;
+            badges: AppState.audio-engines;
             current-index: AppState.selected-audio-index;
             // Choosing sets its own index, replacing the binding.
             property <int> source: AppState.selected-audio-index;
             changed source => { self.current-index = self.source; }
-            selected(index) => { AppLogic.select-audio-device(AppState.audio-devices[index]); }
+            opening => { AppLogic.list-audio-outputs(); }
+            selected(index) => { AppLogic.select-audio-device(index); }
         }
     }
 }

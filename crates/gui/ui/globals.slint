@@ -8,7 +8,10 @@ export global AppState {
     // Each property below that the host fills defaults to `MockData`'s in the
     // editor's preview (`Platform.uses-mock-data`; the app compiles that away),
     // so the UI previews with a real session's state.
+    // The audio outputs' names, and per output its engine's badge
+    // ("PipeWire", "ALSA", …).
     in property <[string]> audio-devices: Platform.uses-mock-data ? MockData.audio-devices : [];
+    in property <[string]> audio-engines: Platform.uses-mock-data ? MockData.audio-engines : [];
     // ComboBox writes to `current-value` don't update its visual selection
     // (https://github.com/slint-ui/slint/issues/11970) — drive it by index instead.
     in property <int> selected-audio-index: Platform.uses-mock-data ? MockData.selected-audio-index : -1;
@@ -205,7 +208,10 @@ export global Category {
 // `category` is as in `Category`; `section` is 0 for a slot's MIDI effects and
 // 1 for its audio effects.
 export global AppLogic {
-    callback select-audio-device(string);
+    // By its index in `audio-devices`.
+    callback select-audio-device(int);
+    // Lists the audio outputs again (the list is opening).
+    callback list-audio-outputs();
     // Shows or hides MIDI device `name` in the control surfaces panel.
     callback toggle-surface-device(/* name */ string);
     // Collapses the control surfaces panel to one row, or expands it.

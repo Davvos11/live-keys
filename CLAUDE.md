@@ -59,8 +59,8 @@ cargo build --release          # always test in release (real-time audio); the r
 cargo run --release -- --list            # instruments (id, format, name)
 cargo run --release -- --list-effects    # effects
 cargo run --release -- --list-midi       # MIDI input ports
-cargo run --release -- --list-audio      # logical audio outputs
-cargo run --release -- --plugin <id> --effect <id> --midi-port <substr> --audio-device <substr>
+cargo run --release -- --list-audio      # audio outputs: id, engine, name
+cargo run --release -- --plugin <id> --effect <id> --midi-port <substr> --audio-device <id|substr>
   # <id>: an LV2 URI, `vst3:` + class ID, `clap:` + CLAP id, or `builtin:` + id; each --effect
   # goes to the section its kind belongs to
 

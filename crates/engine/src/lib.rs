@@ -10,7 +10,7 @@ mod paths;
 mod rack;
 mod setbfree;
 
-pub use audio::{find_output_device, is_logical_output_device, list_logical_output_devices};
+pub use audio::{AudioEngine, AudioOutput, DEFAULT_OUTPUT_ID, find_output_device, list_outputs};
 pub use engine::{
     Engine, Latency, LoadedPluginMeta, MASTER_SLOT, PluginEditor, PluginKey, PluginScan, SLOT_COUNT, SlotChain, SlotSettings, plugin_format,
 };

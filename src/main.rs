@@ -1,7 +1,7 @@
 use anyhow::Result;
 use clap::Parser;
 use live_keys_engine::{
-    Engine, PluginKind, find_midi_port, list_logical_output_devices, list_midi_ports, midi_device_name,
+    Engine, PluginKind, find_midi_port, list_midi_ports, list_outputs, midi_device_name,
 };
 
 /// Upper bound on frames-per-callback we'll ever be asked to render. Real device
@@ -66,8 +66,8 @@ fn main() -> Result<()> {
     }
 
     if cli.list_audio {
-        for device in list_logical_output_devices()? {
-            println!("{device}");
+        for output in list_outputs()? {
+            println!("{}\t{}\t{}", output.id, output.engine.label(), output.name);
         }
         return Ok(());
     }

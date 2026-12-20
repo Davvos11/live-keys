@@ -348,6 +348,14 @@ only has those). All control-thread work; the atoms travel like a GUI's. `param_
 a value as display text: a VST3 plugin's own (`Vst3Controller::value_text`, unit appended
 unless already there; main thread only), a CLAP plugin's own (`ClapController::value_text`,
 unit included), else `ParamInfo::format_value`.
-`audio.rs`/`midi.rs` hold device/port discovery and substring-based selection
-(`find_output_device`/`find_midi_port`), reused by `--audio-device`/`--midi-port` in the CLI
-(whose one port becomes MIDI input 1) and the Settings tab in the GUI.
+`audio.rs`/`midi.rs` hold device/port discovery and selection. `list_outputs` gives the audio
+outputs worth choosing (`AudioOutput`: `id`, `name`, `AudioEngine` PipeWire/PulseAudio/JACK/ALSA):
+ALSA's `default` as "System default", badged with the server it currently goes to; a sound
+server's own device (`pipewire`, `pulse`, `jack`) only when `default` isn't PipeWire already
+(under PipeWire all three are PipeWire); and each card's outputs once, as `plughw:CARD=<name>,…`
+(direct to the card, with ALSA's conversions to our F32), named by the output alone ("HDMI 0",
+"USB Audio"; with the card when two are alike). The rest of ALSA's list is left out: a card's
+other devices (`hw`, `front`, `surround51`, `dmix`, by number `CARD=0`) are the same outputs, and
+its plugin types (`null`, `samplerate`) none. `find_output_device` takes an id (any ALSA device
+name), else a name substring (`--audio-device`; `--list-audio` prints id, engine, name);
+`find_midi_port` a port substring (`--midi-port`, the CLI's one port becoming MIDI input 1).

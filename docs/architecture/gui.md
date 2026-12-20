@@ -488,7 +488,10 @@ time-signature button and a subdivision button (♫) opening `MenuPopup`s, and T
 it: an `FxStrip` of `AppState.master-effects`
 (exported from `slot_panel.slint`, as slot `AppState.master-slot`) with its own
 `PresetPopup`, the volume, the limiter — `LimiterSwitch`, the Boost knob, how much it's
-taking off —, the output's meter, then a mute button and the output device `Select`
+taking off —, the output's meter, then a mute button and the output device `Select` (the
+engine's `list_outputs`, listed again as it opens — `list-audio-outputs` —, each with its engine
+as a `Badge`; `AppConfig.audio_device` is the output's id, `None` for the system default, and a
+saved one not present now is listed as "(not connected)")
 (Penpot: the window boards' sidebars; the board "Meters" has every style). By
 `AppState.master-meter-style`: "LED rows" and "Bars" have the volume as a `SingleSlider`
 (value beside the title while hovered) and the meter under the limiter row (`LedStrip`s

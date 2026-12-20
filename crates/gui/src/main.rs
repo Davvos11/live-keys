@@ -33,7 +33,7 @@ use sample_check::Needed;
 use live_keys_engine::{
     Engine, LoadedPluginMeta, MAX_EFFECTS, MAX_MIDI_EFFECTS, ParamInfo, ParamKind, PluginEditor,
     MASTER_SLOT, PluginFormat, PluginInfo, PluginKey, PluginKind, PluginScan, PresetInfo, SLOT_COUNT, Section, SlotChain,
-    MAX_MIDI_INPUTS, default_plugin_search_paths, list_logical_output_devices, list_midi_ports,
+    MAX_MIDI_INPUTS, default_plugin_search_paths, list_midi_ports, list_outputs, AudioEngine, AudioOutput, DEFAULT_OUTPUT_ID,
 };
 use live_keys_lv2_ui::{
     LaunchUiRequest, PluginUiHandle, PortMessage, UiKind, best_supported_ui, launch_ui,
@@ -66,12 +66,6 @@ const AUTOSAVE_DELAY: Duration = Duration::from_secs(2);
 const AUTOSAVE_QUIET: Duration = Duration::from_secs(3);
 /// A slot peak at or below this (about -80 dB) counts as silence.
 const SILENCE: f32 = 1e-4;
-/// Sentinel entry always shown first in the audio device list, mapping to
-/// `AppConfig.audio_device: None` — lets the OS pick the output device (e.g.
-/// PipeWire's current default sink) instead of a specific one pinned by name.
-/// Without this there's no way back to "no preference" once a specific device
-/// has been selected once.
-const SYSTEM_DEFAULT_LABEL: &str = "System Default";
 
 /// What a plugin's own GUI wrote, on its way to the poll timer (GUIs call back
 /// from their own threads).
@@ -1625,14 +1619,10 @@ fn main() -> anyhow::Result<()> {
     share_theme(&app, settings.global::<Theme>());
     let state = app.global::<AppState>();
 
-    let audio_devices: Vec<String> = std::iter::once(SYSTEM_DEFAULT_LABEL.to_string())
-        .chain(list_logical_output_devices().unwrap_or_default())
-        .collect();
-    state.set_selected_audio_index(match config.borrow().audio_device.as_deref() {
-        None => 0,
-        Some(selected) => index_of(&audio_devices, Some(selected)).max(0),
-    });
-    state.set_audio_devices(string_model(audio_devices));
+    // The audio outputs, listed again each time the list opens (a USB
+    // interface plugged in since).
+    let audio_outputs: Rc<RefCell<Vec<AudioOutput>>> = Rc::default();
+    show_audio_outputs(&state, &audio_outputs, config.borrow().audio_device.as_deref());
 
     state.set_midi_inputs(ModelRc::from(midi_inputs.rows.clone()));
     state.set_surfaces(ModelRc::from(surfaces.views.clone()));
@@ -1745,15 +1735,24 @@ fn main() -> anyhow::Result<()> {
         let engine = engine.clone();
         let rack = rack.clone();
         let app_weak = app.as_weak();
-        logic.on_select_audio_device(move |value| {
-            config.borrow_mut().audio_device = if value == SYSTEM_DEFAULT_LABEL {
-                None
-            } else {
-                Some(value.to_string())
-            };
+        let audio_outputs = audio_outputs.clone();
+        logic.on_select_audio_device(move |index| {
+            let Some(output) = audio_outputs.borrow().get(index as usize).cloned() else { return };
+            // The default stays `None`: it follows the system's choice.
+            config.borrow_mut().audio_device = (output.id != DEFAULT_OUTPUT_ID).then_some(output.id);
             log_on_err(config::save(&config.borrow()));
             if let Some(app) = app_weak.upgrade() {
                 restart_engine(&engine, &config, &rack, &app.global::<AppLogic>());
+            }
+        });
+    }
+    {
+        let config = config.clone();
+        let app_weak = app.as_weak();
+        let audio_outputs = audio_outputs.clone();
+        logic.on_list_audio_outputs(move || {
+            if let Some(app) = app_weak.upgrade() {
+                show_audio_outputs(&app.global::<AppState>(), &audio_outputs, config.borrow().audio_device.as_deref());
             }
         });
     }
@@ -4507,10 +4506,30 @@ fn restart_engine(engine: &RefCell<Engine>, config: &RefCell<config::AppConfig>,
 }
 
 /// Index of `value` in `items`, or `-1` (ComboBox's "nothing selected") if absent.
-fn index_of(items: &[String], value: Option<&str>) -> i32 {
-    value
-        .and_then(|value| items.iter().position(|item| item == value))
-        .map_or(-1, |index| index as i32)
+/// Lists the audio outputs into `AppState` (names and engine badges) and
+/// `outputs`, with `selected` (an id; `None`: the system default) chosen. A
+/// saved output that isn't there now is listed as "Not connected".
+fn show_audio_outputs(state: &AppState, outputs: &Rc<RefCell<Vec<AudioOutput>>>, selected: Option<&str>) {
+    let mut list = list_outputs().unwrap_or_else(|err| {
+        log::warn!("failed to list the audio outputs: {err:#}");
+        Vec::new()
+    });
+    let selected = selected.unwrap_or(DEFAULT_OUTPUT_ID);
+    let index = match list.iter().position(|output| output.id == selected) {
+        Some(index) => index,
+        None => {
+            list.push(AudioOutput {
+                id: selected.to_string(),
+                name: format!("{selected} (not connected)"),
+                engine: AudioEngine::Alsa,
+            });
+            list.len() - 1
+        }
+    };
+    state.set_audio_devices(string_model(list.iter().map(|output| output.name.clone()).collect()));
+    state.set_audio_engines(string_model(list.iter().map(|output| output.engine.label().to_string()).collect()));
+    state.set_selected_audio_index(index as i32);
+    *outputs.borrow_mut() = list;
 }
 
 /// Hands the engine the devices the control surfaces panel shows, if that
