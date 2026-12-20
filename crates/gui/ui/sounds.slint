@@ -7,7 +7,7 @@ import { AssetRow, AssetState, SoundsAndPlugins } from "globals.slint";
 import { InfoButton, KButton, Tick } from "widgets.slint";
 import { Theme } from "theme.slint";
 
-// A section's heading: "OUR INSTRUMENTS", "PLUGINS".
+// A section's heading: "OUR INSTRUMENTS", "PLUGINS", "EFFECTS".
 component SectionHeading inherits VerticalLayout {
     in property <string> text;
     padding-left: 12px;
@@ -174,7 +174,7 @@ export component SoundsAndPluginsList inherits VerticalLayout {
                 for row[i] in SoundsAndPlugins.rows : VerticalLayout {
                     property <bool> new-section: i == 0 || SoundsAndPlugins.rows[i - 1].section != row.section;
                     if new-section : SectionHeading {
-                        text: row.section == 0 ? "OUR INSTRUMENTS" : "PLUGINS";
+                        text: row.section == 0 ? "OUR INSTRUMENTS" : row.section == 1 ? "PLUGINS" : "EFFECTS";
                     }
                     AssetItem {
                         asset: row;

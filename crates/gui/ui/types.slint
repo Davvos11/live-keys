@@ -64,6 +64,48 @@ export struct InstrumentCard {
     presets-pending: bool,
 }
 
+// One card of the audio-effect picker's Effects tab: a curated effect
+// (`curated.rs`, `CURATED_EFFECTS`), in its one default format. It starts from
+// the plugin's defaults: no preset dropdown.
+export struct EffectCard {
+    // `PluginInfo::id` of the variant it inserts.
+    id: string,
+    // The card's own name for it ("Hall Reverb"), and a line about it naming
+    // who makes it ("Concert halls and large spaces (Dragonfly)").
+    name: string,
+    description: string,
+    // Its category's heading ("Reverb"), also on a card in the Pinned section.
+    // Cards of one package (the three Dragonfly reverbs) show the same install
+    // progress while it installs.
+    category: string,
+    // Its note, behind an (i) beside its name ("" for none).
+    info: string,
+    // "LV2", "VST3".
+    format: string,
+    pinned: bool,
+    // As `InstrumentCard`'s: found by the last scan (else greyed out, with
+    // `install-label`'s button: "Install" or "Get it", "" when live-keys
+    // can't), and while it's installed or looked for, its progress; a
+    // failure's message for a while.
+    installed: bool,
+    install-label: string,
+    installing: bool,
+    install-status: string,
+    install-progress: float,
+    install-error: string,
+}
+
+// A section of the Effects tab. With the "All" chip: "Pinned" (only when an
+// effect shown is pinned; those aren't repeated in their category), then the
+// categories in a fixed order, "EQ", "Dynamics", "Reverb", "Delay",
+// "Modulation", "Distortion". With a category's chip: that category alone,
+// its pinned effects first. A section without a card matching the search is
+// left out.
+export struct EffectSection {
+    title: string,
+    cards: [EffectCard],
+}
+
 // A plugin the scan found, in the Settings window's list: "Surge XT",
 // "Instrument (CLAP)".
 export struct DiscoveredPlugin {
@@ -93,7 +135,10 @@ export enum AssetState {
 export struct AssetRow {
     // The plugin id (a built-in's for its samples): what the callbacks take.
     id: string,
-    // 0: our instruments (sample sets), 1: plugins.
+    // 0: our instruments (sample sets), 1: plugins (the curated
+    // instruments'), 2: effects (one row per package of curated effects: one
+    // install brings all of that package's effects; its id is its first
+    // effect's).
     section: int,
     // "Grand Piano", "Surge XT"; a line about it (samples: the set's name and
     // licence, "VSCO 2 Community Edition (CC0)"; plugins: where it comes from
@@ -105,6 +150,9 @@ export struct AssetRow {
     credit: string,
     // A plugin's note, behind an (i) beside its name ("" for none).
     info: string,
+    // An effect package's effects, as the picker names them ("Hall Reverb,
+    // Room Reverb, Plate Reverb"); "" for the other sections.
+    provides: string,
     // What the download takes ("280 MB", "1.1 GB"), or once installed what
     // it takes on disk; "" when not known (a plugin from packages).
     size: string,

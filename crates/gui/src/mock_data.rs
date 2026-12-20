@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
 use crate::{
-    AppState, AppWindow, SettingsWindow, SoundsAndPlugins, AssetRow, AssetState, DiscoveredPlugin, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SurfaceControlView, SurfaceView, ParamRow, PickerRow, InstrumentCard, PresetRow,
+    AppState, AppWindow, SettingsWindow, SoundsAndPlugins, AssetRow, AssetState, DiscoveredPlugin, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SurfaceControlView, SurfaceView, ParamRow, PickerRow, InstrumentCard, EffectCard, EffectSection, PresetRow,
     SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, LearnControl, LearnLevel, ColourPair,
     LearnTargetRow,
 };
@@ -119,8 +119,13 @@ slint_struct!(InstrumentCard {
     id, name, description, info, format, artwork, pinned, installed, install_label, installing, install_status, install_progress, presets,
     preset_ids, preset_index,
 });
+slint_struct!(EffectCard {
+    id, name, description, category, info, format, pinned, installed, install_label, installing, install_status,
+    install_progress, install_error,
+});
+slint_struct!(EffectSection { title, cards });
 slint_struct!(DiscoveredPlugin { name, kind });
-slint_struct!(AssetRow { id, section, name, detail, credit, info, size, state, progress, status, selected, get_it, can_remove, remove_note });
+slint_struct!(AssetRow { id, section, name, detail, credit, info, provides, size, state, progress, status, selected, get_it, can_remove, remove_note });
 
 impl ToSlint for AssetState {
     fn write_slint(&self, out: &mut String, _indent: usize) {
@@ -186,7 +191,7 @@ pub fn generate(app: &AppWindow, settings: &SettingsWindow, params_window: (Shar
         "// Generated from a running session by `LIVE_KEYS_MOCK_DATA=1 cargo run -p live-keys-gui`\n\
          // (see `src/mock_data.rs`), for the editor's preview: `AppState` and `ParamsWindow` fall\n\
          // back to these when `Platform.uses-mock-data`. Regenerate rather than edit by hand.\n\n\
-         import { PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, MidiDeviceRow, MidiInputRow, \
+         import { PickerRow, InstrumentCard, EffectCard, EffectSection, ParamRow, PresetRow, EffectRow, MidiDeviceRow, MidiInputRow, \
          SceneRow, SlotState, SurfaceView, SurfaceControlView, LearnControl, LearnTargetRow, PanelPoolRow, LearnParamRow, AssetRow, AssetState, DiscoveredPlugin } \
          from \"types.slint\";\n\n\
          export global MockData {\n",
@@ -213,6 +218,7 @@ pub fn generate(app: &AppWindow, settings: &SettingsWindow, params_window: (Shar
     property(&mut out, "[DiscoveredPlugin]", "discovered-plugins", &settings.get_discovered_plugins());
     property(&mut out, "[PickerRow]", "picker-rows", &state.get_picker_rows());
     property(&mut out, "[InstrumentCard]", "picker-cards", &state.get_picker_cards());
+    property(&mut out, "[EffectSection]", "picker-effect-sections", &state.get_picker_effect_sections());
     // Settings' rows: every one (the popup's are some of them).
     let sounds = settings.global::<SoundsAndPlugins>();
     property(&mut out, "[AssetRow]", "asset-rows", &sounds.get_rows());

@@ -5,7 +5,9 @@
 //! and plugins" view and the missing-samples dialog all show this queue, so
 //! each shows what the others started. A plugin, once its packages are in,
 //! waits for a scan that leaves the rack alone (it no longer holds up the
-//! queue); its card turns active once the scan finds it. A failure stays until
+//! queue); its card turns active once the scan finds it. A plugin's item stands
+//! for its whole package: every card and row of a plugin from that package
+//! (LSP's effects) shows it, and asking for another of them adds nothing. A failure stays until
 //! the item is asked for again or cancelled (cards show it for a while).
 //!
 //! It also keeps whether each sample set is installed, checked on disk at start
@@ -26,19 +28,20 @@ use live_keys_engine::{PluginFormat, PluginInfo};
 use live_keys_packages::{Os, Outcome, Plan, Progress};
 use slint::{Model, VecModel};
 
-use crate::InstrumentCard;
+use crate::{EffectCard, InstrumentCard};
 
 /// How long a failure's message stays on a card (the view keeps it).
 pub const ERROR_SHOWN: Duration = Duration::from_secs(8);
 
-/// What `live_keys_packages::plan_all` said, by plugin id.
-type Plans = Vec<(String, Option<Plan<'static>>)>;
+/// What `live_keys_packages::plan_all` said, by package name.
+type Plans = Vec<(&'static str, Option<Plan<'static>>)>;
 
 /// The download queue, and the sample sets' installed state.
 pub struct Downloads {
     items: RefCell<Vec<Item>>,
     sets: RefCell<Vec<Samples>>,
-    /// The plugins installed from their archives (which Remove can delete).
+    /// The packages installed from their archives (which Remove can
+    /// delete), by name.
     archived: RefCell<Vec<String>>,
     /// Sample sets and plugins being removed, by plugin id.
     removals: RefCell<Vec<(String, std::thread::JoinHandle<anyhow::Result<()>>)>>,
@@ -46,9 +49,10 @@ pub struct Downloads {
     removed: RefCell<Vec<String>>,
     /// Why the last removal failed or was refused ("" if it didn't).
     message: RefCell<String>,
-    /// How each recommended plugin would be installed here, by id, once
-    /// known (`live_keys_packages::plan_all`, on a thread from the start).
-    plans: RefCell<HashMap<String, Plan<'static>>>,
+    /// How each curated plugin's package would be installed here, by package
+    /// name, once known (`live_keys_packages::plan_all`, on a thread from the
+    /// start).
+    plans: RefCell<HashMap<&'static str, Plan<'static>>>,
     planning: RefCell<Option<std::thread::JoinHandle<Plans>>>,
 }
 
@@ -98,25 +102,31 @@ pub struct Polled {
 
 impl Downloads {
     /// Checks every sample set on disk, and starts finding out how each
-    /// curated plugin would be installed.
+    /// curated plugin's package would be installed.
     pub fn new() -> Self {
-        let ids: Vec<&'static str> = crate::curated::CURATED
-            .iter()
-            .map(|curated| curated.id)
-            .filter(|id| live_keys_packages::sources(id).is_some())
-            .collect();
+        // One plugin per package: the plan is the package's.
+        let mut packages: Vec<(&'static str, &'static str)> = Vec::new();
+        let curated = crate::curated::CURATED.iter().map(|curated| curated.id);
+        for id in curated.chain(crate::curated::CURATED_EFFECTS.iter().map(|effect| effect.id)) {
+            if let Some(package) = live_keys_packages::package(id)
+                && !packages.iter().any(|(name, _)| *name == package.name)
+            {
+                packages.push((package.name, id));
+            }
+        }
         let planning = std::thread::Builder::new()
             .name("install-plans".into())
             .spawn(move || {
+                let ids: Vec<&str> = packages.iter().map(|(_, id)| *id).collect();
                 let plans = live_keys_packages::plan_all(&ids);
-                ids.iter().map(|id| id.to_string()).zip(plans).collect()
+                packages.iter().map(|(name, _)| *name).zip(plans).collect()
             })
             .inspect_err(|err| log::error!("starting the install plans: {err}"))
             .ok();
         Self {
             items: RefCell::default(),
             sets: RefCell::new(live_keys_builtin::sample_sets()),
-            archived: RefCell::new(live_keys_packages::archive::installed()),
+            archived: RefCell::new(live_keys_packages::archive::installed_packages()),
             removals: RefCell::default(),
             removed: RefCell::default(),
             message: RefCell::default(),
@@ -138,7 +148,8 @@ impl Downloads {
                 (format!("{name}'s own download, in your plugin folder"), about.archive_size(archive).map(|(_, mb)| mb))
             });
         }
-        Some(match self.plans.borrow().get(plugin_id)? {
+        let package = live_keys_packages::package(plugin_id)?;
+        Some(match self.plans.borrow().get(package.name)? {
             Plan::Packages(_) => ("From your distribution's packages".into(), None),
             // Its packages are in, yet the scan doesn't find it.
             Plan::AlreadyInstalled => ("From your system's packages".into(), None),
@@ -171,9 +182,11 @@ impl Downloads {
         self.sets.borrow().iter().find(|set| set.plugin_id == plugin_id).map(|set| set.installed)
     }
 
-    /// Whether `plugin_id` was installed from its archive (and can be removed).
+    /// Whether `plugin_id`'s package was installed from its archive (and can
+    /// be removed).
     pub fn archive_installed(&self, plugin_id: &str) -> bool {
-        self.archived.borrow().iter().any(|id| id == plugin_id)
+        live_keys_packages::package(plugin_id)
+            .is_some_and(|package| self.archived.borrow().iter().any(|name| name == package.name))
     }
 
     /// Checks `plugin_id`'s samples on disk again (after a download or removal).
@@ -186,7 +199,8 @@ impl Downloads {
 
     /// Queues getting `plugin_id`: a built-in's samples, or a curated plugin's
     /// install (a website-only one opens its website instead). Asking again for
-    /// what's queued does nothing; for what failed, retries it. Returns whether
+    /// what's queued (or another plugin of its package) does nothing; for what
+    /// failed, retries it. Returns whether
     /// something was queued (the caller polls then).
     pub fn enqueue(&self, plugin_id: &str) -> bool {
         if self.removing(plugin_id) {
@@ -206,7 +220,7 @@ impl Downloads {
             Work::Plugin
         };
         let mut items = self.items.borrow_mut();
-        if let Some(index) = items.iter().position(|item| item.id == plugin_id) {
+        if let Some(index) = items.iter().position(|item| same_package(&item.id, plugin_id)) {
             if !matches!(items[index].state, State::Failed { .. }) {
                 return false;
             }
@@ -221,7 +235,7 @@ impl Downloads {
     /// Whether `plugin_id`'s samples are being removed: it can't be inserted
     /// or downloaded meanwhile.
     pub fn removing(&self, plugin_id: &str) -> bool {
-        self.removals.borrow().iter().any(|(id, _)| id == plugin_id)
+        self.removals.borrow().iter().any(|(id, _)| same_package(id, plugin_id))
     }
 
     /// Starts removing `plugin_id`'s samples, or the plugin if it was
@@ -263,13 +277,17 @@ impl Downloads {
             return;
         }
         if self.removing(plugin_id)
-            || self.items.borrow().iter().any(|item| item.id == plugin_id && !matches!(item.state, State::Failed { .. }))
+            || self
+                .items
+                .borrow()
+                .iter()
+                .any(|item| same_package(&item.id, plugin_id) && !matches!(item.state, State::Failed { .. }))
         {
             *self.message.borrow_mut() = "It's being installed or removed".into();
             return;
         }
         self.message.borrow_mut().clear();
-        self.items.borrow_mut().retain(|item| item.id != plugin_id);
+        self.items.borrow_mut().retain(|item| !same_package(&item.id, plugin_id));
         let id = plugin_id.to_string();
         let worker = std::thread::Builder::new()
             .name("plugin-removal".into())
@@ -327,7 +345,7 @@ impl Downloads {
     /// running download stops (soon). A plugin's install can't be stopped from
     /// here (PackageKit's password dialog can).
     pub fn cancel(&self, plugin_id: &str) {
-        self.items.borrow_mut().retain(|item| item.id != plugin_id || !cancel(item));
+        self.items.borrow_mut().retain(|item| !same_package(&item.id, plugin_id) || !cancel(item));
     }
 
     /// Cancels the running item and drops the waiting (and failed) ones.
@@ -376,7 +394,7 @@ impl Downloads {
                 self.recheck(&id);
                 polled.sets_changed = true;
             } else {
-                *self.archived.borrow_mut() = live_keys_packages::archive::installed();
+                *self.archived.borrow_mut() = live_keys_packages::archive::installed_packages();
                 self.removed.borrow_mut().push(id);
             }
         }
@@ -416,7 +434,7 @@ impl Downloads {
                     }
                 }
                 State::Installing { worker, .. } => {
-                    *self.archived.borrow_mut() = live_keys_packages::archive::installed();
+                    *self.archived.borrow_mut() = live_keys_packages::archive::installed_packages();
                     item.state = match worker.join() {
                         Ok(Ok(Outcome::Installed | Outcome::AlreadyInstalled)) => State::NeedsScan,
                         Ok(Ok(Outcome::Website(url))) => {
@@ -484,13 +502,14 @@ impl Downloads {
         });
     }
 
-    /// What `plugin_id`'s item shows, if it's queued, running or failed.
+    /// What `plugin_id`'s item (or its package's) shows, if it's queued,
+    /// running or failed.
     pub fn shown(&self, plugin_id: &str) -> Option<Shown> {
         if self.removing(plugin_id) {
             return Some(Shown::Removing);
         }
         let items = self.items.borrow();
-        let item = items.iter().find(|item| item.id == plugin_id)?;
+        let item = items.iter().find(|item| same_package(&item.id, plugin_id))?;
         Some(match &item.state {
             State::Waiting => Shown::Waiting,
             State::Downloading { progress, .. } => {
@@ -507,31 +526,33 @@ impl Downloads {
     }
 
     /// Fills `card`'s install fields (a card that isn't installed).
-    pub fn show(&self, card: &mut InstrumentCard) {
-        card.install_label = if self.samples_installed(&card.id).is_some() {
-            "Download".into()
+    pub fn show(&self, card: &mut impl Card) {
+        let id = card.id().to_string();
+        let label = if self.samples_installed(&id).is_some() {
+            "Download"
         } else {
-            match live_keys_packages::sources(&card.id) {
-                Some(sources) if sources.website_only() => "Get it".into(),
-                Some(_) => "Install".into(),
-                None => "".into(),
+            match live_keys_packages::sources(&id) {
+                Some(sources) if sources.website_only() => "Get it",
+                Some(_) => "Install",
+                None => "",
             }
         };
-        (card.installing, card.install_status, card.install_progress, card.install_error) = match self.shown(&card.id) {
+        let (installing, status, progress, error) = match self.shown(&id) {
             None => (false, "".into(), -1.0, "".into()),
             Some(Shown::Waiting) => (true, "Waiting…".into(), -1.0, "".into()),
             Some(Shown::Removing) => (true, "Removing…".into(), -1.0, "".into()),
-            Some(Shown::Running { fraction, status }) => (true, status.into(), fraction, "".into()),
-            Some(Shown::Failed { message, since }) if since.elapsed() <= ERROR_SHOWN => (false, "".into(), -1.0, message.into()),
+            Some(Shown::Running { fraction, status }) => (true, status, fraction, "".into()),
+            Some(Shown::Failed { message, since }) if since.elapsed() <= ERROR_SHOWN => (false, "".into(), -1.0, message),
             Some(Shown::Failed { .. }) => (false, "".into(), -1.0, "".into()),
         };
+        card.set_install(Install { label, installing, status, progress, error });
     }
 
     /// Updates the cards in `cards` that aren't installed and show something new.
-    pub fn refresh(&self, cards: &VecModel<InstrumentCard>) {
+    pub fn refresh<C: Card + Clone + PartialEq + 'static>(&self, cards: &VecModel<C>) {
         for row in 0..cards.row_count() {
             let Some(card) = cards.row_data(row) else { continue };
-            if card.installed {
+            if card.installed() {
                 continue;
             }
             let mut shown = card.clone();
@@ -541,6 +562,54 @@ impl Downloads {
             }
         }
     }
+}
+
+/// A card's install fields, as [`Downloads::show`] fills them.
+pub struct Install {
+    /// The button: "Download", "Install", "Get it" ("" for none).
+    pub label: &'static str,
+    pub installing: bool,
+    pub status: String,
+    pub progress: f32,
+    pub error: String,
+}
+
+/// A picker card that shows the queue: `InstrumentCard`, `EffectCard`.
+pub trait Card {
+    fn id(&self) -> &str;
+    fn installed(&self) -> bool;
+    fn set_install(&mut self, install: Install);
+}
+
+macro_rules! card {
+    ($ty:ty) => {
+        impl Card for $ty {
+            fn id(&self) -> &str {
+                &self.id
+            }
+
+            fn installed(&self) -> bool {
+                self.installed
+            }
+
+            fn set_install(&mut self, install: Install) {
+                self.install_label = install.label.into();
+                self.installing = install.installing;
+                self.install_status = install.status.into();
+                self.install_progress = install.progress;
+                self.install_error = install.error.into();
+            }
+        }
+    };
+}
+
+card!(InstrumentCard);
+card!(EffectCard);
+
+/// Whether `loaded` goes with `plugin_id` when it's installed or removed: the
+/// same plugin, or one from the same package.
+pub fn same_package(loaded: &str, plugin_id: &str) -> bool {
+    loaded == plugin_id || live_keys_packages::package(plugin_id).is_some_and(|package| package.has(loaded))
 }
 
 /// Stops an item if it can be; returns whether to drop it now.

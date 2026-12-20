@@ -1,6 +1,7 @@
 //! The "Sounds and plugins" view's data (`SoundsAndPlugins` in
-//! `globals.slint`): a row per built-in instrument that downloads samples and
-//! per curated plugin, kept up to date from the download queue
+//! `globals.slint`): a row per built-in instrument that downloads samples, per
+//! curated instrument plugin and per package of curated effects (one install
+//! brings all of its effects), kept up to date from the download queue
 //! (`downloads.rs`), the sample sets and the plugin scan; plus the ticks for
 //! "Download selected". The view shows in the Settings window (every row) and
 //! in the main window's first-start popup (the rows it hasn't been done with:
@@ -14,8 +15,8 @@ use std::rc::Rc;
 use live_keys_engine::{PluginFormat, PluginInfo};
 use slint::{Model, ModelRc, VecModel};
 
-use crate::curated::CURATED;
-use crate::downloads::{Downloads, Shown, size_text};
+use crate::curated::{CURATED, effect_packages};
+use crate::downloads::{Downloads, Shown, same_package, size_text};
 use crate::{AssetRow, AssetState};
 
 /// The rows, and what the user ticked.
@@ -148,41 +149,16 @@ impl Sounds {
             rows.push(row);
         }
         for curated in CURATED.iter().filter(|curated| curated.format != PluginFormat::Builtin) {
-            let sources = live_keys_packages::sources(curated.id);
             let installed = plugins.iter().any(|plugin| plugin.id == curated.id);
-            let get_it = !installed && sources.is_some_and(|sources| sources.website_only());
-            let state = state(downloads.shown(curated.id), installed);
-            // Only one installed from its archive can be removed from here.
-            let removable = state == AssetState::Installed && downloads.archive_installed(curated.id);
-            let in_use = self.in_use(curated.id);
-            // Where it comes from (or came from), else what it is.
-            let (detail, megabytes) = downloads
-                .source_line(curated.id, state == AssetState::Installed)
-                .unwrap_or_else(|| (curated.description.to_string(), None));
-            // The download's size, for the totals (kept once it's installed,
-            // for the batch's).
-            if state != AssetState::Installed {
-                match megabytes {
-                    Some(megabytes) => sizes.insert(curated.id.to_string(), megabytes),
-                    None => sizes.remove(curated.id),
-                };
-            }
-            let mut row = AssetRow {
-                id: curated.id.into(),
-                section: 1,
-                name: curated.alias.into(),
-                detail: detail.into(),
-                info: live_keys_packages::about(curated.id).and_then(|about| about.note).unwrap_or_default().into(),
-                size: megabytes.map(size_text).unwrap_or_default().into(),
-                state,
-                get_it,
-                can_remove: removable && !in_use,
-                remove_note: if removable && in_use { "In use".into() } else { "".into() },
-                ..Default::default()
-            };
-            progress(&mut row, downloads.shown(curated.id));
-            row.selected = selectable(&row) && choices.get(curated.id).copied().unwrap_or(true);
-            rows.push(row);
+            let row = AssetRow { section: 1, name: curated.alias.into(), ..Default::default() };
+            rows.push(self.plugin_row(row, curated.id, curated.description, installed, downloads, &choices, &mut sizes));
+        }
+        // A package counts as installed when the scan finds the effect standing for it.
+        for package in effect_packages() {
+            let installed = plugins.iter().any(|plugin| plugin.id == package.id());
+            let provides = package.provides();
+            let row = AssetRow { section: 2, name: package.title().into(), provides: provides.as_str().into(), ..Default::default() };
+            rows.push(self.plugin_row(row, package.id(), &provides, installed, downloads, &choices, &mut sizes));
         }
         let seen = self.seen.borrow();
         let popup_rows = rows.iter().filter(|row| !seen.iter().any(|id| *id == row.id.as_str())).cloned().collect();
@@ -196,6 +172,50 @@ impl Sounds {
             ..summary(view, &sizes, downloads)
         };
         (summary(&self.rows), summary(&self.popup_rows))
+    }
+
+    /// Fills in `row` (its section and name set) for the curated plugin `id`
+    /// (an effect package's standing for it): where it comes from, its size and
+    /// state; `description` until where it comes from is known.
+    #[allow(clippy::too_many_arguments)]
+    fn plugin_row(
+        &self,
+        mut row: AssetRow,
+        id: &str,
+        description: &str,
+        installed: bool,
+        downloads: &Downloads,
+        choices: &HashMap<String, bool>,
+        sizes: &mut HashMap<String, u32>,
+    ) -> AssetRow {
+        let sources = live_keys_packages::sources(id);
+        let get_it = !installed && sources.is_some_and(|sources| sources.website_only());
+        let state = state(downloads.shown(id), installed);
+        // Only one installed from its archive can be removed from here.
+        let removable = state == AssetState::Installed && downloads.archive_installed(id);
+        let in_use = self.in_use(id);
+        // Where it comes from (or came from), else what it is.
+        let (detail, megabytes) =
+            downloads.source_line(id, state == AssetState::Installed).unwrap_or_else(|| (description.to_string(), None));
+        // The download's size, for the totals (kept once it's installed, for
+        // the batch's).
+        if state != AssetState::Installed {
+            match megabytes {
+                Some(megabytes) => sizes.insert(id.to_string(), megabytes),
+                None => sizes.remove(id),
+            };
+        }
+        row.id = id.into();
+        row.detail = detail.into();
+        row.info = live_keys_packages::about(id).and_then(|about| about.note).unwrap_or_default().into();
+        row.size = megabytes.map(size_text).unwrap_or_default().into();
+        row.state = state;
+        row.get_it = get_it;
+        row.can_remove = removable && !in_use;
+        row.remove_note = if removable && in_use { "In use".into() } else { "".into() };
+        progress(&mut row, downloads.shown(id));
+        row.selected = selectable(&row) && choices.get(id).copied().unwrap_or(true);
+        row
     }
 
     /// Follows the batch through the queue (from the rows just refreshed) and
@@ -239,7 +259,7 @@ fn summary(view: &VecModel<AssetRow>, sizes: &HashMap<String, u32>, downloads: &
         let selected: Vec<AssetRow> = view.iter().filter(|row| row.selected).collect();
         let megabytes: u32 = selected.iter().filter_map(|row| sizes.get(row.id.as_str())).sum();
         // Plugins of unknown size (from packages) are counted instead.
-        let plugins = selected.iter().filter(|row| row.section == 1 && !sizes.contains_key(row.id.as_str())).count();
+        let plugins = selected.iter().filter(|row| row.section > 0 && !sizes.contains_key(row.id.as_str())).count();
         let mut parts = Vec::new();
         if megabytes > 0 {
             parts.push(size_text(megabytes));
@@ -287,10 +307,4 @@ fn progress(row: &mut AssetRow, shown: Option<Shown>) {
 fn selectable(row: &AssetRow) -> bool {
     // (Every curated plugin has sources: an install or its website.)
     !row.get_it && matches!(row.state, AssetState::NotInstalled | AssetState::Failed)
-}
-
-/// Whether `loaded` goes with `plugin_id` when it's removed: the same plugin, or
-/// one from the same package.
-pub fn same_package(loaded: &str, plugin_id: &str) -> bool {
-    loaded == plugin_id || live_keys_packages::package(plugin_id).is_some_and(|package| package.has(loaded))
 }

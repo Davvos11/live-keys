@@ -1,12 +1,16 @@
-//! The instrument picker's Instruments tab: a fixed, curated set of instruments
-//! shown as cards, each the one default format variant of its plugin, with an
-//! alias, a description, a slot photo and a preset to start from.
+//! The pickers' curated tabs. The instrument picker's Instruments tab: a fixed,
+//! curated set of instruments shown as cards, each the one default format
+//! variant of its plugin, with an alias, a description, a slot photo and a
+//! preset to start from. The audio-effect picker's Effects tab: curated effects
+//! in categories ([`CURATED_EFFECTS`]), each one format variant with an alias and
+//! a description, starting from the plugin's defaults; the "Sounds and plugins"
+//! view lists their packages ([`effect_packages`]).
 
 use live_keys_engine::{Engine, PluginFormat, PluginInfo, PresetInfo};
 use slint::{ModelRc, SharedString, VecModel};
 
-use crate::InstrumentCard;
 use crate::downloads::Downloads;
+use crate::{EffectCard, InstrumentCard};
 
 /// One curated instrument.
 pub struct Curated {
@@ -236,6 +240,378 @@ pub fn preset_id(engine: &Engine, plugin_id: &str, preset_id: &str) -> String {
         .unwrap_or_default()
 }
 
+/// A curated effect's category: the Effects tab's sections, in this order.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EffectCategory {
+    Eq,
+    Dynamics,
+    Reverb,
+    Delay,
+    Modulation,
+    Distortion,
+}
+
+impl EffectCategory {
+    pub const ALL: [EffectCategory; 6] = [
+        EffectCategory::Eq,
+        EffectCategory::Dynamics,
+        EffectCategory::Reverb,
+        EffectCategory::Delay,
+        EffectCategory::Modulation,
+        EffectCategory::Distortion,
+    ];
+
+    /// The category chip `index` stands for (`AppState.effect-category`: 0
+    /// All, then [`EffectCategory::ALL`]'s order); `None` for All.
+    pub fn from_chip(index: i32) -> Option<EffectCategory> {
+        usize::try_from(index).ok().and_then(|index| index.checked_sub(1)).and_then(|index| Self::ALL.get(index).copied())
+    }
+
+    /// Its section's heading and chip.
+    pub fn label(self) -> &'static str {
+        match self {
+            EffectCategory::Eq => "EQ",
+            EffectCategory::Dynamics => "Dynamics",
+            EffectCategory::Reverb => "Reverb",
+            EffectCategory::Delay => "Delay",
+            EffectCategory::Modulation => "Modulation",
+            EffectCategory::Distortion => "Distortion",
+        }
+    }
+}
+
+/// One curated audio effect.
+pub struct CuratedEffect {
+    /// `PluginInfo::id` of the format variant the card inserts.
+    pub id: &'static str,
+    pub format: PluginFormat,
+    /// The card's name, in place of the plugin's own.
+    pub alias: &'static str,
+    /// The plugin's own name (as the scan reports it), for the search.
+    pub name: &'static str,
+    /// Who makes it, for the search; the description names it too.
+    pub vendor: &'static str,
+    pub description: &'static str,
+    pub category: EffectCategory,
+}
+
+const LSP: &str = "LSP";
+const X42: &str = "x42";
+const DRAGONFLY: &str = "Dragonfly";
+const ZAM: &str = "ZAM";
+
+/// In category order, then in the order their cards show. Each one's package
+/// is a recommended one (`live_keys_packages::package`).
+pub const CURATED_EFFECTS: &[CuratedEffect] = &[
+    CuratedEffect {
+        id: "http://lsp-plug.in/plugins/lv2/para_equalizer_x8_stereo",
+        format: PluginFormat::Lv2,
+        alias: "Parametric EQ",
+        name: "LSP Parametric Equalizer x8 Stereo",
+        vendor: LSP,
+        description: "Eight-band parametric equalizer (LSP)",
+        category: EffectCategory::Eq,
+    },
+    CuratedEffect {
+        id: "http://gareus.org/oss/lv2/fil4#stereo",
+        format: PluginFormat::Lv2,
+        alias: "x42 EQ",
+        name: "x42-eq - Parametric Equalizer Stereo",
+        vendor: X42,
+        description: "Shelves, four bands and low/high cut (x42)",
+        category: EffectCategory::Eq,
+    },
+    CuratedEffect {
+        id: "http://lsp-plug.in/plugins/lv2/compressor_stereo",
+        format: PluginFormat::Lv2,
+        alias: "Compressor",
+        name: "LSP Compressor Stereo",
+        vendor: LSP,
+        description: "Evens out the level (LSP)",
+        category: EffectCategory::Dynamics,
+    },
+    CuratedEffect {
+        id: "http://lsp-plug.in/plugins/lv2/mb_compressor_stereo",
+        format: PluginFormat::Lv2,
+        alias: "Multiband Compressor",
+        name: "LSP Multiband Compressor Stereo x8",
+        vendor: LSP,
+        description: "Compresses up to eight bands apart (LSP)",
+        category: EffectCategory::Dynamics,
+    },
+    CuratedEffect {
+        id: "http://lsp-plug.in/plugins/lv2/limiter_stereo",
+        format: PluginFormat::Lv2,
+        alias: "Limiter",
+        name: "LSP Limiter Stereo",
+        vendor: LSP,
+        description: "Keeps peaks under a ceiling (LSP)",
+        category: EffectCategory::Dynamics,
+    },
+    CuratedEffect {
+        // The Hall's LV2 URI is the project's page, the others' are URNs.
+        id: "https://github.com/michaelwillis/dragonfly-reverb",
+        format: PluginFormat::Lv2,
+        alias: "Hall Reverb",
+        name: "Dragonfly Hall Reverb",
+        vendor: DRAGONFLY,
+        description: "Concert halls and large spaces (Dragonfly)",
+        category: EffectCategory::Reverb,
+    },
+    CuratedEffect {
+        id: "urn:dragonfly:room",
+        format: PluginFormat::Lv2,
+        alias: "Room Reverb",
+        name: "Dragonfly Room Reverb",
+        vendor: DRAGONFLY,
+        description: "Small and mid-sized rooms (Dragonfly)",
+        category: EffectCategory::Reverb,
+    },
+    CuratedEffect {
+        id: "urn:dragonfly:plate",
+        format: PluginFormat::Lv2,
+        alias: "Plate Reverb",
+        name: "Dragonfly Plate Reverb",
+        vendor: DRAGONFLY,
+        description: "Bright, dense plate reverb (Dragonfly)",
+        category: EffectCategory::Reverb,
+    },
+    CuratedEffect {
+        id: "http://lsp-plug.in/plugins/lv2/art_delay_stereo",
+        format: PluginFormat::Lv2,
+        alias: "Artistic Delay",
+        name: "LSP Artistic Delay Stereo",
+        vendor: LSP,
+        description: "Multi-tap delay in time with the tempo (LSP)",
+        category: EffectCategory::Delay,
+    },
+    CuratedEffect {
+        id: "http://lsp-plug.in/plugins/lv2/slap_delay_stereo",
+        format: PluginFormat::Lv2,
+        alias: "Slapback Delay",
+        name: "LSP Slapback Delay Stereo",
+        vendor: LSP,
+        description: "Short echoes, as off a nearby wall (LSP)",
+        category: EffectCategory::Delay,
+    },
+    CuratedEffect {
+        // Mono: a stereo chain leaves it as mono (the left channel).
+        id: "urn:zamaudio:ZamDelay",
+        format: PluginFormat::Lv2,
+        alias: "Simple Delay",
+        name: "ZamDelay",
+        vendor: ZAM,
+        description: "A plain mono delay with feedback (ZAM)",
+        category: EffectCategory::Delay,
+    },
+    CuratedEffect {
+        id: "http://lsp-plug.in/plugins/lv2/chorus_stereo",
+        format: PluginFormat::Lv2,
+        alias: "Chorus",
+        name: "LSP Chorus Stereo",
+        vendor: LSP,
+        description: "Thickens and widens the sound (LSP)",
+        category: EffectCategory::Modulation,
+    },
+    CuratedEffect {
+        id: "http://lsp-plug.in/plugins/lv2/flanger_stereo",
+        format: PluginFormat::Lv2,
+        alias: "Flanger",
+        name: "LSP Flanger Stereo",
+        vendor: LSP,
+        description: "Sweeping, jet-like comb filter (LSP)",
+        category: EffectCategory::Modulation,
+    },
+    CuratedEffect {
+        id: "http://lsp-plug.in/plugins/lv2/phaser_stereo",
+        format: PluginFormat::Lv2,
+        alias: "Phaser",
+        name: "LSP Phaser Stereo",
+        vendor: LSP,
+        description: "Swirling phase shifter (LSP)",
+        category: EffectCategory::Modulation,
+    },
+    CuratedEffect {
+        id: "http://gareus.org/oss/lv2/b_whirl#simple",
+        format: PluginFormat::Lv2,
+        alias: "Rotary Speaker",
+        name: "x42 Whirl - Rotary Speaker -- Simple",
+        vendor: X42,
+        description: "Leslie-style rotating speaker (x42 Whirl)",
+        category: EffectCategory::Modulation,
+    },
+    CuratedEffect {
+        id: "vst3:ABCDEF019182FAEB4D62647344697374",
+        format: PluginFormat::Vst3,
+        alias: "Sledge Distortion",
+        name: "Sledge Distortion",
+        vendor: "Monolit Beatz",
+        description: "Drive, fuzz and saturation (Monolit Beatz)",
+        category: EffectCategory::Distortion,
+    },
+    CuratedEffect {
+        // Mono, like ZamDelay.
+        id: "urn:zamaudio:ZamTube",
+        format: PluginFormat::Lv2,
+        alias: "Tube Saturation",
+        name: "ZamTube",
+        vendor: ZAM,
+        description: "Valve amplifier warmth, in mono (ZAM)",
+        category: EffectCategory::Distortion,
+    },
+];
+
+/// The Effects tab's sections for `query` (matched on alias, plugin name,
+/// vendor, category, description and format) and the category chip
+/// (`category`; `None` for All). All: "Pinned" first if any effect matching
+/// is pinned (those effects aren't repeated in their categories), then each
+/// category with an effect matching, in [`EffectCategory::ALL`]'s order. A
+/// category: that section alone, its pinned effects first.
+pub fn effect_groups(
+    query: &str,
+    category: Option<EffectCategory>,
+    pinned: &[String],
+) -> Vec<(&'static str, Vec<&'static CuratedEffect>)> {
+    let is_pinned = |effect: &CuratedEffect| pinned.iter().any(|id| id == effect.id);
+    let matching: Vec<&CuratedEffect> = CURATED_EFFECTS
+        .iter()
+        .filter(|effect| category.is_none_or(|category| effect.category == category))
+        .filter(|effect| {
+            crate::matches_query(
+                &format!(
+                    "{} {} {} {} {} {}",
+                    effect.alias,
+                    effect.name,
+                    effect.vendor,
+                    effect.category.label(),
+                    effect.description,
+                    effect.format.label()
+                ),
+                query,
+            )
+        })
+        .collect();
+    let (pinned_effects, others): (Vec<_>, Vec<_>) = matching.into_iter().partition(|effect| is_pinned(effect));
+    if let Some(category) = category {
+        let effects: Vec<_> = pinned_effects.into_iter().chain(others).collect();
+        return if effects.is_empty() { Vec::new() } else { vec![(category.label(), effects)] };
+    }
+    let mut groups = Vec::new();
+    if !pinned_effects.is_empty() {
+        groups.push(("Pinned", pinned_effects));
+    }
+    for category in EffectCategory::ALL {
+        let effects: Vec<_> = others.iter().copied().filter(|effect| effect.category == category).collect();
+        if !effects.is_empty() {
+            groups.push((category.label(), effects));
+        }
+    }
+    groups
+}
+
+/// The Effects tab's sections for `query` ([`effect_groups`]) as cards.
+/// `plugins` are the installed ones; the others' cards offer to install them
+/// (`downloads`).
+pub fn effect_sections(
+    plugins: &[PluginInfo],
+    query: &str,
+    category: Option<EffectCategory>,
+    pinned: &[String],
+    downloads: &Downloads,
+) -> Vec<(&'static str, Vec<EffectCard>)> {
+    effect_groups(query, category, pinned)
+        .into_iter()
+        .map(|(title, effects)| {
+            let cards = effects
+                .into_iter()
+                .map(|effect| {
+                    let installed = plugins.iter().any(|plugin| plugin.id == effect.id);
+                    let mut card = effect_card(effect, installed, pinned.iter().any(|id| id == effect.id));
+                    if !installed {
+                        downloads.show(&mut card);
+                    }
+                    card
+                })
+                .collect();
+            (title, cards)
+        })
+        .collect()
+}
+
+/// `effect`'s card, without its install fields (see `Downloads::show`).
+pub fn effect_card(effect: &CuratedEffect, installed: bool, pinned: bool) -> EffectCard {
+    EffectCard {
+        id: effect.id.into(),
+        name: effect.alias.into(),
+        description: effect.description.into(),
+        category: effect.category.label().into(),
+        info: live_keys_packages::about(effect.id).and_then(|about| about.note).unwrap_or_default().into(),
+        format: effect.format.label().into(),
+        pinned,
+        installed,
+        ..Default::default()
+    }
+}
+
+/// The packages of the curated effects, as the "Sounds and plugins" view lists
+/// them: one row per package (installing one effect installs its package's
+/// others), in the order their first effect shows. Each with the effects it
+/// brings, the first of which stands for the package (its row's id: what the
+/// download queue installs and the scan looks for).
+pub fn effect_packages() -> Vec<EffectPackage> {
+    let mut packages: Vec<EffectPackage> = Vec::new();
+    for effect in CURATED_EFFECTS {
+        let Some(package) = live_keys_packages::package(effect.id) else { continue };
+        match packages.iter_mut().find(|known| known.package == package.name) {
+            Some(known) => known.effects.push(effect),
+            None => packages.push(EffectPackage { package: package.name, effects: vec![effect] }),
+        }
+    }
+    packages
+}
+
+/// A package of curated effects ([`effect_packages`]).
+pub struct EffectPackage {
+    /// `Package::name`.
+    pub package: &'static str,
+    /// Its curated effects, in [`CURATED_EFFECTS`]' order.
+    pub effects: Vec<&'static CuratedEffect>,
+}
+
+impl EffectPackage {
+    /// The plugin id standing for the package: its first curated effect's.
+    pub fn id(&self) -> &'static str {
+        self.effects[0].id
+    }
+
+    /// Its row's name.
+    pub fn title(&self) -> &'static str {
+        match self.package {
+            "lsp-plugins" => "LSP Plugins",
+            "dragonfly-reverb" => "Dragonfly Reverb",
+            "zam-plugins" => "ZAM Plugins",
+            "x42-plugins" => "x42 Plugins",
+            "x42-whirl" => "x42 Whirl",
+            "sledge-distortion" => "Sledge Distortion",
+            other => other,
+        }
+    }
+
+    /// The effects it brings, as the picker names them: "Hall Reverb, Room
+    /// Reverb, Plate Reverb".
+    pub fn provides(&self) -> String {
+        self.effects.iter().map(|effect| effect.alias).collect::<Vec<_>>().join(", ")
+    }
+}
+
+/// What the "Sounds and plugins" view and its messages call the curated
+/// plugin `id` (an instrument's alias, an effect package's title).
+pub fn display_name(id: &str) -> Option<&'static str> {
+    CURATED.iter().find(|curated| curated.id == id).map(|curated| curated.alias).or_else(|| {
+        effect_packages().into_iter().find(|package| package.id() == id).map(|package| package.title())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,5 +626,66 @@ mod tests {
                 assert!(presets.iter().any(|p| p.name == name), "{}: no preset {name}", curated.id);
             }
         }
+    }
+
+    fn names(groups: &[(&str, Vec<&CuratedEffect>)]) -> Vec<(String, Vec<&'static str>)> {
+        groups.iter().map(|(title, effects)| (title.to_string(), effects.iter().map(|e| e.alias).collect())).collect()
+    }
+
+    #[test]
+    fn effect_sections_in_category_order_pinned_first() {
+        let all = effect_groups("", None, &[]);
+        let titles: Vec<_> = all.iter().map(|(title, _)| *title).collect();
+        assert_eq!(titles, ["EQ", "Dynamics", "Reverb", "Delay", "Modulation", "Distortion"]);
+        assert_eq!(all.iter().map(|(_, effects)| effects.len()).sum::<usize>(), CURATED_EFFECTS.len());
+
+        // Pinned ones move to a section of their own on top.
+        let pinned = vec!["urn:dragonfly:plate".to_string(), "http://lsp-plug.in/plugins/lv2/limiter_stereo".to_string()];
+        let groups = effect_groups("", None, &pinned);
+        assert_eq!(names(&groups[..1]), [("Pinned".to_string(), vec!["Limiter", "Plate Reverb"])]);
+        assert_eq!(names(&groups[3..4]), [("Reverb".to_string(), vec!["Hall Reverb", "Room Reverb"])]);
+        // Pinned but not matching: no Pinned section.
+        assert_eq!(names(&effect_groups("chorus", None, &pinned)), [("Modulation".to_string(), vec!["Chorus"])]);
+        // A category chip: its section alone, its pinned ones first.
+        assert_eq!(
+            names(&effect_groups("", Some(EffectCategory::Reverb), &pinned)),
+            [("Reverb".to_string(), vec!["Plate Reverb", "Hall Reverb", "Room Reverb"])]
+        );
+        assert_eq!(EffectCategory::from_chip(0), None);
+        assert_eq!(EffectCategory::from_chip(3), Some(EffectCategory::Reverb));
+        assert_eq!(EffectCategory::from_chip(7), None);
+    }
+
+    #[test]
+    fn effect_search_across_categories() {
+        // By category: the whole section.
+        assert_eq!(
+            names(&effect_groups("reverb", None, &[])),
+            [("Reverb".to_string(), vec!["Hall Reverb", "Room Reverb", "Plate Reverb"])]
+        );
+        // By vendor, across sections; by the plugin's own name.
+        assert_eq!(
+            names(&effect_groups("zam", None, &[])),
+            [("Delay".to_string(), vec!["Simple Delay"]), ("Distortion".to_string(), vec!["Tube Saturation"])]
+        );
+        assert_eq!(names(&effect_groups("whirl", None, &[])), [("Modulation".to_string(), vec!["Rotary Speaker"])]);
+        // Combined with a chip.
+        assert_eq!(names(&effect_groups("zam", Some(EffectCategory::Delay), &[])), [("Delay".to_string(), vec!["Simple Delay"])]);
+        assert!(effect_groups("lsp", Some(EffectCategory::Reverb), &[]).is_empty());
+        assert!(effect_groups("no such effect", None, &[]).is_empty());
+    }
+
+    /// Every curated effect can be installed: its package is a recommended
+    /// one, with a name for its source lines, and is listed once.
+    #[test]
+    fn curated_effects_have_packages() {
+        for effect in CURATED_EFFECTS {
+            assert!(live_keys_packages::package(effect.id).is_some(), "{}: no package", effect.id);
+            assert!(live_keys_packages::about(effect.id).is_some(), "{}: no About", effect.id);
+            assert_eq!(CURATED_EFFECTS.iter().filter(|other| other.id == effect.id).count(), 1, "{}", effect.id);
+        }
+        let packages = effect_packages();
+        let titles: Vec<_> = packages.iter().map(EffectPackage::title).collect();
+        assert_eq!(titles, ["LSP Plugins", "x42 Plugins", "Dragonfly Reverb", "ZAM Plugins", "x42 Whirl", "Sledge Distortion"]);
     }
 }

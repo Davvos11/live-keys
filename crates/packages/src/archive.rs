@@ -301,17 +301,6 @@ pub fn installed_packages() -> Vec<String> {
     Manifest::load(&paths.manifest).packages.into_keys().collect()
 }
 
-/// The plugin ids installed from archives (whose Remove deletes them): the
-/// exact ids of [`installed_packages`]' plugins. A package's plugins matched
-/// by prefix aren't listed: check those with [`crate::Package::has`].
-pub fn installed() -> Vec<String> {
-    installed_packages()
-        .iter()
-        .filter_map(|name| crate::recommended::by_name(name))
-        .flat_map(|package| package.plugins.iter().filter(|id| !id.ends_with('*')).map(|id| id.to_string()))
-        .collect()
-}
-
 /// Deletes what installing `plugin_id`'s package from its archive put in
 /// place: the package's other plugins go too. Blocking.
 pub fn remove(plugin_id: &str) -> Result<()> {

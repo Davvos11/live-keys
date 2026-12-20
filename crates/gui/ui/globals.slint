@@ -1,7 +1,7 @@
-import { MasterMeterStyle, MeterView, SlotMeterStyle, PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings, DownloadRow, AssetState, AssetRow, DiscoveredPlugin } from "types.slint";
+import { MasterMeterStyle, MeterView, SlotMeterStyle, PickerRow, InstrumentCard, EffectCard, EffectSection, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings, DownloadRow, AssetState, AssetRow, DiscoveredPlugin } from "types.slint";
 import { MockData } from "mock_data.slint";
 
-export { MasterMeterStyle, MeterView, SlotMeterStyle, PickerRow, InstrumentCard, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings, DownloadRow, AssetState, AssetRow, DiscoveredPlugin } from "types.slint";
+export { MasterMeterStyle, MeterView, SlotMeterStyle, PickerRow, InstrumentCard, EffectCard, EffectSection, ParamRow, PresetRow, EffectRow, EffectControl, LearnParamRow, MidiDeviceRow, MidiInputRow, SceneRow, SlotState, PanelCell, DrawbarCell, PanelPoolRow, SurfaceControlView, SurfaceView, LearnLevel, LearnTargetRow, LearnControl, ColourPair, LearnAction, EditBank, EditBankSettings, DownloadRow, AssetState, AssetRow, DiscoveredPlugin } from "types.slint";
 
 // State the host (Rust) pushes into the UI.
 export global AppState {
@@ -106,6 +106,18 @@ export global AppState {
     // The instrument picker's cards (its Instruments tab) matching the search,
     // pinned ones first; refilled with `picker-rows` for instruments.
     in property <[InstrumentCard]> picker-cards: Platform.uses-mock-data ? MockData.picker-cards : [];
+    // The audio-effect picker's Effects tab (`EffectSection`): the curated
+    // effects matching the search, by category; refilled with `picker-rows`
+    // for audio effects. A card's Insert is `pick-plugin` (appends it to the
+    // chain the picker is for), its star `toggle-pin`, its Install or Get it
+    // `install-plugin`.
+    in property <[EffectSection]> picker-effect-sections: Platform.uses-mock-data ? MockData.picker-effect-sections : [];
+    // The Effects tab's category chips: "All", then each category's heading
+    // in section order; and the active one (0 All: every section; else only
+    // that category's section, its pinned effects first), set by
+    // `AppLogic.set-effect-category`. Combined with the search.
+    in property <[string]> effect-categories: Platform.uses-mock-data ? MockData.effect-categories : [];
+    in property <int> effect-category: 0;
     in property <int> max-midi-effects: 8;
     in property <int> max-effects: 8;
     // How many sliders an effect's square shows at most (`EffectRow.controls`).
@@ -284,13 +296,19 @@ export global AppLogic {
     // Makes the slot listen to the input, or stop listening.
     callback toggle-slot-input(/* slot */ int, /* input */ int);
     // Refills `AppState.picker-rows` with `category`'s plugins matching `query`
-    // (and, for instruments, `picker-cards`).
+    // (and, for instruments, `picker-cards`; for audio effects,
+    // `picker-effect-sections`).
     callback filter-picker(/* category */ int, /* query */ string);
     callback toggle-pin(/* plugin id */ string);
+    // A category chip of the Effects tab (`AppState.effect-categories`'
+    // index): sets `AppState.effect-category` and refills
+    // `picker-effect-sections`.
+    callback set-effect-category(/* chip index */ int);
     // Loads the plugin as the slot's instrument (replacing any) or appends it
     // to the slot's MIDI or audio effects, depending on `category`.
     callback pick-plugin(/* slot */ int, /* category */ int, /* plugin id */ string);
-    // Gets a curated instrument that isn't installed (`InstrumentCard.install-label`):
+    // Gets a curated instrument or effect that isn't installed
+    // (`InstrumentCard.install-label`, `EffectCard.install-label`):
     // queues a built-in's sample download or a plugin's install (both show on
     // the card), or opens a website-only plugin's website.
     callback install-plugin(/* plugin id */ string);
@@ -441,7 +459,8 @@ export global AppLogic {
 // window (its tab): each window has its own instance, and Rust fills both and
 // handles both's callbacks alike, each for its own rows.
 export global SoundsAndPlugins {
-    // Our instruments first (section 0), then plugins (1). In the Settings
+    // Our instruments first (section 0), then plugins (1), then effect
+    // packages (2). In the Settings
     // window every row; in the main window the popup's (those it isn't done
     // with). The totals, "Select all" and "Download selected" are this
     // window's rows'.

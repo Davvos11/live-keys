@@ -44,7 +44,8 @@ const PACKAGES: &[Package] = &[
     Package {
         name: "setbfree",
         // The x42 archives hold only the organ; the distributions' packages
-        // also have x42 Whirl (`b_whirl`), which isn't listed for that reason.
+        // also have x42 Whirl (`b_whirl`), listed as a package of its own
+        // (`x42-whirl`) for that reason.
         plugins: &["http://gareus.org/oss/lv2/b_synth"],
         sources: Sources {
             packages: &[
@@ -351,6 +352,49 @@ const PACKAGES: &[Package] = &[
         },
     },
     Package {
+        // x42 Whirl, the rotary speaker: the distributions ship it with
+        // setBfree (one source package), x42 as archives of its own.
+        name: "x42-whirl",
+        plugins: &["http://gareus.org/oss/lv2/b_whirl*"],
+        sources: Sources {
+            packages: &[
+                (Family::Debian, &["setbfree"]),
+                (Family::Fedora, &["lv2-setBfree-plugins"]),
+                (Family::Arch, &["setbfree-lv2"]),
+            ],
+            vendor: &[],
+            // As setBfree's: x42-plugins.com's tarball (sha1sum and md5sum
+            // matched) and LV2-only zips (no checksums; macOS without arm64).
+            archives: &[
+                PluginArchive {
+                    os: Os::Linux,
+                    arch: "x86_64",
+                    url: "https://x42-plugins.com/x42/linux/x42-whirl-v0.8.17-x86_64.tar.gz",
+                    sha256: "b57472c437582c6e74e44d4dcff9da2a51439f1f7eec8327c44b4a5f1782b6b0",
+                    kind: ArchiveKind::TarGz,
+                    extract: &[Extract { path: "x42-whirl/b_whirl.lv2", folder: Folder::Lv2 }],
+                },
+                PluginArchive {
+                    os: Os::Windows,
+                    arch: "x86_64",
+                    url: "https://x42-plugins.com/x42/win/x42-whirl-lv2-w64-v0.8.17.zip",
+                    sha256: "9b329bd0e73bc016389bbda36ef221e3f41cd4233271c64ce9dc5e9816b8fc1a",
+                    kind: ArchiveKind::Zip,
+                    extract: &[Extract { path: "b_whirl.lv2", folder: Folder::Lv2 }],
+                },
+                PluginArchive {
+                    os: Os::MacOs,
+                    arch: "x86_64",
+                    url: "https://x42-plugins.com/x42/osx/x42-whirl-lv2-osx-v0.8.17.zip",
+                    sha256: "e29545166c165f765db13955bd21fc4f700d66826eb5837dda8eb06699b88830",
+                    kind: ArchiveKind::Zip,
+                    extract: &[Extract { path: "b_whirl.lv2", folder: Folder::Lv2 }],
+                },
+            ],
+            website: Some("https://x42-plugins.com/x42/x42-whirl"),
+        },
+    },
+    Package {
         name: "calf",
         // Source only from the vendor: packages only.
         plugins: &["http://calf.sourceforge.net/plugins/*"],
@@ -366,8 +410,7 @@ const PACKAGES: &[Package] = &[
         },
     },
     Package {
-        // Sledge Distortion (Monolit Beatz): in no distribution; for the curated
-        // effects to come. Its sha256s match the release's SHA256SUMS. The
+        // Sledge Distortion (Monolit Beatz): in no distribution. Its sha256s match the release's SHA256SUMS. The
         // Windows build needs the VC++ 2015–2022 runtime (the archive's
         // `vc_redist.x64.exe`, not run by us); the macOS one is universal.
         name: "sledge-distortion",
@@ -436,6 +479,7 @@ pub fn sources(plugin_id: &str) -> Option<&'static Sources> {
 }
 
 /// The package named `name`.
+#[cfg(test)]
 pub(crate) fn by_name(name: &str) -> Option<&'static Package> {
     PACKAGES.iter().find(|package| package.name == name)
 }
@@ -461,6 +505,6 @@ mod tests {
             Some("lsp-plugins")
         );
         assert_eq!(package("urn:dragonfly:plate").map(|p| p.name), Some("dragonfly-reverb"));
-        assert!(package("http://gareus.org/oss/lv2/b_whirl#extended").is_none());
+        assert_eq!(package("http://gareus.org/oss/lv2/b_whirl#simple").map(|p| p.name), Some("x42-whirl"));
     }
 }

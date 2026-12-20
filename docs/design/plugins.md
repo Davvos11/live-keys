@@ -588,7 +588,7 @@ by default, so a normal install brings them along, and a user can still leave th
 Not built yet (2026-12-13: the `.deb` has no `Recommends`). The list changed with the curated
 pickers: MDA ePiano is no longer curated, so today only `setbfree` qualifies; the curated
 effects' packages (`x42-plugins`, `lsp-plugins-lv2`, `dragonfly-reverb-lv2`, `zam-plugins`)
-join when that picker is built.
+join when that picker is built (x42 Whirl comes with `setbfree`).
 
 ### Installing recommended plugins and samples (a window in the app)
 
@@ -721,6 +721,7 @@ the Fedora/Arch package names and the plugin download (below).
     | Surge XT | 1.3.4 | full `.tar.gz` | portable `.zip` (plugin + `SurgeXTData` into the CLAP folder) | — (`.dmg`; "plugins only" zip lacks the data) | vendor MD5 |
     | Sledge Distortion | 2.6.0 | `.tar.gz` | `.zip` (needs the VC++ runtime) | `.zip` (universal) | vendor `SHA256SUMS` |
     | setBfree | 0.8.17 | x42 `.tar.gz` | x42 LV2 `.zip` | x42 LV2 `.zip` (x86_64 only) | Linux: vendor sha1/md5; zips: none |
+    | x42 Whirl (added 2026-12-20) | 0.8.17 | x42 `.tar.gz` | x42 LV2 `.zip` | x42 LV2 `.zip` (x86_64 only) | Linux: vendor sha1/md5; zips: none |
     | AVL Drums (9 kits) | 0.7.6 | x42 `.tar.gz` | x42 LV2 `.zip` | x42 LV2 `.zip` (x86_64 only) | Linux: vendor sha1/md5; zips: none |
     | Dragonfly Reverb (Hall, Room, Plate, Early Reflections) | 3.2.10 | `.tar.xz` | `.zip` | — (`.dmg`) | Open Audio Stack registry |
     | ZAM (19 plugins) | 4.5 | `.tar.xz` | `.zip` | — (`.dmg`) | GitHub's file digests |
@@ -790,15 +791,46 @@ Next, to build later:
   card's dropdown picks the kit). First investigate the most ergonomic way to play them from
   a keyboard's **pads** instead of its keys when the connected keyboard has pads (control
   surfaces know a device's pads, `docs/architecture/surfaces.md`).
-- **A categorised curated effects picker**: sections for EQ, compression/limiting, reverb,
-  distortion/saturation, modulation, delay… Picks: Dragonfly Hall/Room/Plate; LSP Parametric
-  Equalizer, x42-eq; LSP Compressor/Limiter, x42-dpl, ZamComp, ZaMaximX2; ZamTube,
-  ZamAutoSat, Guitarix pedals, **Sledge Distortion** (Monolit Beatz, JUCE, VST3, GPL-3,
-  [github.com/elarmuzik1993/Distortion](https://github.com/elarmuzik1993/Distortion); a small
-  one-developer project; not in any distribution: its GitHub releases carry a Linux
-  `.tar.gz` for `~/.vst3/` with `SHA256SUMS` (2.6.0 since 2026-12-12), so the plugin-download path. It sends anonymous
-  bug reports and a daily usage ping by default, opt-out in its Settings; tell users: its
-  `About.note` in `crates/packages/src/about.rs`, the (i) on its row or card); x42 Whirl; LSP Chorus and Artistic Delay, ZamDelay.
+- **A categorised curated effects picker** (list decided 2026-12-20; data contract built, layout
+  after the Penpot boards "Add effect 1/2"; `docs/architecture/gui.md`): the audio-effect
+  picker (a slot's and the master chain's) gets two tabs, **Effects** (curated cards) and
+  **Custom** (the full list); the MIDI-effect picker stays a list (MIDI utilities become
+  built-ins, below). Under the search, category chips (All, EQ, Dynamics, Reverb, Delay,
+  Modulation, Distortion): All shows a "Pinned" section first (pinned effects move there, not
+  repeated in their category) and then every category in that fixed order; a category chip
+  shows that section alone, its pinned effects first; search combines with the chip. Each
+  card: alias, a line naming the vendor, format, (i) note, star, Install/Get it like the
+  instrument cards, Insert (no preset dropdown: the plugin's defaults). One format each:
+
+  | Category | Effect (alias) | Plugin | Id |
+  |---|---|---|---|
+  | EQ | Parametric EQ | LSP Parametric Equalizer x8 Stereo | `http://lsp-plug.in/plugins/lv2/para_equalizer_x8_stereo` |
+  | EQ | x42 EQ | x42-eq Stereo | `http://gareus.org/oss/lv2/fil4#stereo` |
+  | Dynamics | Compressor | LSP Compressor Stereo | `…/lv2/compressor_stereo` |
+  | Dynamics | Multiband Compressor | LSP Multiband Compressor Stereo x8 | `…/lv2/mb_compressor_stereo` |
+  | Dynamics | Limiter | LSP Limiter Stereo | `…/lv2/limiter_stereo` |
+  | Reverb | Hall Reverb | Dragonfly Hall | `https://github.com/michaelwillis/dragonfly-reverb` |
+  | Reverb | Room Reverb | Dragonfly Room | `urn:dragonfly:room` |
+  | Reverb | Plate Reverb | Dragonfly Plate | `urn:dragonfly:plate` |
+  | Delay | Artistic Delay | LSP Artistic Delay Stereo | `…/lv2/art_delay_stereo` |
+  | Delay | Slapback Delay | LSP Slapback Delay Stereo | `…/lv2/slap_delay_stereo` |
+  | Delay | Simple Delay | ZamDelay (mono) | `urn:zamaudio:ZamDelay` |
+  | Modulation | Chorus, Flanger, Phaser | LSP Chorus/Flanger/Phaser Stereo | `…/lv2/chorus_stereo` etc. |
+  | Modulation | Rotary Speaker | x42 Whirl (simple) | `http://gareus.org/oss/lv2/b_whirl#simple` |
+  | Distortion | Sledge Distortion | Sledge Distortion (Monolit Beatz, VST3, GPL-3) | `vst3:ABCDEF019182FAEB4D62647344697374` |
+  | Distortion | Tube Saturation | ZamTube (mono) | `urn:zamaudio:ZamTube` |
+
+  Every id checked against a scan (Dragonfly and ZAM from their unpacked archives). ZamDelay and
+  ZamTube are mono (one input, one output): in a stereo chain they keep the left channel only.
+  x42 Whirl isn't in Debian's `x42-plugins` but in `setbfree`: it is a package of its own
+  (setBfree's distribution packages, x42's `x42-whirl` archives). Sledge Distortion sends
+  anonymous bug reports and a daily usage ping by default, opt-out in its Settings: its
+  `About.note`, the (i) on its row and card ([github.com/elarmuzik1993/Distortion](https://github.com/elarmuzik1993/Distortion);
+  not in any distribution, so the plugin-download path). The "Sounds and plugins" view lists
+  them per **package** in a third section, "Effects" (LSP Plugins, x42 Plugins, Dragonfly
+  Reverb, ZAM Plugins, x42 Whirl, Sledge Distortion), each with the effects it brings; the
+  popup shows again after the update with only these rows. Left out for now: x42-dpl,
+  ZamComp, ZaMaximX2, ZamAutoSat, Guitarix pedals.
 - **MIDI utilities as built-in options** rather than plugins, like the slot's velocity and
   note filters today: the developer's own Fake Sustain (source in their `midi-toolies` repository) should ship this way, and the x42 MIDI
   tools (chord, keysplit, sustain, velocity) show what else belongs there. QMidiArp is a

@@ -309,6 +309,12 @@ struct Picker {
     rows: Rc<VecModel<PickerRow>>,
     /// The instrument picker's curated cards (`curated::CURATED`).
     cards: Rc<VecModel<InstrumentCard>>,
+    /// The audio-effect picker's Effects tab (`curated::CURATED_EFFECTS`), by
+    /// section; each section's cards a model of their own (`effect_cards`).
+    effect_sections: Rc<VecModel<EffectSection>>,
+    effect_cards: RefCell<Vec<Rc<VecModel<EffectCard>>>>,
+    /// The Effects tab's category chip (`None`: All).
+    effect_category: Cell<Option<curated::EffectCategory>>,
     /// The download queue: cards show it, and their Download/Install add to it.
     downloads: downloads::Downloads,
     /// The last `filter` arguments, to refilter with after pinning.
@@ -321,6 +327,9 @@ impl Picker {
             plugins: RefCell::new(Vec::new()),
             rows: Rc::new(VecModel::default()),
             cards: Rc::new(VecModel::default()),
+            effect_sections: Rc::new(VecModel::default()),
+            effect_cards: RefCell::default(),
+            effect_category: Cell::new(None),
             downloads: downloads::Downloads::new(),
             filter: RefCell::new((PluginKind::Instrument, String::new())),
         }
@@ -333,13 +342,25 @@ impl Picker {
 
     /// Shows `kind`'s plugins whose name and format contain every word of
     /// `query` (case-insensitively), pinned ones first; for instruments also
-    /// the curated cards matching it, with their presets from `engine`.
+    /// the curated cards matching it, with their presets from `engine`; for
+    /// audio effects the curated effects' sections.
     fn filter(&self, engine: &Engine, kind: PluginKind, query: &str, pinned: &[String]) {
         *self.filter.borrow_mut() = (kind, query.to_string());
         let plugins = self.plugins.borrow();
         if kind == PluginKind::Instrument {
             let cards = curated::cards(&plugins, query, pinned, &self.downloads, |entry| curated::presets(engine, entry));
             self.cards.set_vec(cards);
+        }
+        if kind == PluginKind::AudioEffect {
+            let (sections, cards): (Vec<EffectSection>, Vec<_>) = curated::effect_sections(&plugins, query, self.effect_category.get(), pinned, &self.downloads)
+                .into_iter()
+                .map(|(title, cards)| {
+                    let cards = Rc::new(VecModel::from(cards));
+                    (EffectSection { title: title.into(), cards: ModelRc::from(cards.clone()) }, cards)
+                })
+                .unzip();
+            self.effect_sections.set_vec(sections);
+            *self.effect_cards.borrow_mut() = cards;
         }
         let matches = plugins.iter().filter(|plugin| {
             plugin.kind == kind
@@ -362,6 +383,14 @@ impl Picker {
             })
             .collect::<Vec<_>>();
         self.rows.set_vec(rows);
+    }
+
+    /// Shows the download queue on the cards that aren't installed.
+    fn show_downloads(&self) {
+        self.downloads.refresh(&self.cards);
+        for cards in self.effect_cards.borrow().iter() {
+            self.downloads.refresh(cards);
+        }
     }
 
     fn refilter(&self, engine: &Engine, pinned: &[String]) {
@@ -1643,6 +1672,10 @@ fn main() -> anyhow::Result<()> {
     state.set_max_effects(MAX_EFFECTS as i32);
     state.set_picker_rows(ModelRc::from(picker.rows.clone()));
     state.set_picker_cards(ModelRc::from(picker.cards.clone()));
+    state.set_picker_effect_sections(ModelRc::from(picker.effect_sections.clone()));
+    state.set_effect_categories(ModelRc::new(VecModel::from(
+        std::iter::once("All").chain(curated::EffectCategory::ALL.map(curated::EffectCategory::label)).map(slint::SharedString::from).collect::<Vec<_>>(),
+    )));
     // The "Sounds and plugins" view: every row in Settings, the rows it isn't
     // done with in the main window's first-start popup (shown once the first
     // scan is in: `start_up`).
@@ -2370,6 +2403,20 @@ fn main() -> anyhow::Result<()> {
         let config = config.clone();
         let engine = engine.clone();
         let picker = picker.clone();
+        let app_weak = app.as_weak();
+        logic.on_set_effect_category(move |index| {
+            picker.effect_category.set(curated::EffectCategory::from_chip(index));
+            if let Some(app) = app_weak.upgrade() {
+                app.global::<AppState>().set_effect_category(index);
+            }
+            picker.refilter(&engine.borrow(), &config.borrow().pinned_plugins);
+        });
+    }
+
+    {
+        let config = config.clone();
+        let engine = engine.clone();
+        let picker = picker.clone();
         logic.on_toggle_pin(move |plugin_id| {
             let mut config = config.borrow_mut();
             toggle_pinned(&mut config.pinned_plugins, &plugin_id);
@@ -2391,7 +2438,7 @@ fn main() -> anyhow::Result<()> {
         let refresh_sounds = refresh_sounds.clone();
         let timer = Rc::downgrade(&queue_timer);
         Rc::new(move || {
-            picker.downloads.refresh(&picker.cards);
+            picker.show_downloads();
             refresh_sounds();
             let Some(timer) = timer.upgrade() else { return };
             if timer.running() {
@@ -2411,7 +2458,7 @@ fn main() -> anyhow::Result<()> {
                     // Its card turns active (with its presets), or greys out.
                     picker.refilter(&engine.borrow(), &config.borrow().pinned_plugins);
                 }
-                picker.downloads.refresh(&picker.cards);
+                picker.show_downloads();
                 refresh_sounds();
                 if !picker.downloads.busy() && let Some(timer) = timer_weak.upgrade() {
                     timer.stop();
@@ -2484,11 +2531,11 @@ fn main() -> anyhow::Result<()> {
                 let name = match live_keys_builtin::samples(id) {
                     Some(samples) => samples.instrument.to_string(),
                     None if picker.downloads.archive_installed(id) => {
-                        curated::CURATED.iter().find(|curated| curated.id == id).map_or(id, |curated| curated.alias).to_string()
+                        curated::display_name(id).unwrap_or(id).to_string()
                     }
                     None => return,
                 };
-                if loaded_plugins(&engine.borrow()).any(|loaded| sounds::same_package(loaded, id)) {
+                if loaded_plugins(&engine.borrow()).any(|loaded| downloads::same_package(loaded, id)) {
                     picker.downloads.set_message(format!("{name} is in use: remove it from the rack first"));
                 } else {
                     picker.downloads.remove(id);
