@@ -222,7 +222,7 @@ input starts off in every slot, and removing one shifts later inputs' bits down
 2 audio effect), with a search field (focused on open; Enter picks the first match). Each slot
 section's "+ Add"/"+ Choose"/"Replace" button opens it for that section's kind; the master
 chain's for audio effects. An effect picker is just a hint line, the search and that kind's
-list (the audio-effect picker's curated Effects tab has its data, below, but no layout yet). The **instrument picker** has two tabs (`PickerTarget.tab`, reset to 0 on open):
+list. The **instrument picker** has two tabs (`PickerTarget.tab`, reset to 0 on open):
 **Instruments**, a scrolling two-column grid of curated cards, and **Custom**, the full list.
 A popup's own properties can't be set from outside it, so its slot, kind and tab live in the
 `PickerTarget` global. Everything is filtered in Rust (`Picker`: every plugin sorted by name;
@@ -269,26 +269,6 @@ dialog cancelled, nothing to install it from here, a download that doesn't match
 the description for `ERROR_SHOWN`, then the button comes back. A plan that ends at the website
 (no package for this system) opens it too.
 
-**The curated effects** (data contract built 2026-12-20; the picker's layout comes with the
-Penpot boards "Add effect 1/2"): the audio-effect picker (a slot's and the master chain's) gets
-two tabs like the instrument picker's, **Effects** and **Custom** (today's list). The Effects
-tab's data is `AppState.picker-effect-sections: [EffectSection]` (`title`, `cards:
-[EffectCard]`), refilled by `filter-picker` for audio effects from `curated::CURATED_EFFECTS`
-(per effect: the id of its one format variant, an alias, the plugin's own name, vendor, a
-description naming the vendor, an `EffectCategory`). `curated::effect_groups` makes the
-sections: with the "All" chip, "Pinned" first (pinned effects matching, not repeated in
-their categories) then EQ, Dynamics, Reverb, Delay, Modulation, Distortion, leaving out empty
-ones; with a category's chip (`AppState.effect-categories` "All", then the headings;
-`effect-category`, set by `AppLogic.set-effect-category(index)`, kept in `Picker`) that
-section alone, its pinned effects first. The search (alias, plugin name, vendor, category,
-description, format) combines with the chip. An `EffectCard` is `id`, `name` (alias),
-`description`, `category`, `info`, `format`, `pinned`, `installed` and the same install fields
-as `InstrumentCard` (`install-label`, `installing`, `install-status`, `install-progress`,
-`install-error`, filled by `Downloads::show` through its `Card` trait); no presets (an effect
-starts from the plugin's defaults). Insert is `pick-plugin(slot, Category.audio-effect, id)`,
-the star `toggle-pin`, Install/Get it `install-plugin`. Each section's cards are a model of
-their own (`Picker::effect_cards`) so `Picker::show_downloads` updates them in place.
-
 **The download queue** (`downloads.rs`'s `Downloads`, held by the `Picker`): one queue for
 our instruments' sample sets (`live_keys_builtin::Samples::install`) and curated plugins'
 installs (`live_keys_packages::install`), each item on a thread of its own, one at a time in
@@ -306,17 +286,15 @@ a thread each, `Samples::remove`), refused while the set is queued or downloadin
 the set counts as not installed and shows "Removing…" with an indeterminate bar (as
 "Waiting…" does) on its card and row, `pick` refuses to load it and `enqueue` to download it;
 once done it's checked on disk again, and a failure is the view's `message`. Likewise a
-plugin installed from its archive (`archive_installed`: its package is in the archive
-manifest, `archive::installed_packages`, cached, re-read after an install and a removal): `remove` deletes it on a thread
+plugin installed from its archive (`archive_installed`: the exact plugin ids of the packages
+in the archive manifest, `archive::installed`, cached, re-read after an install and a removal): `remove` deletes it on a thread
 (`live_keys_packages::archive::remove`), refused while it's queued or installing, and once
 done asks for a scan of its format (`Polled::needs_scan`, `scan_formats`), so it disappears
 from the plugin list and its card greys out. `kick` in `main`
 refreshes the cards and rows at once and runs `INSTALL_POLL_INTERVAL`'s timer while the queue
 is busy or a removal runs (`Downloads::poll` collects finished items and removals and starts
-the next item). A plugin's item stands for its package (`downloads::same_package`): every card and row
-of a plugin of that package shows it (the three Dragonfly reverbs alike), and asking for another
-of them, cancelling or removing one, acts on that item. At start it also asks, on a thread, how
-each curated plugin's package would be installed here (once per package, plans kept by package name) (`live_keys_packages::plan_all`: one PackageKit connection, `Resolve` only, no
+the next item). At start it also asks, on a thread, how each curated plugin would be
+installed here (`live_keys_packages::plan_all`: one PackageKit connection, `Resolve` only, no
 password; collected by `poll`, which `kick` runs at start: the plans count as busy), so
 `Downloads::source_line` can say it on the plugin's row, with its size: "From your
 distribution's packages", "From your system's packages" (installed, yet not found), "Surge's
@@ -335,13 +313,8 @@ with its own rows: every row in Settings, the popup's in the main window; Rust w
 callbacks alike, each acting on its window's rows). `rows: [AssetRow]`
 (`types.slint`): per built-in sample set (section 0, in the instruments' order: Grand Piano,
 Strings, Brass, Woodwinds, Mallets, Saxophones, Bass — the Electric Piano has none) and per
-curated plugin (section 1: setBfree, Surge XT, Vital) and per package of curated effects
-(section 2, "EFFECTS", `curated::effect_packages`, in the order of their first effect: LSP
-Plugins, x42 Plugins, Dragonfly Reverb, ZAM Plugins, x42 Whirl, Sledge Distortion; its `id` is
-its first curated effect's, which the install looks for, and it counts as installed when the
-scan finds that one): `id` (the plugin id), `name` (the card's alias; a package's title),
-`provides` (an effect package's effects by alias, "Hall Reverb, Room Reverb, Plate Reverb"; ""
-otherwise), `detail` (a sample set's name and short licence, "VSCO 2 Community Edition (CC0)";
+curated plugin (section 1: setBfree, Surge XT, Vital): `id` (the plugin id), `name` (the card's
+alias), `detail` (a sample set's name and short licence, "VSCO 2 Community Edition (CC0)";
 a plugin's source line, above, or its description), `credit` (a sample set's full credit; ""
 for plugins), `info` (a plugin's note, behind an (i) beside the name, as on the cards; ""
 for none), `size` (download, or on disk once installed; "" for a plugin of unknown size),
@@ -394,12 +367,11 @@ pinned vendor packages (URL, SHA-256, family, architecture: Surge XT's `.deb`), 
 archives (`PluginArchive`: OS, architecture, URL, SHA-256, `ArchiveKind` tar.gz/tar.xz/zip/7z,
 and which items to take into which `Folder`; the list per plugin in `docs/design/plugins.md`)
 and a website. The packages: setBfree, Surge XT, Vital, AVL Drums, Dragonfly Reverb, ZAM, LSP,
-x42-plugins and Calf (distribution packages only), x42 Whirl and Sledge Distortion. An archive takes the
+x42-plugins and Calf (distribution packages only) and Sledge Distortion. An archive takes the
 format the distributions' packages give (LV2, Surge's CLAP, Sledge's VST3), so a plugin keeps
 its id whichever way it got installed; a package lists only the plugins its archive has
-(setBfree's x42 archive has no `b_whirl`, so x42 Whirl is a package of its own: setBfree's
-distribution packages, x42's `x42-whirl` archives). Installing any of a
-package's plugins installs the package; removing one removes the package. Beside it `about.rs` has `about(id)` → `About` (kept per package, looked up by any of its plugins' ids): the name the UI's source
+(setBfree's x42 archive has no `b_whirl`, so x42 Whirl isn't setBfree's). Installing any of a
+package's plugins installs the package; removing one removes the package. Beside it `about.rs` has `about(id)` → `About`: the name the UI's source
 lines use ("Surge"), an optional note (Sledge Distortion's telemetry; the (i) on rows and
 cards) and the archives' sizes by URL (download and installed MB). `plan_all(ids)` says what
 installing each would do (as `plan_install`, PackageKit connected once), for the rows.
@@ -433,8 +405,8 @@ for a plugin folder ("… is there already"); in the data folder it's kept and u
 put in place is recorded per package in `<data dir>/live-keys/plugin-downloads.json`
 (`{"version": 1, "packages": {name: {url, paths}}}`; `archive::installed_packages`), which
 Remove (`archive::remove(plugin id)`: its package) deletes again, only paths directly in one
-of the folders. Remove's in-use check in the GUI covers every plugin of the package, in any slot or chain
-(`downloads::same_package`).
+of the folders. Remove's in-use check in the GUI looks at the one plugin only: fine while every
+curated plugin's package holds just that one.
 
 `packagekit.rs` is a blocking zbus client: a transaction per call,
 `SetHints(["interactive=true"])` first (without it installs fail at once with "Failed to
