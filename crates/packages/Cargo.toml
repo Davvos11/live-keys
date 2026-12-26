@@ -20,10 +20,10 @@ serde_json = "1"
 # (modes and symlinks kept, nothing outside the target). Pure Rust, no system libraries.
 tar = "0.4"
 flate2 = "1"
-lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "xz"] }
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "xz"] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 # LSP's Linux archives are 7z (LZMA2 and BCJ2): pure Rust too.
-sevenz-rust2 = { version = "0.28", default-features = false }
+sevenz-rust2 = { version = "0.30", default-features = false }
 tempfile = "3"
 # As the sample downloads (crates/instruments/orchestra): TLS with the system's certificates,
 # aws-lc-rs as rustls' crypto.
@@ -33,4 +33,4 @@ rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", 
 [dev-dependencies]
 env_logger = "0.11"
 # Writing 7z archives for the unpacker's tests.
-sevenz-rust2 = { version = "0.28", default-features = false, features = ["compress"] }
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["compress"] }
